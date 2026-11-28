@@ -8,6 +8,7 @@ pub mod events;
 mod live_collab;
 pub mod migration;
 pub mod naming;
+pub mod personal_backups;
 pub mod projects;
 pub mod resume;
 pub mod resume_pack;
@@ -61,8 +62,16 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
     let builder = builder
         .manage(account_sign_in::SignInAttempt::default())
         .manage(CloseGuardState::default())
+        .manage(personal_backups::PersonalRecoveryState::default())
         .manage(live_collab::LiveCollabManager::default());
     builder.invoke_handler(tauri::generate_handler![
+        personal_backups::cmd_personal_backup_info,
+        personal_backups::cmd_create_personal_backup,
+        personal_backups::cmd_preview_personal_restore,
+        personal_backups::cmd_restore_personal_backup,
+        personal_backups::cmd_cancel_personal_recovery,
+        personal_backups::cmd_discard_personal_restore,
+        personal_backups::cmd_open_restored_vault,
         cmd_register_close_guard,
         cmd_confirm_window_close,
         shared_agents::cmd_shared_agents,

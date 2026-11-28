@@ -4030,6 +4030,7 @@ dependencies = [
  "async-trait",
  "dbus-secret-service",
  "keyring",
+ "libc",
  "proptest",
  "r2d2",
  "regex",

@@ -11,6 +11,7 @@ pub mod memory;
 pub mod migration;
 pub mod models;
 pub mod naming;
+pub mod personal_backup;
 mod project_actions;
 pub mod references;
 pub mod resume;

@@ -1,0 +1,42 @@
+# Personal backup and restore
+
+This implements launch-readiness gate L04 for the personal Linux desktop candidate. It is
+separate from team workspace recovery and document export. Tests use disposable vaults.
+
+## Contract
+
+- Create a local portable backup from Settings → Workspace & Data, without an account, model,
+  network, or unlocked keyring. Flush the active editor first; failed saves block backup.
+- Capture a consistent database read transaction: saved documents, stable identities, authorship,
+  revisions, projects, memberships, references, canvases, object data, memory, conversations,
+  agent/import history, templates, provider configuration and preferences. Include supported
+  UTF-8 Markdown files outside private metadata directories. Supported file paths use non-hidden,
+  portable relative `.md` names; unsupported saved paths block export rather than dropping a document.
+  Do not copy arbitrary vault files.
+- Use a versioned, bounded logical JSON format, with an exact table/column allowlist and SHA-256
+  corruption check. Never accept executable SQL or a raw SQLite file as a portable backup.
+  A checksum does not establish who created a backup. Backups contain private content and are
+  unencrypted; users choose where to store them. Secrets typed into notes remain note content.
+- Exclude provider/search keys and references, credential namespaces, account/session state, local
+  agent credential files, active external grants and notification queues. Preserve external-agent
+  history with disabled connection identities. Restored connections require new authorization.
+- Preview the backup's capture time, counts, checksum and exact destination. Restore to a new
+  folder beneath the selected parent, with an explicit confirmation. Keep the current vault open
+  and unchanged; offer an explicit Open restored vault action after success. Never merge into or
+  overwrite a populated or empty existing folder. Do not silently change the app's startup vault.
+- Rebuild the database using the installed schema and bound values, validate foreign keys and
+  integrity and authorship constraints, restore files in a private staging folder, sync, then publish with an atomic operation
+  that refuses existing destinations. Cancellations and failures before publication leave no
+  destination. Interrupted staging is never opened as a vault; retries use a new staging folder.
+- Validate paths and reject traversal, symlinks and ambiguous file destinations. Recheck the chosen
+  destination at commit. A preview holds the exact validated archive, so replacing the source file
+  cannot change what is restored after review. Restore pauses scheduled topics and interrupts
+  unfinished work; it never resumes models, reconnects agents or signs into an account.
+- Database state is consistent; Markdown files are captured individually and may reflect external
+  edits. Pending unsaved editor text is outside a backup unless the editor flush succeeds. Unsupported
+  attachments, local model/runtime downloads, UI browser storage and team data are outside this format.
+
+Initial limits: 128 MiB encoded archive, 250,000 database rows, 10,000 Markdown files and 16 MiB per
+file. This format requires the matching database schema version; newer/incompatible versions are
+rejected. Native file selection and atomic directory publication are initially verified on Linux.
+Limits and unexecuted platforms remain in [known limitations](../known-limitations.md).

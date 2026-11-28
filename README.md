@@ -429,9 +429,25 @@ Model and search keys use native credential storage (Linux Secret Service); SQLi
 
 ### Back up and restore
 
-1. Wait for the save indicator to confirm saving, then close Sthira and any CLI process using the vault.
-2. Copy the **whole vault directory** and, if needed, its sibling `.sthira_meta` directory to your backup destination. Copying only `.md` files omits relationships, history, and settings. For a live-database backup, use a SQLite-aware backup method rather than copying only the main database file.
-3. Restore into a separate directory and launch with `STHIRA_VAULT_DIR` pointing to its vault root. Verify it before replacing your usual copy.
+1. Open **Settings → Workspace & Data → Personal backup & restore** on Linux.
+2. Choose **Create personal backup** and a new filename outside the vault. The active editor is
+   saved first; a failed save blocks backup. Existing backup files are never overwritten.
+3. Choose **Choose backup to restore**, select the backup and a parent folder outside the current
+   vault, then review the capture time, counts and exact new folder. Confirm only a backup you trust.
+4. Choose **Restore to new vault**, then **Open restored vault** to inspect it in another Sthira
+   window. Your current vault and default startup path stay unchanged. Re-enter provider keys,
+   reconnect agents and explicitly resume paused scheduled topics when ready.
+
+Personal backups preserve saved database content/history and supported Markdown files while excluding
+provider/search keys, account sessions and active agent credentials. They are unencrypted and can
+contain private notes; store them safely. The initial format is limited to 128 MiB and a compatible
+Sthira database schema. Attachments, downloaded models, team content and unsaved editor text are outside
+this backup. See [contents, failure handling and limits](docs/features/personal-backups.md).
+
+Advanced users can still copy a fully closed vault directory, including its database and supported
+metadata. A raw copy may contain legacy credentials and active connection files. For a live raw SQLite
+copy, use a SQLite-aware backup method. A separate vault can be selected at process launch with
+`STHIRA_VAULT_DIR`; persistent multi-vault selection is not part of this recovery flow.
 
 For team content on Linux, open **Recovery** in a shared workspace. Owners/Admins can save a snapshot, export a private JSON file, and restore it into an explicitly reviewed empty workspace. Current target members keep their roles; historical decisions and acknowledged drafts remain read-only recovery records. Keep the exported file away from the service storage. See [shared workspace backup and recovery](docs/features/shared-workspace-backups.md) for contents, exclusions, and limits. Production shared DB/hosting remain open; live web Research and Inkling 2 Mini remain deferred.
 

@@ -1,0 +1,24 @@
+.personal-backups { display:grid; gap:16px; padding:24px; border:1px solid var(--sthira-border); border-radius:16px; background:var(--sthira-surface); color:var(--sthira-text); }
+.personal-backups header { display:grid; gap:8px; }
+.personal-backups h3 { display:flex; align-items:center; gap:8px; font-size:16px; font-weight:600; }
+.personal-backups h4 { font-size:14px; font-weight:600; }
+.personal-backups p, .personal-backups summary, .personal-restore-confirm { font-size:13px; line-height:1.6; }
+.personal-backups p { color:var(--sthira-text-muted); }
+.personal-backups summary { cursor:pointer; font-weight:500; }
+.personal-backups details[open] > p { margin-top:8px; }
+.personal-backups-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+.personal-backups-actions button { min-height:40px; }
+.personal-backups-path { display:grid; gap:4px; }
+.personal-backups-path span { font-size:12px; font-weight:600; }
+.personal-backups code { font-size:12px; overflow-wrap:anywhere; white-space:normal; }
+.personal-backups-checksum { display:block; margin:8px 0; }
+.personal-restore-preview { display:grid; gap:16px; padding:16px; background:var(--sthira-surface-muted); border:1px solid var(--sthira-border); border-radius:12px; min-width:0; }
+.personal-restore-preview dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 16px; font-size:13px; }
+.personal-restore-preview dl > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; }
+.personal-restore-preview dt { color:var(--sthira-text-muted); overflow-wrap:anywhere; }
+.personal-restore-preview dd { font-weight:600; }
+.personal-restore-confirm { display:flex; align-items:flex-start; gap:12px; cursor:pointer; }
+.personal-restore-confirm input { width:18px; height:18px; margin-top:2px; flex-shrink:0; accent-color:var(--sthira-text); }
+.personal-backups .personal-backups-error { color:var(--sthira-text); border-left:3px solid var(--sthira-border); padding:8px 12px; background:var(--sthira-surface-muted); }
+.personal-backups .personal-backups-notice { color:var(--sthira-text); }
+@media(max-width:600px) { .personal-backups { padding:16px; } .personal-restore-preview dl { grid-template-columns:1fr; } }

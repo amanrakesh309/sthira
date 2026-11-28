@@ -1201,6 +1201,7 @@ const WorkspaceApp: React.FC = () => {
         onClose={() => setIsSettingsOpen(false)}
         onOpenTour={() => openPageTour('settings')}
         onVaultMutated={loadState}
+        onBeforeBackup={() => beforeLeaveRef.current ? beforeLeaveRef.current() : Promise.resolve(true)}
       />
 
       <AccountModal

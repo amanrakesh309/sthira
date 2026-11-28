@@ -1,5 +1,6 @@
 import { AgentConnectionsSettings } from './AgentConnectionsSettings';
 import { MigrationPanel } from './MigrationPanel';
+import { PersonalBackupsPanel } from './PersonalBackupsPanel';
 import { getCredentialStorageStatus } from '../api/credentials';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -49,6 +50,7 @@ interface ModelSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onVaultMutated: () => void;
+  onBeforeBackup?: () => Promise<boolean>;
   onCatalogChanged?: () => void;
   onOpenTour?: () => void;
   initialTab?: SettingsSection;
@@ -59,6 +61,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
   isOpen,
   onClose,
   onVaultMutated,
+  onBeforeBackup,
   onCatalogChanged,
   onOpenTour,
   initialTab,
@@ -696,6 +699,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
               </p>
             </div>
 
+            <PersonalBackupsPanel beforeBackup={onBeforeBackup} />
             <MigrationPanel onChanged={onVaultMutated}/>
             <div className="space-y-4">
 <details className="settings-danger-zone"><summary>Delete workspace data</summary>              <div className="flex items-center justify-between p-4 bg-red-50/50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/50 rounded-2xl shadow-xs">

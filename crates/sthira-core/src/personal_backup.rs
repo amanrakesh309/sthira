@@ -1,0 +1,1034 @@
+//! Bounded logical personal recovery. Untrusted archives never supply schema or SQL.
+use crate::{db, llm::lifecycle::CancellationToken, CoreError, Engine};
+use rusqlite::{types::Value, Connection};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    io::{Read, Write},
+    path::{Path, PathBuf},
+};
+
+pub const MAX_BYTES: usize = 128 * 1024 * 1024;
+pub const MAX_ROWS: usize = 250_000;
+pub const MAX_FILES: usize = 10_000;
+pub const MAX_FILE_BYTES: usize = 16 * 1024 * 1024;
+const FORMAT: &str = "sthira-personal-backup";
+const VERSION: u32 = 1;
+// Explicit inventory: new tables require a deliberate recovery/privacy decision.
+const TABLES: &[&str] = &[
+    "sessions",
+    "ai_proposals",
+    "change_sets",
+    "artifacts",
+    "artifact_revisions",
+    "projects",
+    "project_purposes",
+    "project_artifacts",
+    "artifact_links",
+    "canvases",
+    "canvas_items",
+    "canvas_layout_revisions",
+    "session_events",
+    "epistemic_nodes",
+    "embedding_models",
+    "chunks",
+    "artifact_embeddings",
+    "derived_briefs",
+    "global_working_memory",
+    "providers",
+    "provider_models",
+    "object_types",
+    "object_instances",
+    "object_templates",
+    "search_providers",
+    "web_research_cache",
+    "scheduled_topics",
+    "scheduled_topic_runs",
+    "synthesis_templates",
+    "synthesis_template_runs",
+    "workflow_settings",
+    "document_conversations",
+    "document_conversation_turns",
+    "shared_memories",
+    "shared_memory_revisions",
+    "agent_runs",
+    "agent_steps",
+    "external_connections",
+    "external_agent_runs",
+    "agent_handoffs",
+    "agent_handoff_contributions",
+    "agent_handoff_continuations",
+    "workspace_links",
+    "workspace_relation_versions",
+    "workspace_project_versions",
+    "migration_imports",
+    "migration_sources",
+    "migration_history",
+    "migration_guidance",
+    "resume_preferences",
+    "resume_brief_cache",
+    "agent_progress_events",
+];
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    content = "value",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+enum Cell {
+    Null,
+    Integer(i64),
+    Real(f64),
+    Text(String),
+    Blob(Vec<u8>),
+}
+impl Cell {
+    fn from_value(value: Value) -> Self {
+        match value {
+            Value::Null => Self::Null,
+            Value::Integer(v) => Self::Integer(v),
+            Value::Real(v) => Self::Real(v),
+            Value::Text(v) => Self::Text(v),
+            Value::Blob(v) => Self::Blob(v),
+        }
+    }
+    fn value(&self) -> Value {
+        match self {
+            Self::Null => Value::Null,
+            Self::Integer(v) => Value::Integer(*v),
+            Self::Real(v) => Value::Real(*v),
+            Self::Text(v) => Value::Text(v.clone()),
+            Self::Blob(v) => Value::Blob(v.clone()),
+        }
+    }
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Table {
+    name: String,
+    columns: Vec<String>,
+    rows: Vec<Vec<Cell>>,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MarkdownFile {
+    path: String,
+    content: String,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Payload {
+    schema_version: i64,
+    captured_at_ms: i64,
+    tables: Vec<Table>,
+    files: Vec<MarkdownFile>,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PersonalBackup {
+    format: String,
+    version: u32,
+    checksum_sha256: String,
+    payload: Payload,
+}
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupSummary {
+    pub captured_at_ms: i64,
+    pub checksum_sha256: String,
+    pub counts: BTreeMap<String, usize>,
+    pub markdown_files: usize,
+    pub bytes: usize,
+}
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoveryReceipt {
+    pub path: String,
+    pub warning: Option<String>,
+}
+// Enforce the encoded limit while serializing, before allocating an oversized buffer.
+fn encode_bounded<T: Serialize>(value: &T, limit: usize) -> Result<Vec<u8>, CoreError> {
+    struct Bounded {
+        bytes: Vec<u8>,
+        limit: usize,
+    }
+    impl Write for Bounded {
+        fn write(&mut self, input: &[u8]) -> std::io::Result<usize> {
+            if input.len() > self.limit.saturating_sub(self.bytes.len()) {
+                return Err(std::io::Error::other("Personal backup size limit"));
+            }
+            self.bytes.extend_from_slice(input);
+            Ok(input.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut output = Bounded {
+        bytes: Vec::new(),
+        limit,
+    };
+    serde_json::to_writer(&mut output, value)
+        .map_err(|_| invalid("Personal backup exceeds the 128 MiB encoded limit."))?;
+    Ok(output.bytes)
+}
+
+fn invalid(message: &str) -> CoreError {
+    CoreError::InvariantViolation(message.into())
+}
+fn check_cancel(token: Option<&CancellationToken>) -> Result<(), CoreError> {
+    if token.is_some_and(|t| t.is_cancelled()) {
+        return Err(invalid("Recovery cancelled. No destination was published."));
+    }
+    Ok(())
+}
+fn quoted(raw: &str) -> String {
+    format!("\"{}\"", raw.replace('"', "\"\""))
+}
+fn columns(conn: &Connection, table: &str) -> Result<Vec<String>, CoreError> {
+    let mut stmt = conn.prepare("SELECT name FROM pragma_table_info(?1) ORDER BY cid")?;
+    let mapped = stmt.query_map([table], |r| r.get::<_, String>(0))?;
+    Ok(mapped
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .filter(|c| {
+            !((table == "providers" || table == "search_providers") && c == "api_key")
+                && !(table == "external_connections" && c == "token_hash")
+        })
+        .collect())
+}
+fn schema_inventory(conn: &Connection) -> Result<(), CoreError> {
+    let mut stmt = conn.prepare("SELECT name FROM sqlite_master WHERE type='table'")?;
+    for name in stmt.query_map([], |r| r.get::<_, String>(0))? {
+        let name = name?;
+        if !TABLES.contains(&name.as_str())
+            && name != "vault_meta"
+            && name != "external_events"
+            && !name.starts_with("sqlite_")
+            && !name.starts_with("artifacts_fts")
+        {
+            return Err(invalid("This vault has tables outside the supported personal backup format. Update Sthira before creating a backup."));
+        }
+    }
+    Ok(())
+}
+fn safe_relative(raw: &str, metadata: bool) -> Result<PathBuf, CoreError> {
+    if raw.is_empty()
+        || raw.len() > 1024
+        || raw.contains(['\\', ':', '\0'])
+        || raw.split('/').any(|s| {
+            s.is_empty()
+                || s == "."
+                || s == ".."
+                || s.ends_with(['.', ' '])
+                || (!metadata && s.starts_with('.'))
+        })
+        || Path::new(raw).is_absolute()
+        || !raw.ends_with(".md")
+    {
+        return Err(invalid("The backup contains an unsafe Markdown path."));
+    }
+    Ok(PathBuf::from(raw))
+}
+fn validate_paths(table: &Table) -> Result<(), CoreError> {
+    for (i, col) in table.columns.iter().enumerate() {
+        if col == "file_path" || col == "mirror_file_path" {
+            for row in &table.rows {
+                if let Cell::Text(path) = &row[i] {
+                    safe_relative(path, col == "mirror_file_path")?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+impl PersonalBackup {
+    fn checksum(payload: &Payload) -> Result<String, CoreError> {
+        Ok(format!(
+            "{:x}",
+            Sha256::digest(encode_bounded(payload, MAX_BYTES)?)
+        ))
+    }
+    pub fn summary(&self) -> Result<BackupSummary, CoreError> {
+        Ok(BackupSummary {
+            captured_at_ms: self.payload.captured_at_ms,
+            checksum_sha256: self.checksum_sha256.clone(),
+            counts: self
+                .payload
+                .tables
+                .iter()
+                .map(|t| (t.name.clone(), t.rows.len()))
+                .collect(),
+            markdown_files: self.payload.files.len(),
+            bytes: self.bytes()?.len(),
+        })
+    }
+    pub fn bytes(&self) -> Result<Vec<u8>, CoreError> {
+        let bytes = encode_bounded(self, MAX_BYTES)?;
+        if bytes.len() > MAX_BYTES {
+            return Err(invalid("Personal backup exceeds the 128 MiB limit."));
+        }
+        Ok(bytes)
+    }
+    pub fn read(path: &Path) -> Result<Self, CoreError> {
+        let meta = fs::symlink_metadata(path)?;
+        if !meta.is_file() || meta.len() > MAX_BYTES as u64 {
+            return Err(invalid(
+                "Choose a regular personal backup file up to 128 MiB.",
+            ));
+        }
+        let mut bytes = Vec::new();
+        fs::File::open(path)?
+            .take(MAX_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)?;
+        Self::parse(&bytes)
+    }
+    pub fn parse(bytes: &[u8]) -> Result<Self, CoreError> {
+        if bytes.len() > MAX_BYTES {
+            return Err(invalid("Personal backup exceeds the 128 MiB limit."));
+        }
+        let bundle: Self = serde_json::from_slice(bytes)
+            .map_err(|_| invalid("This file is not a supported personal backup."))?;
+        bundle.validate()?;
+        Ok(bundle)
+    }
+    fn validate(&self) -> Result<(), CoreError> {
+        if self.format != FORMAT || self.version != VERSION {
+            return Err(invalid("Unsupported personal backup version."));
+        }
+        if self.checksum_sha256 != Self::checksum(&self.payload)? {
+            return Err(invalid("The personal backup checksum does not match. Keep the original file and choose another backup."));
+        }
+        let names: BTreeSet<_> = self
+            .payload
+            .tables
+            .iter()
+            .map(|t| t.name.as_str())
+            .collect();
+        if names.len() != self.payload.tables.len() || names != TABLES.iter().copied().collect() {
+            return Err(invalid("The personal backup table inventory is invalid."));
+        }
+        if self
+            .payload
+            .tables
+            .iter()
+            .map(|t| t.rows.len())
+            .sum::<usize>()
+            > MAX_ROWS
+            || self.payload.files.len() > MAX_FILES
+        {
+            return Err(invalid(
+                "The personal backup exceeds supported record limits.",
+            ));
+        }
+        let mut paths = BTreeSet::new();
+        for file in &self.payload.files {
+            safe_relative(&file.path, false)?;
+            if file.content.len() > MAX_FILE_BYTES || !paths.insert(file.path.to_lowercase()) {
+                return Err(invalid(
+                    "Duplicate or oversized Markdown file in personal backup.",
+                ));
+            }
+        }
+        // No file may also be an ancestor directory of another file.
+        for path in &paths {
+            for (i, _) in path.match_indices('/') {
+                if paths.contains(&path[..i]) {
+                    return Err(invalid("Conflicting Markdown paths in personal backup."));
+                }
+            }
+        }
+        for table in &self.payload.tables {
+            if table.columns.iter().collect::<BTreeSet<_>>().len() != table.columns.len()
+                || table.rows.iter().any(|r| r.len() != table.columns.len())
+            {
+                return Err(invalid("Invalid personal backup row shape."));
+            }
+            if table
+                .columns
+                .iter()
+                .any(|c| c == "api_key" || c == "token_hash")
+            {
+                return Err(invalid(
+                    "Credential fields are forbidden in personal backups.",
+                ));
+            }
+            validate_paths(table)?;
+        }
+        Ok(())
+    }
+    pub fn validate_for_restore(&self, token: Option<&CancellationToken>) -> Result<(), CoreError> {
+        self.validate()?;
+        let validation = tempfile::Builder::new()
+            .prefix("sthira-backup-validation-")
+            .tempdir()?;
+        self.rebuild_database(&validation.path().join("sthira.db"), token)
+    }
+
+    /// Publish a complete file without ever replacing an existing destination.
+    pub fn export(
+        &self,
+        path: &Path,
+        token: Option<&CancellationToken>,
+    ) -> Result<RecoveryReceipt, CoreError> {
+        self.validate_for_restore(token)?;
+        check_cancel(token)?;
+        let parent = path
+            .parent()
+            .ok_or_else(|| invalid("Choose a backup destination folder."))?
+            .canonicalize()?;
+        let file_name = path
+            .file_name()
+            .ok_or_else(|| invalid("Choose a backup filename."))?;
+        let destination = parent.join(file_name);
+        let mut stage = tempfile::NamedTempFile::new_in(&parent)?;
+        let bytes = self.bytes()?;
+        for chunk in bytes.chunks(65536) {
+            check_cancel(token)?;
+            stage.write_all(chunk)?;
+        }
+        stage.as_file().sync_all()?;
+        if let Some(token) = token {
+            token.try_begin_commit()?;
+        }
+        let result=stage.persist_noclobber(&destination).map_err(|_|invalid("Could not publish the backup. Choose a new filename; existing files are never overwritten."));
+        if let Some(token) = token {
+            token.finish_commit();
+        }
+        result?;
+        Ok(RecoveryReceipt {
+            path: destination.to_string_lossy().into_owned(),
+            warning: sync_parent(&parent),
+        })
+    }
+    /// Restore only into a fresh, non-existing folder. The active Engine is not replaced.
+    pub fn restore(
+        &self,
+        destination: &Path,
+        token: Option<&CancellationToken>,
+    ) -> Result<RecoveryReceipt, CoreError> {
+        self.validate()?;
+        check_cancel(token)?;
+        let parent = destination
+            .parent()
+            .ok_or_else(|| invalid("Choose a restore parent folder."))?
+            .canonicalize()?;
+        let name = destination
+            .file_name()
+            .filter(|n| *n != "." && *n != "..")
+            .ok_or_else(|| invalid("Choose a new restore folder."))?;
+        let destination = parent.join(name);
+        if destination.symlink_metadata().is_ok() {
+            return Err(invalid("The restore destination already exists. Choose a new folder; existing work is never overwritten."));
+        }
+        let stage = tempfile::Builder::new()
+            .prefix(".sthira-restore-")
+            .tempdir_in(&parent)?;
+        self.rebuild_database(&stage.path().join("sthira.db"), token)?;
+        for file in &self.payload.files {
+            check_cancel(token)?;
+            let path = stage.path().join(safe_relative(&file.path, false)?);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let mut output = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(path)?;
+            for chunk in file.content.as_bytes().chunks(65536) {
+                check_cancel(token)?;
+                output.write_all(chunk)?;
+            }
+            output.sync_all()?;
+        }
+        // Sync every staging directory before atomically publishing the vault.
+        let mut directories = walkdir::WalkDir::new(stage.path())
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| invalid("Could not inspect the staged restore."))?;
+        directories.reverse();
+        for entry in directories {
+            if entry.file_type().is_dir() {
+                fs::File::open(entry.path())?.sync_all()?;
+            }
+        }
+        check_cancel(token)?;
+        if let Some(token) = token {
+            token.try_begin_commit()?;
+        }
+        let result = publish_directory(stage.path(), &destination);
+        if let Some(token) = token {
+            token.finish_commit();
+        }
+        result?;
+        Ok(RecoveryReceipt {
+            path: destination.to_string_lossy().into_owned(),
+            warning: sync_parent(&parent),
+        })
+    }
+    fn rebuild_database(
+        &self,
+        path: &Path,
+        token: Option<&CancellationToken>,
+    ) -> Result<(), CoreError> {
+        db::ensure_sqlite_vec_registered();
+        let mut conn = Connection::open(path)?;
+        db::migrations::run_migrations(&mut conn)?;
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if version != self.payload.schema_version {
+            return Err(invalid("This backup needs a Sthira version with the same database schema. No destination was published."));
+        }
+        for table in &self.payload.tables {
+            if columns(&conn, &table.name)? != table.columns {
+                return Err(invalid(
+                    "The personal backup column inventory is incompatible.",
+                ));
+            }
+        }
+        // Suppress only maintenance triggers from our fresh schema. Authorship and
+        // append-only constraints remain active while restoring untrusted records.
+        let triggers = {
+            let mut s = conn.prepare("SELECT name,sql FROM sqlite_master WHERE type='trigger'")?;
+            let mapped =
+                s.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+            mapped
+                .collect::<Result<Vec<_>, _>>()?
+                .into_iter()
+                .filter(|(name, _)| {
+                    name.starts_with("artifacts_fts_")
+                        || name.starts_with("version_")
+                        || name.starts_with("track_")
+                        || name.starts_with("migration_history_")
+                })
+                .collect::<Vec<_>>()
+        };
+        conn.execute_batch("PRAGMA foreign_keys=OFF; PRAGMA synchronous=FULL;")?;
+        let tx = conn.transaction()?;
+        for (name, _) in &triggers {
+            tx.execute_batch(&format!("DROP TRIGGER {}", quoted(name)))?;
+        }
+        for table in TABLES {
+            tx.execute(&format!("DELETE FROM {}", quoted(table)), [])?;
+        }
+        for name in TABLES {
+            let table = self
+                .payload
+                .tables
+                .iter()
+                .find(|table| table.name == *name)
+                .ok_or_else(|| invalid("Missing personal backup records."))?;
+            check_cancel(token)?;
+            let mut cols = table.columns.clone();
+            if table.name == "external_connections" {
+                cols.push("token_hash".into());
+            }
+            let sql = format!(
+                "INSERT INTO {} ({}) VALUES ({})",
+                quoted(&table.name),
+                cols.iter().map(|c| quoted(c)).collect::<Vec<_>>().join(","),
+                vec!["?"; cols.len()].join(",")
+            );
+            let mut statement = tx.prepare(&sql)?;
+            for row in &table.rows {
+                check_cancel(token)?;
+                let mut values: Vec<_> = row.iter().map(Cell::value).collect();
+                if table.name == "external_connections" {
+                    values.push(Value::Text(format!(
+                        "restored-disabled-{}",
+                        uuid::Uuid::new_v4()
+                    )));
+                }
+                statement.execute(rusqlite::params_from_iter(values)).map_err(|_|invalid("The personal backup contains invalid database records. No destination was published."))?;
+            }
+        }
+        tx.execute("UPDATE external_connections SET revoked_at=COALESCE(revoked_at,?1),vault_instance_id='restored-disabled'",[self.payload.captured_at_ms])?;
+        tx.execute("UPDATE scheduled_topics SET is_active=0", [])?;
+        tx.execute("UPDATE document_conversation_turns SET proposal_state='dismissed' WHERE reply IS NULL AND id IN (SELECT document_turn_id FROM agent_runs WHERE status IN ('queued','running'))",[])?;
+        tx.execute("UPDATE agent_runs SET revision=revision+1,status='interrupted',error='Restored from backup. Start a new run to continue.',progress_stage='interrupted',progress_message='Restored from backup. Start a new run to continue.',updated_at=?1 WHERE status IN ('queued','running')",[self.payload.captured_at_ms])?;
+        tx.execute("UPDATE migration_guidance SET status='interrupted' WHERE status IN ('queued','running')",[])?;
+        tx.execute("UPDATE document_conversation_turns SET error='Interrupted by backup restore. Retry explicitly.' WHERE reply IS NULL AND error IS NULL",[])?;
+        tx.execute("DELETE FROM artifacts_fts", [])?;
+        tx.execute("INSERT INTO artifacts_fts(artifact_id,title,content_md) SELECT id,title,content_md FROM artifacts WHERE deleted_at IS NULL",[])?;
+        for (_, sql) in triggers {
+            tx.execute_batch(&sql)?;
+        }
+        let broken: bool = tx.prepare("PRAGMA foreign_key_check")?.exists([])?;
+        if broken {
+            return Err(invalid(
+                "The personal backup has broken relationships. No destination was published.",
+            ));
+        }
+        tx.commit()?;
+        let integrity: String = conn.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+        if integrity != "ok" {
+            return Err(invalid("The restored database failed its integrity check."));
+        }
+        conn.close().map_err(|(_, e)| CoreError::Db(e))?;
+        fs::File::open(path)?.sync_all()?;
+        Ok(())
+    }
+}
+fn sync_parent(parent: &Path) -> Option<String> {
+    fs::File::open(parent).and_then(|f|f.sync_all()).err().map(|_|"The destination was published, but folder sync could not be confirmed. Verify it before relying on this copy.".into())
+}
+#[cfg(target_os = "linux")]
+fn publish_directory(source: &Path, destination: &Path) -> Result<(), CoreError> {
+    use std::os::unix::ffi::OsStrExt;
+    let source = std::ffi::CString::new(source.as_os_str().as_bytes())
+        .map_err(|_| invalid("Invalid staging path."))?;
+    let destination = std::ffi::CString::new(destination.as_os_str().as_bytes())
+        .map_err(|_| invalid("Invalid destination path."))?;
+    // RENAME_NOREPLACE prevents even an empty directory created during preview from being replaced.
+    let code = unsafe {
+        libc::renameat2(
+            libc::AT_FDCWD,
+            source.as_ptr(),
+            libc::AT_FDCWD,
+            destination.as_ptr(),
+            libc::RENAME_NOREPLACE,
+        )
+    };
+    if code != 0 {
+        return Err(invalid("Could not publish the restored vault. The destination may exist or be unavailable; existing work was kept."));
+    }
+    Ok(())
+}
+#[cfg(not(target_os = "linux"))]
+fn publish_directory(_source: &Path, _destination: &Path) -> Result<(), CoreError> {
+    Err(invalid(
+        "Atomic personal restore is currently available on Linux.",
+    ))
+}
+impl Engine {
+    pub fn create_personal_backup(
+        &self,
+        token: Option<&CancellationToken>,
+    ) -> Result<PersonalBackup, CoreError> {
+        check_cancel(token)?;
+        let mut writer = self.db().writer();
+        let tx = writer.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        schema_inventory(&tx)?;
+        let version = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        let captured_at_ms = self.clock().now_ms();
+        let mut tables = Vec::new();
+        let mut total = 0;
+        let mut retained_bytes = 0usize;
+        for name in TABLES {
+            check_cancel(token)?;
+            let cols = columns(&tx, name)?;
+            if cols.is_empty() {
+                return Err(invalid(
+                    "The vault schema is incompatible with personal backup.",
+                ));
+            }
+            let mut stmt = tx.prepare(&format!(
+                "SELECT {} FROM {}",
+                cols.iter().map(|c| quoted(c)).collect::<Vec<_>>().join(","),
+                quoted(name)
+            ))?;
+            let mut records = stmt.query([])?;
+            let mut rows = Vec::new();
+            while let Some(row) = records.next()? {
+                check_cancel(token)?;
+                total += 1;
+                if total > MAX_ROWS {
+                    return Err(invalid("Personal backup exceeds the 250,000 record limit."));
+                }
+                let mut cells = Vec::new();
+                for (i, column) in cols.iter().enumerate() {
+                    let value_ref = row.get_ref(i)?;
+                    retained_bytes += match value_ref {
+                        rusqlite::types::ValueRef::Text(bytes)
+                        | rusqlite::types::ValueRef::Blob(bytes) => bytes.len(),
+                        rusqlite::types::ValueRef::Null => 0,
+                        _ => 8,
+                    };
+                    if retained_bytes > MAX_BYTES {
+                        return Err(invalid("Personal backup exceeds the 128 MiB limit."));
+                    }
+                    let mut value = row.get::<_, Value>(i)?;
+                    if matches!(&value,Value::Real(number) if !number.is_finite()) {
+                        return Err(invalid(
+                            "A non-finite number prevents a reliable backup. Source data was kept.",
+                        ));
+                    }
+                    if *name == "external_connections" {
+                        match column.as_str() {
+                            "revoked_at" => value = Value::Integer(captured_at_ms),
+                            "vault_instance_id" => value = Value::Text("restored-disabled".into()),
+                            _ => {}
+                        }
+                    }
+                    cells.push(Cell::from_value(value));
+                }
+                rows.push(cells);
+            }
+            tables.push(Table {
+                name: (*name).into(),
+                columns: cols,
+                rows,
+            });
+        }
+        let mut files = Vec::new();
+        let mut file_bytes = 0usize;
+        for entry in walkdir::WalkDir::new(self.vault_dir())
+            .follow_links(false)
+            .into_iter()
+            .filter_entry(|e| e.depth() == 0 || !e.file_name().to_string_lossy().starts_with('.'))
+        {
+            check_cancel(token)?;
+            let entry = entry.map_err(|_| {
+                invalid("Could not inspect all vault files. No backup was created.")
+            })?;
+            if entry.file_type().is_symlink() {
+                return Err(invalid("A vault symlink cannot be backed up safely. Remove it from the vault or back it up separately."));
+            }
+            if !entry.file_type().is_file() || entry.path().extension().is_none_or(|e| e != "md") {
+                continue;
+            }
+            if entry
+                .metadata()
+                .map_err(|_| invalid("Could not inspect a Markdown file."))?
+                .len()
+                > MAX_FILE_BYTES as u64
+            {
+                return Err(invalid("A Markdown file exceeds the 16 MiB backup limit."));
+            }
+            let path = entry
+                .path()
+                .strip_prefix(self.vault_dir())
+                .map_err(|_| invalid("Invalid vault file path."))?
+                .to_str()
+                .ok_or_else(|| invalid("Markdown paths must be valid UTF-8."))?
+                .replace(std::path::MAIN_SEPARATOR, "/");
+            safe_relative(&path, false)?;
+            let mut options = fs::OpenOptions::new();
+            options.read(true);
+            #[cfg(target_os = "linux")]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.custom_flags(libc::O_NOFOLLOW);
+            }
+            let file = options.open(entry.path())?;
+            if !file.metadata()?.is_file() {
+                return Err(invalid("A Markdown file changed while preparing backup."));
+            }
+            let mut bytes = Vec::new();
+            file.take(MAX_FILE_BYTES as u64 + 1)
+                .read_to_end(&mut bytes)?;
+            file_bytes += bytes.len();
+            if bytes.len() > MAX_FILE_BYTES
+                || file_bytes.saturating_add(retained_bytes) > MAX_BYTES
+                || files.len() >= MAX_FILES
+            {
+                return Err(invalid("Personal backup exceeds supported file limits."));
+            }
+            let content = String::from_utf8(bytes).map_err(|_| {
+                invalid("A Markdown file is not valid UTF-8. No backup was created.")
+            })?;
+            files.push(MarkdownFile { path, content });
+        }
+        files.sort_by(|a, b| a.path.cmp(&b.path));
+        tx.commit()?;
+        let payload = Payload {
+            schema_version: version,
+            captured_at_ms,
+            tables,
+            files,
+        };
+        let bundle = PersonalBackup {
+            format: FORMAT.into(),
+            version: VERSION,
+            checksum_sha256: PersonalBackup::checksum(&payload)?,
+            payload,
+        };
+        bundle.validate()?;
+        bundle.bytes()?;
+        Ok(bundle)
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    struct Clock;
+    impl crate::Clock for Clock {
+        fn now_ms(&self) -> i64 {
+            1000
+        }
+    }
+    struct NoModel;
+    #[async_trait::async_trait]
+    impl crate::ModelProvider for NoModel {
+        fn id(&self) -> &str {
+            "test"
+        }
+        fn locality(&self) -> crate::Locality {
+            crate::Locality::Local
+        }
+        async fn generate_json(
+            &self,
+            _: &serde_json::Value,
+            _: &str,
+            _: &str,
+        ) -> Result<String, CoreError> {
+            panic!("Recovery must not call a model")
+        }
+        async fn embed(&self, _: &[String]) -> Result<Vec<Vec<f32>>, CoreError> {
+            panic!("Recovery must not embed")
+        }
+    }
+    struct LockedStore;
+    impl crate::credentials::CredentialStore for LockedStore {
+        fn get(
+            &self,
+            _: &str,
+        ) -> Result<Option<Vec<u8>>, crate::credentials::CredentialStoreError> {
+            Err(crate::credentials::CredentialStoreError)
+        }
+        fn put(&self, _: &str, _: &[u8]) -> Result<(), crate::credentials::CredentialStoreError> {
+            Err(crate::credentials::CredentialStoreError)
+        }
+        fn delete(&self, _: &str) -> Result<(), crate::credentials::CredentialStoreError> {
+            Err(crate::credentials::CredentialStoreError)
+        }
+    }
+    fn engine(root: &Path) -> Engine {
+        Engine::open_with_credential_store(
+            root.join("sthira.db"),
+            root,
+            Arc::new(Clock),
+            Arc::new(NoModel),
+            Arc::new(LockedStore),
+        )
+        .unwrap()
+    }
+    fn resign(b: &mut PersonalBackup) {
+        b.checksum_sha256 = PersonalBackup::checksum(&b.payload).unwrap();
+    }
+    fn no_staging(parent: &Path) {
+        assert!(!fs::read_dir(parent).unwrap().any(|p| p
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".sthira-restore-")));
+    }
+    #[test]
+    fn valid_checksums_do_not_authorize_unsafe_files_schema_columns_or_versions() {
+        let root = tempfile::tempdir().unwrap();
+        let e = engine(&root.path().join("source"));
+        let b = e.create_personal_backup(None).unwrap();
+        for path in [
+            "../outside.md",
+            "/outside.md",
+            "C:/outside.md",
+            "a/../outside.md",
+            "a\\outside.md",
+            ".sthira_meta/secrets.md",
+            "a//b.md",
+        ] {
+            let mut bad = b.clone();
+            bad.payload.files.push(MarkdownFile {
+                path: path.into(),
+                content: "unsafe".into(),
+            });
+            resign(&mut bad);
+            assert!(PersonalBackup::parse(&bad.bytes().unwrap()).is_err());
+        }
+        let mut bad = b.clone();
+        bad.payload.tables[0].name = "artifacts; DROP TABLE projects".into();
+        resign(&mut bad);
+        assert!(bad.restore(&root.path().join("bad"), None).is_err());
+        let mut bad = b.clone();
+        bad.payload.tables[0].columns[0] = "not_a_column".into();
+        resign(&mut bad);
+        assert!(bad.restore(&root.path().join("bad"), None).is_err());
+        assert!(!root.path().join("bad").exists());
+        no_staging(root.path());
+        let mut bad = b.clone();
+        bad.payload.schema_version += 1;
+        resign(&mut bad);
+        assert!(bad.restore(&root.path().join("bad"), None).is_err());
+        no_staging(root.path());
+        let mut bad = b;
+        bad.payload
+            .tables
+            .iter_mut()
+            .find(|t| t.name == "providers")
+            .unwrap()
+            .columns
+            .push("api_key".into());
+        resign(&mut bad);
+        assert!(bad.validate().is_err());
+    }
+    #[test]
+    fn malformed_foreign_keys_and_constraints_roll_back_staging_without_touching_source() {
+        let root = tempfile::tempdir().unwrap();
+        let e = engine(&root.path().join("source"));
+        let p = e.create_project("Keep me", None).unwrap();
+        let mut b = e.create_personal_backup(None).unwrap();
+        let projects = b
+            .payload
+            .tables
+            .iter_mut()
+            .find(|t| t.name == "projects")
+            .unwrap();
+        let col = projects
+            .columns
+            .iter()
+            .position(|c| c == "origin_artifact_id")
+            .unwrap();
+        projects.rows[0][col] = Cell::Text("nonexistent".into());
+        resign(&mut b);
+        assert!(b.restore(&root.path().join("bad"), None).is_err());
+        assert!(!root.path().join("bad").exists());
+        no_staging(root.path());
+        assert_eq!(e.get_project(&p.id).unwrap().name, "Keep me");
+        let mut b = e.create_personal_backup(None).unwrap();
+        let projects = b
+            .payload
+            .tables
+            .iter_mut()
+            .find(|t| t.name == "projects")
+            .unwrap();
+        projects.rows.push(projects.rows[0].clone());
+        resign(&mut b);
+        assert!(b.restore(&root.path().join("bad"), None).is_err());
+        no_staging(root.path());
+    }
+    #[test]
+    fn encoded_limit_accounts_for_json_escaping_and_stops_at_the_boundary() {
+        let plain = "x".repeat(62);
+        assert_eq!(encode_bounded(&plain, 64).unwrap().len(), 64);
+        assert!(encode_bounded(&plain, 63).is_err());
+        let escaped = "\n".repeat(40);
+        assert!(encode_bounded(&escaped, 64).is_err());
+    }
+
+    #[test]
+    fn publish_race_cannot_replace_even_an_empty_directory() {
+        let root = tempfile::tempdir().unwrap();
+        let stage = tempfile::tempdir_in(root.path()).unwrap();
+        fs::write(stage.path().join("sthira.db"), "complete").unwrap();
+        let target = root.path().join("destination");
+        fs::create_dir(&target).unwrap();
+        assert!(publish_directory(stage.path(), &target).is_err());
+        assert_eq!(fs::read_dir(&target).unwrap().count(), 0);
+        assert!(stage.path().join("sthira.db").is_file());
+    }
+    #[test]
+    fn restored_claims_cannot_launder_ai_authorship_even_when_archive_tables_are_reordered() {
+        let root = tempfile::tempdir().unwrap();
+        let e = engine(&root.path().join("source"));
+        let page = e
+            .create_artifact(
+                crate::ArtifactType::Note,
+                crate::Authorship::AiGenerated,
+                Some("AI source"),
+                "Decision evidence",
+                None,
+            )
+            .unwrap();
+        e.db().writer().execute("INSERT INTO epistemic_nodes(id,artifact_id,node_type,origin,statement,quote,quote_start,quote_end,basis_content_hash,extraction_run_id,model_id,first_seen_at,updated_at) VALUES('claim',?1,'finding','ai_inferred','Evidence','Decision',0,8,?2,'run','test',1000,1000)",rusqlite::params![page.id,page.content_hash]).unwrap();
+        let mut backup = e.create_personal_backup(None).unwrap();
+        backup.validate_for_restore(None).unwrap();
+        let nodes = backup
+            .payload
+            .tables
+            .iter_mut()
+            .find(|t| t.name == "epistemic_nodes")
+            .unwrap();
+        let origin = nodes.columns.iter().position(|c| c == "origin").unwrap();
+        let kind = nodes.columns.iter().position(|c| c == "node_type").unwrap();
+        nodes.rows[0][origin] = Cell::Text("user_recorded".into());
+        nodes.rows[0][kind] = Cell::Text("decision".into());
+        backup.payload.tables.reverse();
+        resign(&mut backup);
+        assert!(backup.validate_for_restore(None).is_err());
+        assert!(backup.restore(&root.path().join("unsafe"), None).is_err());
+        assert!(!root.path().join("unsafe").exists());
+    }
+
+    #[test]
+    fn duplicate_and_ancestor_markdown_paths_are_rejected() {
+        let root = tempfile::tempdir().unwrap();
+        let e = engine(&root.path().join("source"));
+        let mut b = e.create_personal_backup(None).unwrap();
+        for path in ["Same.md", "same.md"] {
+            b.payload.files.push(MarkdownFile {
+                path: path.into(),
+                content: "x".into(),
+            });
+        }
+        resign(&mut b);
+        assert!(b.validate().is_err());
+        b.payload.files.clear();
+        for path in ["folder.md", "folder.md/page.md"] {
+            b.payload.files.push(MarkdownFile {
+                path: path.into(),
+                content: "x".into(),
+            });
+        }
+        resign(&mut b);
+        assert!(b.validate().is_err());
+    }
+    #[test]
+    fn interruption_after_staging_begins_leaves_no_published_vault_and_retry_succeeds() {
+        let root = tempfile::tempdir().unwrap();
+        let e = engine(&root.path().join("source"));
+        let mut b = e.create_personal_backup(None).unwrap();
+        for i in 0..1000 {
+            b.payload.files.push(MarkdownFile {
+                path: format!("pages/file-{i}.md"),
+                content: "durable data".repeat(100),
+            });
+        }
+        resign(&mut b);
+        let token = CancellationToken::new();
+        let worker_token = token.clone();
+        let parent = root.path().to_path_buf();
+        let target = parent.join("target");
+        let worker_target = target.clone();
+        let worker_bundle = b.clone();
+        let worker =
+            std::thread::spawn(move || worker_bundle.restore(&worker_target, Some(&worker_token)));
+        for _ in 0..1000 {
+            if fs::read_dir(&parent).unwrap().any(|p| {
+                p.unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(".sthira-restore-")
+            }) {
+                assert!(token.cancel());
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(worker.join().unwrap().is_err());
+        assert!(!target.exists());
+        no_staging(&parent);
+        b.payload.files.truncate(1);
+        resign(&mut b);
+        b.restore(&target, None).unwrap();
+    }
+    #[cfg(unix)]
+    #[test]
+    fn unwritable_export_and_restore_leave_existing_files_and_source_unchanged() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let e = engine(&root.path().join("source"));
+        let b = e.create_personal_backup(None).unwrap();
+        let parent = root.path().join("locked");
+        fs::create_dir(&parent).unwrap();
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0o500)).unwrap();
+        assert!(b.export(&parent.join("backup.json"), None).is_err());
+        assert!(b.restore(&parent.join("restored"), None).is_err());
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(fs::read_dir(&parent).unwrap().count(), 0);
+    }
+}
