@@ -40,7 +40,7 @@ fn note(e: &Engine) -> sthira_core::Artifact {
 }
 
 // ============================================================================
-// Ported Review Probes (`tmp/verification/batch5-independent-review-20261110-171530/review_probes.rs`)
+// Regression probes for generation ordering and metadata lookup.
 // ============================================================================
 
 #[test]

@@ -13,6 +13,9 @@ The new five-phase agent sequence is maintained separately in [Agent Extension: 
 
 ## 0. Autonomous Agent Execution Rules & Stack Architecture
 
+Legacy progress logs and generated gate reports from this historical layout are not tracked.
+Use the current verification policy and known limitations for acceptance status.
+
 ### 0.1 Cargo Workspace Structure
 The repository MUST be initialized with this exact workspace layout. Note the strict separation between the watched user vault (`.sthira_vault/artifacts/`) and the isolated, read-only memory mirror directory (`.sthira_meta/memory_mirrors/`):
 
