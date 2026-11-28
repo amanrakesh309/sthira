@@ -1,0 +1,96 @@
+# Sthira public beta launch readiness
+
+This is the execution plan for the first public beta and Product Hunt launch. It follows the
+[product policy](policies/product.md), preserves AE/CW phase numbering, and prioritizes a usable
+release over completing every roadmap extension. A planned gate is not a passing verification result.
+Concrete remaining defects and acceptance limits stay in [known limitations](known-limitations.md).
+
+## Initial release scope
+
+- Initial audience: engineers and technical leads reusing their own project knowledge.
+- Proposed promise: **Turn project knowledge into source-backed case studies, self-reviews and plans.**
+- First deliverables: a technical case study and a performance **self-review**, derived from the same
+  explicitly selected project sources.
+- Initial implementation target: personal, local-first Linux x86_64 beta; this is a provisional
+  platform choice based on available native verification. Expand only after actual platform testing.
+- AI: optional bring-your-own provider, with an in-app connection test and explicit context scope.
+  Capture, editing, organization, Help and backup remain usable without AI or sign-in.
+- Team collaboration remains a separately labelled pilot. The public personal release must work
+  with no session service or Google/Firebase configuration. Production team hosting is a separate gate.
+- No launch date, price, licensing model, production hosting provider or broader platform support
+  has been chosen. Prepare these choices before publication; they do not block local implementation.
+
+## Priorities and release gates
+
+P0 items block the advertised personal beta. P1 items improve it without expanding the launch promise.
+P2 items are later releases. Execute P0 in the dependency order below; independent safety and packaging
+work can proceed together. Use the same release candidate for the final connected acceptance run.
+
+| ID | Priority | Change and concrete completion gate | Dependency | Current implementation state |
+| --- | --- | --- | --- | --- |
+| L01 | P0 | Restrict desktop scripts, frames, forms and renderer network access with CSP. Keep packaged assets, native IPC, document rendering and permitted images working. Verify real browser enforcement and the packaged native app. | None | Implemented with a separate development policy; browser enforcement and extracted-package native save/restart checks passed. Broad release-candidate acceptance remains L07. |
+| L02 | P0 | Move model/search API keys into secure credential storage. Migrate existing keys without loss, preserve per-vault identity and CLI/background dispatch, return masked presence to Settings, and exclude secrets from exports/diagnostics. Locked/unavailable storage must fail visibly without a plaintext fallback. | None | Not implemented; keys are still in the vault database. |
+| L03 | P0 | Build a versioned Linux installer with desktop launcher/icon, package dependencies, checksums and repeatable instructions. Verify extracted package startup, clean-machine installation/uninstallation and an upgrade retaining the vault. Establish supported distro/runtime requirements, release signing/authenticated distribution and a safe update route. | L01; L02 before public distribution | Opt-in Debian release packaging, checksums and extracted-package native save/restart are implemented and exercised. Clean-machine installation, signing, updates and upgrade acceptance remain open. |
+| L04 | P0 | Add an explicit personal backup/export and restore journey. Include database relationships/history and supported files, exclude credentials, preview destination and reject unsafe overwrite. Verify restore into a fresh isolated vault, failed export and interrupted operations. | L02 | Not implemented as an ordinary end-user personal recovery flow; current instructions require copying vault files. |
+| L05 | P0 | Implement the two source-backed outcome journeys described below. Save only after review, preserve producing-model attribution and source versions, and provide clean Markdown export/copy. | Existing agent/proposal infrastructure; L02 for safe setup | Not implemented as a guided outcome flow. Existing generic drafting/Derive is a foundation, not completion of this gate. |
+| L06 | P0 | First-use path: optional disposable example, create/import own project, configure/test a model, select sources, produce and export an outcome. Keep the example separate from existing work. Preserve input on setup/model failures; no terminal commands or Firebase setup for personal use. | L04, L05 | Existing tours, Help and AI setup are foundations; this connected first-result path remains open. |
+| L07 | P0 | Native release-candidate acceptance: fresh install, upgrade, import, both outcomes, inspect sources, edit/save, restart, backup/restore, offline personal use, failed model/save, cancel/retry, long content and constrained light/dark layouts. Run every advertised provider path with actual models. | L01–L06 | Not run for the public release candidate. Existing permission tests do not certify personal outcome quality. |
+| L08 | P0 | Independent beta with 10–15 target users. Record consented feedback, setup failures, first-outcome time, source accuracy and repeat use. Fix critical loss/privacy/install failures. At least 8 of the first 10 should reach a useful saved/exported outcome without maker intervention; this is a proposed internal gate, not an industry benchmark. | L07 | Not started. Do not invent user evidence or treat automated fixtures as customer validation. |
+| L09 | P0 | Publishable release materials: direct download, supported OS/requirements, truthful demo and screenshots, beta/pricing terms, chosen software licence/usage terms, privacy/data-flow description, third-party notices, support contact, feedback route, changelog and recovery instructions. Validate every public link and claim. | L03, L07, L08; owner choices | Not published. Product Hunt submission is a final publication step after readiness review. |
+| L10 | P1 | Additional export format, richer outcome presets, opt-in redacted diagnostics, and first-use refinement based on beta feedback. | Validated beta demand | Deferred until P0 is working. No silent telemetry or upload of private project text. |
+| L11 | P2 | Production team service/storage, remaining CW3 live scenarios, live external Agent/MCP acceptance, non-Linux installers and verification, rich migration/connectors, shared objects/canvases. | Separate contracts and infrastructure decisions | Existing pilot capabilities remain available to development/QA; they are not promises of hosted team service. |
+
+## Outcome contract for L05
+
+1. Choose a project and explicitly select its saved pages. Show titles, scope and revisions before
+   sending context to the selected model. Date range, audience, length and tone are user choices;
+   stored modification time must not masquerade as a documented project event date.
+2. Choose Technical case study or Performance self-review. The case study covers context, problem,
+   constraints, approach, tradeoffs, results and lessons. The self-review covers contributions,
+   supporting evidence, collaboration, learning and next goals. Keep these separate from Research,
+   Plan and Capture template semantics rather than silently repurposing their defaults.
+3. Generate a reviewable draft with source identities/versions and producing model/provider. Distinguish
+   user-recorded evidence from generated interpretation. Surface missing metrics, uncertain attribution
+   and unsupported claims; do not fill them with invented numbers, ownership or achievements.
+4. Let the user inspect the source behind a claim, edit or dismiss the draft, and explicitly save an
+   AI-authored derived page with lineage. Recheck changed/deleted sources and destination at acceptance.
+   Cancellation, failure and late replies must not publish pages or overwrite another document.
+5. Export/copy readable Markdown with source references and attribution. A document export is not a
+   full workspace backup. Prove both outputs reuse the same knowledge without duplicating sources.
+
+## First implementation batch
+
+Implemented: L01 CSP plus the local build portion of L03. This creates a reviewable installer candidate
+and replaces the unrestricted-webview configuration. Browser enforcement and native extracted-package
+save/restart checks are separate passing assertions; the rest of P0 remains open.
+
+Next implementation batch: L02 credential storage and export exclusions, followed by L04 recovery.
+Then L05/L06 outcome and onboarding work, L07 native/provider acceptance, L08 independent beta and
+L09 publication preparation. Changes stay uncommitted until requested; nothing is deployed or submitted
+to Product Hunt as part of starting implementation.
+
+## Packaging and development
+
+See [Linux beta builds](release/linux-beta.md). Development keeps installer bundling disabled;
+the beta overlay enables only the Linux package currently targeted for verification. Generated
+packages, hashes, logs, screenshots and QA databases belong under ignored build/tmp directories.
+
+The production CSP intentionally allows user-authored HTTP/HTTPS image references because these are
+supported document content. Such images can make third-party requests; this is not an offline image
+cache or a promise that all document assets stay local. Remote scripts, frames, forms and arbitrary
+renderer fetches are denied. Rust performs model/search requests under the existing explicit workflow
+controls. Inline styles remain necessary for rich-editor and spatial/graph geometry. Development-only
+inline scripts and loopback HMR endpoints must not enter the production policy.
+
+## External launch guidance
+
+- [Product Hunt product-page guide](https://help.producthunt.com/en/articles/17834537-4-build-your-product-page):
+  prepare the direct product link, name, tagline, description, logo, gallery, tags, maker role and a
+  useful maker comment. Make the advertised product available to try before scheduling.
+- [Tauri distribution](https://v2.tauri.app/distribute/): platform packages and signing are distinct from
+  compiling an executable.
+- [Tauri CSP](https://v2.tauri.app/security/csp/): retain automatic asset nonce/hash injection and allow
+  only the resources required by the actual application.
+
+Recheck external requirements before scheduling the launch. Keep execution evidence in temporary
+verification output, not in this plan, and retain unresolved limitations until actually verified closed.

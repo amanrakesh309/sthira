@@ -8,6 +8,10 @@ Sthira brings Markdown-backed documents, projects, structured objects, reference
 
 Built with **Rust, Tauri 2, React 19, TypeScript, TipTap, and SQLite**. The application manifests currently identify version **0.1.0**. This is an evolving alpha; see [current limitations](#current-limitations) and the [roadmap](#roadmap).
 
+The [public beta launch plan](docs/launch-readiness.md) prioritizes safe desktop distribution,
+credential storage, personal recovery, and source-backed case-study/self-review workflows.
+It distinguishes implementation from native/provider acceptance and public release readiness.
+
 ![Sthira Home with its refreshed watercolor landscape, botanical accents, and warm paper surfaces](docs/images/home.jpg)
 
 *These are fresh screenshots of the current browser preview, using synthetic documentation notes or built-in preview fixtures. They illustrate the interface; browser fallback data does not establish native vault persistence or successful AI execution. [Screenshot details](#about-the-screenshots).*
@@ -152,7 +156,7 @@ cargo tauri build --no-bundle --ci
 
 With the default Cargo target directory, the executables are `target/debug/sthira-desktop` and `target/release/sthira-desktop` relative to the repository root (`.exe` on Windows).
 
-The current Tauri configuration disables installer bundling. These commands build executables, not packaged installers. Plain `cargo build`/`cargo test` is useful for Rust development but does not establish that a standalone binary includes Tauri's `custom-protocol` frontend assets; use the Tauri build command for that purpose.
+The default Tauri configuration disables installer bundling. These commands build executables, not packaged installers. For an opt-in Linux Debian installer candidate and checksums, run `bash tools/build-linux-beta.sh` from the repository root; see [Linux beta builds](docs/release/linux-beta.md) for scope and remaining release gates. Plain `cargo build`/`cargo test` is useful for Rust development but does not establish that a standalone binary includes Tauri's `custom-protocol` frontend assets; use the Tauri build command for that purpose.
 
 ### Browser preview
 

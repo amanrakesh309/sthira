@@ -1,5 +1,16 @@
 # Verification limits and follow-ups
 
+- **Public beta release:** The [launch-readiness plan](launch-readiness.md) prioritizes desktop CSP,
+  secure provider/search credential storage, installer/update delivery, personal backup/restore,
+  guided source-backed outcomes, connected native/provider acceptance and independent beta feedback.
+  The first hardening/packaging batch adds production CSP, a separate development policy and opt-in
+  Debian release builds with checksums. Browser CSP enforcement and extracted-package native
+  save/close/reopen checks passed; clean-machine installation, signing, update delivery and upgrade
+  acceptance remain open. An installer candidate is not public-release approval.
+  Provider/search keys still reside in the vault database. The guided case-study and
+  self-review flows, clean-machine install/upgrade checks, licensing/privacy/support materials and
+  public distribution remain open. Production team hosting is separate.
+
 - **Shared workspace recovery:** The owner signed off on the local Linux backup and recovery pilot. The local logical backup/export/restore implementation restores content into an empty workspace and retains detached read-only source history. Production shared DB/hosting, scheduled/off-site backups, encryption/key management, archives larger than 16 MiB / 25,000 records, full authentication-service disaster recovery, and non-Linux file selection remain open. Local two-account Linux checks with loopback identities cover private export, explicit restore, current-role enforcement, service/app restart, same-profile switching, and recovery into a fresh shared-content store. Live identity acceptance for recovery and production operations remain separate checks. Inline old shared-ID links are preserved literally and may need updating. Live web Research and Inkling 2 Mini remain deferred. [Backup contract](features/shared-workspace-backups.md)
 
 - **Guided onboarding and Help:** The dedicated Connections, Memory, Agent review, Resume, and AI setup walkthroughs and expanded offline articles are available, including offline team workspace help covering live co-editing, bulk invitations, and project discussions. Native Linux checks covered restart and upgrade preferences, navigation and focus, constrained light and dark layouts, and representative Orca speech announcements. See the [completion, onboarding and coworking plan](onboarding-and-cowork-plan.md).

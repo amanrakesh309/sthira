@@ -2,6 +2,10 @@
 
 ## Status and implementation order
 
+Public distribution now has a separate [launch-readiness execution plan](launch-readiness.md).
+Its initial personal Linux beta scope and release gates do not renumber AE/CW or imply production
+team hosting. The existing local coworking pilots remain separately scoped and verified.
+
 The owner has prioritized finishing the remaining AE5 implementation batch before guided onboarding and human coworking. UX/CW are additional product phases, separate from historical phases 1–25 and Agent Extension phases AE1–AE5. The AE5 local-export foundation and migration-agent/review completion batch are implemented. UX1 now has an optional welcome, guided tours, offline Help, and contextual explanations. Native/live acceptance gaps remain separately tracked. The owner selected shared workspaces, invitations, roles, comments and reviewed changes for the first coworking release. Simultaneous document editing comes afterward.
 
 | Order | Phase | Intended result | Status |
