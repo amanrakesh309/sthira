@@ -70,6 +70,8 @@ const TABLES: &[&str] = &[
     "resume_preferences",
     "resume_brief_cache",
     "agent_progress_events",
+    "project_outcomes",
+    "outcome_lineage",
 ];
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -309,7 +311,15 @@ impl PersonalBackup {
             .iter()
             .map(|t| t.name.as_str())
             .collect();
-        if names.len() != self.payload.tables.len() || names != TABLES.iter().copied().collect() {
+        let expected: BTreeSet<_> = TABLES
+            .iter()
+            .copied()
+            .filter(|name| {
+                self.payload.schema_version != 30
+                    || !matches!(*name, "project_outcomes" | "outcome_lineage")
+            })
+            .collect();
+        if names.len() != self.payload.tables.len() || names != expected {
             return Err(invalid("The personal backup table inventory is invalid."));
         }
         if self
@@ -479,7 +489,9 @@ impl PersonalBackup {
         let mut conn = Connection::open(path)?;
         db::migrations::run_migrations(&mut conn)?;
         let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if version != self.payload.schema_version {
+        if version != self.payload.schema_version
+            && !(version == 31 && self.payload.schema_version == 30)
+        {
             return Err(invalid("This backup needs a Sthira version with the same database schema. No destination was published."));
         }
         for table in &self.payload.tables {
@@ -515,12 +527,14 @@ impl PersonalBackup {
             tx.execute(&format!("DELETE FROM {}", quoted(table)), [])?;
         }
         for name in TABLES {
-            let table = self
-                .payload
-                .tables
-                .iter()
-                .find(|table| table.name == *name)
-                .ok_or_else(|| invalid("Missing personal backup records."))?;
+            let Some(table) = self.payload.tables.iter().find(|table| table.name == *name) else {
+                if self.payload.schema_version == 30
+                    && matches!(*name, "project_outcomes" | "outcome_lineage")
+                {
+                    continue;
+                }
+                return Err(invalid("Missing personal backup records."));
+            };
             check_cancel(token)?;
             let mut cols = table.columns.clone();
             if table.name == "external_connections" {
@@ -547,6 +561,7 @@ impl PersonalBackup {
         }
         tx.execute("UPDATE external_connections SET revoked_at=COALESCE(revoked_at,?1),vault_instance_id='restored-disabled'",[self.payload.captured_at_ms])?;
         tx.execute("UPDATE scheduled_topics SET is_active=0", [])?;
+        tx.execute("UPDATE project_outcomes SET status='interrupted',revision=revision+1,error='Restored from backup. Review sources before retrying.' WHERE status='running'",[])?;
         tx.execute("UPDATE document_conversation_turns SET proposal_state='dismissed' WHERE reply IS NULL AND id IN (SELECT document_turn_id FROM agent_runs WHERE status IN ('queued','running'))",[])?;
         tx.execute("UPDATE agent_runs SET revision=revision+1,status='interrupted',error='Restored from backup. Start a new run to continue.',progress_stage='interrupted',progress_message='Restored from backup. Start a new run to continue.',updated_at=?1 WHERE status IN ('queued','running')",[self.payload.captured_at_ms])?;
         tx.execute("UPDATE migration_guidance SET status='interrupted' WHERE status IN ('queued','running')",[])?;
@@ -817,6 +832,40 @@ mod tests {
             .file_name()
             .to_string_lossy()
             .starts_with(".sthira-restore-")));
+    }
+    #[test]
+    fn schema_30_personal_backups_restore_into_schema_31_with_empty_outcome_history() {
+        let root = tempfile::tempdir().unwrap();
+        let e = engine(&root.path().join("source"));
+        let mut b = e.create_personal_backup(None).unwrap();
+        b.payload.schema_version = 30;
+        b.payload
+            .tables
+            .retain(|t| !matches!(t.name.as_str(), "project_outcomes" | "outcome_lineage"));
+        resign(&mut b);
+        b.validate_for_restore(None).unwrap();
+        let destination = root.path().join("restored");
+        b.restore(&destination, None).unwrap();
+        let restored = engine(&destination);
+        assert_eq!(
+            restored
+                .db()
+                .reader()
+                .unwrap()
+                .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            31
+        );
+        assert_eq!(
+            restored
+                .db()
+                .reader()
+                .unwrap()
+                .query_row("SELECT count(*) FROM project_outcomes", [], |r| r
+                    .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
     }
     #[test]
     fn valid_checksums_do_not_authorize_unsafe_files_schema_columns_or_versions() {

@@ -1,3 +1,4 @@
+import { ProjectOutcomesDialog } from '../components/ProjectOutcomesDialog';
 import { ProjectResume } from '../components/ProjectResume';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, CalendarDays, Check, ChevronLeft, ChevronRight, FileText, Folder, Layers, LayoutGrid, Link2, List, Loader2, Plus, RefreshCw, Search, X } from 'lucide-react';
@@ -31,6 +32,7 @@ interface Props {
   refreshTrigger?: number;
   initialBrowse?: ProjectBrowseState;
   onBrowseChange?: (state: ProjectBrowseState) => void;
+  registerBeforeLeave?: (guard: (() => Promise<boolean>) | null) => void;
 }
 
 const roleNames: Record<ProjectItemRole, string> = { member: 'In project', reference: 'Reference', backlink: 'Linked from' };
@@ -82,13 +84,14 @@ function AddExistingDialog({ projectId, memberIds, onClose, onAdded }: { project
   </div>;
 }
 
-export function ProjectOverviewView({ projectId, onBack, onOpenArtifact, onOpenCanvas, onOpenProject, onWorkspaceMutated, refreshTrigger, initialBrowse, onBrowseChange }: Props) {
+export function ProjectOverviewView({ projectId, onBack, onOpenArtifact, onOpenCanvas, onOpenProject, onWorkspaceMutated, refreshTrigger, initialBrowse, onBrowseChange, registerBeforeLeave }: Props) {
   const [data, setData] = useState<ProjectOverviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [briefExpanded, setBriefExpanded] = useState(false);
+  const [showOutcome, setShowOutcome] = useState(false);
   const [showResume,setShowResume]=useState(false);
   useEffect(()=>setShowResume(false),[projectId]);
   const alive = useRef(true);
@@ -172,7 +175,7 @@ export function ProjectOverviewView({ projectId, onBack, onOpenArtifact, onOpenC
       {!data && loading ? <div className="project-loading"><Loader2 size={22} className="animate-spin" aria-hidden="true" /><p role="status">Opening project…</p></div> : !data && error ? <div className="project-empty"><Folder size={28} aria-hidden="true" /><div role="alert" className="space-y-3"><h1 id="project-title">Project unavailable</h1><p>{error}</p></div><button type="button" className="project-secondary-button" onClick={() => { void load(); }}>Try again</button></div> : data && <>
         <div className="project-hero">
           <div className="project-hero-copy"><div className="project-kicker"><span className="project-eyebrow">PROJECT WORKSPACE</span><span className="project-status" data-status={data.project.status}>{data.project.status}</span></div><h1 id="project-title">{data.project.name}</h1><p>Browse saved work, shared items, and project references.</p></div>
-          <div className="project-hero-actions"><button type="button" className="project-secondary-button" data-guide-target="resume-action" aria-expanded={showResume} onClick={()=>setShowResume(value=>!value)}>Resume</button><button type="button" ref={addButton} className="project-secondary-button" onClick={() => setAdding(true)}><Link2 size={16} />Add existing</button><button type="button" className="project-primary-button" disabled={creating} onClick={() => { void newPage(); }}>{creating ? <Loader2 size={16} className="animate-spin" /> : <Plus size={17} />}New page</button></div>
+          <div className="project-hero-actions"><button type="button" className="project-secondary-button" onClick={() => setShowOutcome(true)}>Create an outcome</button><button type="button" className="project-secondary-button" data-guide-target="resume-action" aria-expanded={showResume} onClick={()=>setShowResume(value=>!value)}>Resume</button><button type="button" ref={addButton} className="project-secondary-button" onClick={() => setAdding(true)}><Link2 size={16} />Add existing</button><button type="button" className="project-primary-button" disabled={creating} onClick={() => { void newPage(); }}>{creating ? <Loader2 size={16} className="animate-spin" /> : <Plus size={17} />}New page</button></div>
         </div>
         {showResume && <ProjectResume key={projectId} projectId={projectId} onSelectArtifact={id=>onOpenArtifact(id,projectId)} />}
         <div className="project-summary"><section className="project-brief" aria-label="Project brief" data-expanded={briefExpanded}><span className="project-summary-icon"><Folder size={21} /></span><div><h2>Project brief</h2><p>{data.project.purpose || 'No project brief has been recorded yet.'}</p>{(data.project.purpose.length > 240 || data.project.purpose.split('\n').length > 3) && <button type="button" aria-expanded={briefExpanded} onClick={() => setBriefExpanded((value) => !value)}>{briefExpanded ? 'Show less' : 'Read full brief'}</button>}</div></section>
@@ -240,6 +243,7 @@ export function ProjectOverviewView({ projectId, onBack, onOpenArtifact, onOpenC
     </div></div>
     {showConnections && data && <ConnectionsPanel entity={{ kind: 'project', id: projectId }} title={data.project.name} scope="project" onScopeChange={() => {}} onClose={closeConnections} onPreviewChange={setPreview} onConnectionsChange={refreshed} onOpenFull={(item) => item.kind === 'project' ? onOpenProject(item.id) : onOpenArtifact(item.id, item.project_id)} />}
     </div>
+    <ProjectOutcomesDialog open={showOutcome} projectId={projectId} projectName={data?.project.name || "Project"} onClose={() => setShowOutcome(false)} onSaved={refreshed} onOpenArtifact={onOpenArtifact} registerBeforeLeave={registerBeforeLeave} />
     {adding && <AddExistingDialog projectId={projectId} memberIds={memberIds} onClose={() => { setAdding(false); addButton.current?.focus(); }} onAdded={refreshed} />}
   </section>;
 }

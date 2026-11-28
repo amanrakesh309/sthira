@@ -207,6 +207,10 @@ pub fn handle_get_workspace_connections(
          UNION ALL
          SELECT 'lineage:' || id, id, NULL, derived_from_artifact_id, NULL, created_at, 'derived_from'
          FROM artifacts WHERE deleted_at IS NULL AND derived_from_artifact_id IS NOT NULL AND (id = ?1 OR derived_from_artifact_id = ?1)
+         UNION ALL
+         SELECT 'lineage:' || l.artifact_id || ':' || l.source_id,l.artifact_id,NULL,l.source_id,NULL,a.created_at,'derived_from'
+         FROM outcome_lineage l JOIN artifacts a ON a.id=l.artifact_id
+         WHERE a.deleted_at IS NULL AND l.source_id IS NOT a.derived_from_artifact_id AND (l.artifact_id=?1 OR l.source_id=?1)
          ORDER BY created_at DESC, id;"
     ).map_err(|e| e.to_string())?;
     let rows = stmt

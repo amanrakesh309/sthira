@@ -1008,6 +1008,7 @@ const WorkspaceApp: React.FC = () => {
         {currentView === 'project' && overviewProjectId && <ProjectOverviewView
           key={overviewProjectId}
           projectId={overviewProjectId}
+          registerBeforeLeave={registerBeforeLeave}
           initialBrowse={projectBrowse}
           onBrowseChange={value => {setProjectBrowse(value);if(overviewProjectId)projectBrowseById.current[overviewProjectId]=value;}}
           refreshTrigger={treeRefreshTrigger}

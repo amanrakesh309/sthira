@@ -27,6 +27,7 @@ It distinguishes implementation from native/provider acceptance and public relea
 - [Objects, templates, and boards](#objects-templates-and-boards)
 - [Set up AI](#set-up-ai)
 - [Research, planning, and drafting](#research-planning-and-drafting)
+- [Guided project outcomes](#guided-project-outcomes)
 - [Document conversation, Refine, and Derive](#document-conversation-refine-and-derive)
 - [Resume and title suggestions](#resume-and-title-suggestions)
 - [Shared memory](#shared-memory)
@@ -326,6 +327,29 @@ Inspect source attribution through **Page actions → Sources & insights**. Use 
 Search challenges, rate limits, empty results, and model failures are surfaced separately. If retrieval fails, a result may be labeled as local-vault synthesis or unverified model knowledge; that is not externally grounded research. Review claims against the actual saved sources.
 
 For recurring topics, create a Research/Plan tracker with the desired cadence and destination. Existing trackers support daily/weekly scheduling, pause/resume, and run-now; outputs appear as saved digests. The scheduler runs with the desktop process, so this is not an always-on hosted service. Disabling the corresponding workflow pauses scheduled work; deleting a tracker preserves its prior digests.
+
+## Guided project outcomes
+
+From a personal project, choose **Create an outcome** to make a **Technical case study** or
+**Performance self-review** from the same saved knowledge.
+
+1. Select up to 12 project pages and choose the audience, length, tone, reporting period and model.
+2. Choose **Review sources & model**. Inspect the exact saved versions before **Generate draft**
+   sends them to your configured provider. Enable **Draft** in Workflows if needed.
+3. Review the rich draft beside its source snapshots, excerpts and open questions. Edit the title
+   and text, or dismiss it. No page is created during generation; review edits stay in private history.
+4. Choose **Save as project page** to create an AI-authored page with source lineage. Changed sources
+   require a fresh review. **Copy Markdown** or **Export Markdown** retains citations and attribution;
+   an unsaved export is labelled draft. File export currently uses the Linux native chooser.
+5. Choose **Reuse sources for self-review/case study** to prepare the other outcome without copying
+   the source pages. Recent outcomes are available when you return to this project.
+
+Only selected pages and your options go to the model. Dates do not infer when work happened from
+modification times. Excerpts establish provenance, not independent verification: review metrics,
+causality and personal ownership yourself, including after editing the draft. Unsupported numbers,
+invalid quotations and unsupported individual attribution are rejected rather than saved.
+See the [outcome contract and limits](docs/features/project-outcomes.md). Live model quality and
+release-candidate acceptance remain separate launch gates.
 
 ## Document conversation, Refine, and Derive
 

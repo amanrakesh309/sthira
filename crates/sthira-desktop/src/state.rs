@@ -52,6 +52,7 @@ impl RequestRegistry {
                 if id.starts_with("workspace-agent:")
                     || id.starts_with("migration-guidance:")
                     || id.starts_with("shared-agent:")
+                    || id.starts_with("project-outcome:")
                 {
                     token.cancel();
                 }

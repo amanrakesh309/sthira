@@ -37,6 +37,6 @@ separate from team workspace recovery and document export. Tests use disposable 
   attachments, local model/runtime downloads, UI browser storage and team data are outside this format.
 
 Initial limits: 128 MiB encoded archive, 250,000 database rows, 10,000 Markdown files and 16 MiB per
-file. This format requires the matching database schema version; newer/incompatible versions are
-rejected. Native file selection and atomic directory publication are initially verified on Linux.
+file. This format requires a compatible database schema: schema 30 personal backups also restore into
+schema 31, which adds empty outcome history. Other newer/incompatible versions are rejected. Native file selection and atomic directory publication are initially verified on Linux.
 Limits and unexecuted platforms remain in [known limitations](../known-limitations.md).

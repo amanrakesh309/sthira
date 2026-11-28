@@ -9,6 +9,7 @@ mod live_collab;
 pub mod migration;
 pub mod naming;
 pub mod personal_backups;
+pub mod project_outcomes;
 pub mod projects;
 pub mod resume;
 pub mod resume_pack;
@@ -72,6 +73,16 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
         personal_backups::cmd_cancel_personal_recovery,
         personal_backups::cmd_discard_personal_restore,
         personal_backups::cmd_open_restored_vault,
+        project_outcomes::cmd_outcome_sources,
+        project_outcomes::cmd_prepare_outcome,
+        project_outcomes::cmd_get_outcome,
+        project_outcomes::cmd_outcome_history,
+        project_outcomes::cmd_generate_outcome,
+        project_outcomes::cmd_stop_outcome,
+        project_outcomes::cmd_edit_outcome,
+        project_outcomes::cmd_save_outcome,
+        project_outcomes::cmd_outcome_markdown,
+        project_outcomes::cmd_export_outcome,
         cmd_register_close_guard,
         cmd_confirm_window_close,
         shared_agents::cmd_shared_agents,

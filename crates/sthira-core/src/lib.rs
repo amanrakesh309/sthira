@@ -13,6 +13,7 @@ pub mod models;
 pub mod naming;
 pub mod personal_backup;
 mod project_actions;
+pub mod project_outcomes;
 pub mod references;
 pub mod resume;
 pub mod reversibility;
@@ -398,6 +399,7 @@ impl Engine {
                 tx.execute("UPDATE document_conversation_turns SET error='The app stopped before this request finished. Send a follow-up to continue.',proposal_state='dismissed' WHERE reply IS NULL AND id IN (SELECT document_turn_id FROM agent_runs WHERE status IN ('queued','running'))",[])?;
                 tx.execute("UPDATE agent_runs SET revision=revision+1,status='interrupted',error='The app stopped before this run finished. Start a new run to continue.',progress_stage='interrupted',progress_message='Interrupted when the app stopped. Start a new run to continue.',updated_at=?1 WHERE status IN ('queued','running')", [now_ms])?;
                 tx.execute("UPDATE migration_guidance SET status='interrupted',error='The app stopped. Request new guidance to continue.',updated_at=?1 WHERE status IN ('queued','running')", [now_ms])?;
+                tx.execute("UPDATE project_outcomes SET status='interrupted',revision=revision+1,error='The app stopped. Review sources before retrying.',updated_at=?1 WHERE status='running'",[now_ms])?;
                 tx.commit()?;
             }
             if recover {

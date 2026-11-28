@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
 export interface DialogFocusOptions {
+  /** Keep fixed header/footer controls from scrolling their enclosing dialog during Tab wrapping. */
+  preventScrollOnWrap?: boolean;
   /** Extra containers (such as portaled popovers owned by this dialog) included in focus & Tab wrapping. */
   extraContainers?: () => (HTMLElement | null)[];
   /** Element to focus when the dialog opens if focus is not already inside it. */
@@ -63,6 +65,7 @@ export function useDialogFocus(
       const target = optsRef.current?.initialFocus?.current || elements()[0];
       target?.focus();
     }
+    const focusWrapped = (target: HTMLElement | undefined) => target?.focus(optsRef.current?.preventScrollOnWrap ? { preventScroll: true } : undefined);
     const keys = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       if (event.key === 'Escape') {
@@ -71,7 +74,8 @@ export function useDialogFocus(
         close.current();
         return;
       }
-      if (event.key === 'Tab') {
+      // WebKitGTK can report native Shift+Tab as Unidentified while retaining code=Tab.
+      if (event.key === 'Tab' || (event.key === 'Unidentified' && event.code === 'Tab')) {
         const controls = elements();
         if (controls.length === 0) {
           event.preventDefault();
@@ -80,15 +84,15 @@ export function useDialogFocus(
         const active = document.activeElement as HTMLElement | null;
         if (!active || !insideContainers(active)) {
           event.preventDefault();
-          (event.shiftKey ? controls[controls.length - 1] : controls[0])?.focus();
+          focusWrapped(event.shiftKey ? controls[controls.length - 1] : controls[0]);
           return;
         }
         if (event.shiftKey && active === controls[0]) {
           event.preventDefault();
-          controls[controls.length - 1]?.focus();
+          focusWrapped(controls[controls.length - 1]);
         } else if (!event.shiftKey && active === controls[controls.length - 1]) {
           event.preventDefault();
-          controls[0]?.focus();
+          focusWrapped(controls[0]);
         }
       }
     };

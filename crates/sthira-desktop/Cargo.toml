@@ -24,6 +24,7 @@ rusqlite = { workspace = true }
 reqwest = { workspace = true }
 sha2 = { workspace = true }
 walkdir = { workspace = true }
+tempfile = { workspace = true }
 async-trait = { workspace = true }
 base64 = "0.22"
 futures-util = "0.3"

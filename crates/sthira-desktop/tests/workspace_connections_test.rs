@@ -250,7 +250,7 @@ fn migration_from_v11_is_additive_and_idempotent() {
             .unwrap()
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        30
+        31
     );
     drop(engine);
     let engine = open(&tmp);
@@ -301,4 +301,71 @@ fn derived_items_automatically_expose_source_and_backlinks_without_manual_rows()
         .any(|edge| edge.source == child.id
             && edge.target == source
             && edge.relationship == "derived_from"));
+}
+
+#[test]
+fn outcome_lineage_exposes_every_source_without_becoming_a_manual_reference_and_reset_clears_history(
+) {
+    let tmp = tempdir().unwrap();
+    let engine = open(&tmp);
+    let a = page(&engine, "Decision evidence");
+    let b = page(&engine, "Validation evidence");
+    let child = page(&engine, "Reviewed outcome");
+    let p = engine.create_project("Outcomes", None).unwrap().id;
+    {
+        let writer = engine.db().writer();
+        writer.execute("UPDATE artifacts SET derived_from_artifact_id=?2,derivation_type='technical_case_study' WHERE id=?1",[&child,&a]).unwrap();
+        writer.execute("INSERT INTO project_outcomes(id,request_id,request_hash,project_id,status,input_json,artifact_id,created_at,updated_at) VALUES('run','request','hash',?1,'saved','{}',?2,1000,1000)",[&p,&child]).unwrap();
+        for source in [&a, &b] {
+            writer.execute("INSERT INTO outcome_lineage(artifact_id,source_id,run_id,source_version,source_hash) VALUES(?1,?2,'run',1,'hash')",[&child,source]).unwrap();
+        }
+    }
+    let connections = handle_get_workspace_connections(&engine, artifact(&child)).unwrap();
+    let lineage: Vec<_> = connections
+        .iter()
+        .filter(|c| c.relationship == "derived_from")
+        .collect();
+    assert_eq!(lineage.len(), 2);
+    assert!(lineage.iter().any(|c| c.target.id == a));
+    assert!(lineage.iter().any(|c| c.target.id == b));
+    assert!(handle_get_workspace_connections(&engine, artifact(&b))
+        .unwrap()
+        .iter()
+        .any(|c| c.source.id == child && c.relationship == "derived_from"));
+    assert_eq!(
+        engine
+            .db()
+            .reader()
+            .unwrap()
+            .query_row("SELECT count(*) FROM workspace_links", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    handle_clear_vault_data(&engine).unwrap();
+    for table in ["project_outcomes", "outcome_lineage"] {
+        assert_eq!(
+            engine
+                .db()
+                .reader()
+                .unwrap()
+                .query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r
+                    .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+    }
+    assert_eq!(
+        engine
+            .db()
+            .reader()
+            .unwrap()
+            .query_row(
+                "SELECT count(*) FROM artifacts WHERE deleted_at IS NULL",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+        0
+    );
 }
