@@ -127,8 +127,13 @@ impl Engine {
             .ok_or("Conversation unavailable.")?;
         let resolved = {
             let reader = self.db().reader().map_err(|error| error.to_string())?;
-            crate::llm::resolve_model_provider(&reader, Some(model_id), self.model())
-                .map_err(|error| error.to_string())?
+            crate::llm::resolve_model_provider(
+                &reader,
+                Some(model_id),
+                self.model(),
+                self.credentials(),
+            )
+            .map_err(|error| error.to_string())?
         };
         self.remember_conversation_model(
             artifact_id,
@@ -160,7 +165,7 @@ impl Engine {
             let policy = crate::llm::lifecycle::RequestPolicy::standard();
             let model = {
                 let reader = self.db().reader().map_err(|e| e.to_string())?;
-                crate::llm::dispatcher::resolve_model_provider_with_policy(&reader, model_id.or(conversation.model_id.as_deref()), self.model(), policy).map_err(|e| e.to_string())?
+                crate::llm::dispatcher::resolve_model_provider_with_policy(&reader, model_id.or(conversation.model_id.as_deref()), self.model(), policy, self.credentials(),).map_err(|e| e.to_string())?
             };
             if model.provider_id != "default" {
                 self.db().writer().execute("UPDATE document_conversations SET model_id=?1,model_name=?2 WHERE artifact_id=?3 AND model_id IS NULL",

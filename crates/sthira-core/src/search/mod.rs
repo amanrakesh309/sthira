@@ -27,7 +27,7 @@ pub struct ScrapedWebDocument {
     pub from_cache: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
 pub struct SearchProviderEntry {
     pub id: String,
     pub display_name: String,
@@ -36,6 +36,20 @@ pub struct SearchProviderEntry {
     pub api_key: Option<String>,
     pub is_enabled: bool,
     pub is_default: bool,
+}
+
+impl std::fmt::Debug for SearchProviderEntry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SearchProviderEntry")
+            .field("id", &self.id)
+            .field("display_name", &self.display_name)
+            .field("provider_type", &self.provider_type)
+            .field("endpoint_url", &self.endpoint_url)
+            .field("api_key", &self.api_key.as_ref().map(|_| "[redacted]"))
+            .field("is_enabled", &self.is_enabled)
+            .field("is_default", &self.is_default)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -809,6 +823,7 @@ impl SearchProvider for BraveSearchProvider {
         }
 
         let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .timeout(self.timeout)
             .build()
             .map_err(|e| {
@@ -856,7 +871,10 @@ impl SearchProvider for BraveSearchProvider {
             .await
             .map_err(|e| classify_reqwest_error("brave", "Reading Brave response", e))?;
 
-        parse_brave_json(&body, limit)
+        parse_brave_json(&body, limit).map_err(|mut error| {
+            error.message = crate::credentials::redact_key(error.message, Some(&self.api_key));
+            error
+        })
     }
 }
 
@@ -977,6 +995,7 @@ impl SearchProvider for TavilyProvider {
         }
 
         let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .timeout(self.timeout)
             .build()
             .map_err(|e| {
@@ -1022,7 +1041,10 @@ impl SearchProvider for TavilyProvider {
             .await
             .map_err(|e| classify_reqwest_error("tavily", "Reading Tavily response", e))?;
 
-        parse_tavily_json(&body, limit)
+        parse_tavily_json(&body, limit).map_err(|mut error| {
+            error.message = crate::credentials::redact_key(error.message, Some(&self.api_key));
+            error
+        })
     }
 }
 
@@ -1274,6 +1296,16 @@ impl SearchProvider for DuckDuckGoProvider {
 pub fn build_search_provider(
     entry: &SearchProviderEntry,
 ) -> Result<Box<dyn SearchProvider>, SearchError> {
+    if entry
+        .api_key
+        .as_deref()
+        .is_some_and(|key| key.starts_with("sthira-credential:"))
+    {
+        return Err(SearchError::auth_or_config(
+            &entry.id,
+            "Resolve the saved search credential before dispatch.",
+        ));
+    }
     if !entry.is_enabled {
         return Err(SearchError::provider_disabled_or_unknown(
             &entry.id,
@@ -1298,4 +1330,18 @@ pub fn build_search_provider(
             format!("Unknown search provider type '{}'", other),
         )),
     }
+}
+
+pub fn build_search_provider_with_credentials(
+    entry: &SearchProviderEntry,
+    credentials: &crate::credentials::Credentials,
+) -> Result<Box<dyn SearchProvider>, SearchError> {
+    let mut resolved = entry.clone();
+    resolved.api_key = credentials
+        .resolve(
+            &crate::credentials::CredentialBinding::search(entry),
+            entry.api_key.as_deref(),
+        )
+        .map_err(|error| SearchError::auth_or_config(&entry.id, error.to_string()))?;
+    build_search_provider(&resolved)
 }

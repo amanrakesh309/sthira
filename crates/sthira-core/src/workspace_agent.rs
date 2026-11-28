@@ -540,8 +540,12 @@ impl Engine {
     ) -> Result<AgentRun, CoreError> {
         check_text(&goal.goal, 8000)?;
         let reader = self.db().reader()?;
-        let resolved =
-            crate::llm::resolve_model_provider(&reader, Some(&goal.model_id), self.model())?;
+        let resolved = crate::llm::resolve_model_provider(
+            &reader,
+            Some(&goal.model_id),
+            self.model(),
+            self.credentials(),
+        )?;
         let provider_name: String = reader.query_row(
             "SELECT display_name FROM providers WHERE id=?1",
             [&resolved.provider_id],
@@ -905,6 +909,7 @@ impl Engine {
                 Some(&run.model_id),
                 self.model(),
                 RequestPolicy::standard(),
+                self.credentials(),
             )?
         };
         let project_ids = if run.document_id.is_some() {
@@ -1099,6 +1104,7 @@ impl Engine {
                 Some(&run.model_id),
                 self.model(),
                 RequestPolicy::standard(),
+                self.credentials(),
             )?;
             self.with_model(std::sync::Arc::clone(&resolved.provider))
         };

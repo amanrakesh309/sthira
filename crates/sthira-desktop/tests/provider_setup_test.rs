@@ -17,11 +17,12 @@ use sthira_desktop::{
 use sthira_testkit::{DeterministicFakeModel, FakeClock};
 
 fn open(root: &Path) -> Engine {
-    Engine::open(
+    Engine::open_with_credential_store(
         root.join("sthira.db"),
         root.join("vault"),
         Arc::new(FakeClock::new(1000)),
         Arc::new(DeterministicFakeModel::new("test")),
+        sthira_testkit::test_credential_store(),
     )
     .unwrap()
 }
@@ -202,8 +203,18 @@ async fn lmstudio_and_custom_connections_save_models_and_secrets_and_reopen() {
     let custom = catalog.iter().find(|entry| entry.id == "custom").unwrap();
     assert_eq!(custom.provider_type, "ollama");
     assert!(custom.has_api_key);
-    assert_eq!(
+    let reference =
         providers_repo::get_provider_api_key(&reopened.db().reader().unwrap(), "custom")
+            .unwrap()
+            .unwrap();
+    assert!(reference.starts_with(sthira_core::credentials::REFERENCE_PREFIX));
+    assert_eq!(
+        reopened
+            .credentials()
+            .resolve(
+                &sthira_core::credentials::CredentialBinding::model(custom),
+                Some(&reference)
+            )
             .unwrap()
             .as_deref(),
         Some("fixture-secret")
@@ -251,10 +262,19 @@ async fn saved_secret_is_reused_only_for_the_saved_endpoint_and_format() {
         .to_lowercase()
         .contains("authorization:"));
     let (ollama_url, ollama_request) = server(r#"{"models":[]}"#);
+    assert!(
+        handle_save_provider(
+            &engine,
+            connection("secure", "openai_compatible", &ollama_url),
+            None,
+        )
+        .is_err(),
+        "An endpoint edit requires explicitly re-entering its credential"
+    );
     handle_save_provider(
         &engine,
         connection("secure", "openai_compatible", &ollama_url),
-        None,
+        Some("replacement-for-new-endpoint".into()),
     )
     .unwrap();
     handle_discover_provider_models(&engine, "secure".into(), "ollama".into(), ollama_url, None)
@@ -314,4 +334,278 @@ fn a_failed_model_save_does_not_leave_a_partially_saved_connection() {
     });
     assert!(handle_save_provider(&engine, entry, None).is_err());
     assert!(handle_get_provider_catalog(&engine).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn search_settings_return_presence_only_and_dispatch_resolves_the_actual_key() {
+    use sthira_core::search::SearchProviderEntry;
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    let (url, request) = server(r#"{"web":{"results":[]}}"#);
+    sthira_desktop::handle_save_search_provider(
+        &engine,
+        SearchProviderEntry {
+            id: "brave".into(),
+            display_name: "Fixture Brave".into(),
+            provider_type: "brave".into(),
+            endpoint_url: url,
+            api_key: Some("fixture-search-secret".into()),
+            is_enabled: true,
+            is_default: true,
+        },
+    )
+    .unwrap();
+    let settings = sthira_desktop::handle_get_search_providers(&engine).unwrap();
+    let json = serde_json::to_value(settings).unwrap();
+    let row = json
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["id"] == "brave")
+        .unwrap();
+    assert_eq!(row["has_api_key"], true);
+    assert!(row.get("api_key").is_none());
+    assert!(!json.to_string().contains("fixture-search-secret"));
+    assert!(!json.to_string().contains("sthira-credential:"));
+    sthira_desktop::handle_test_search_provider(&engine, "brave".into(), "synthetic query".into())
+        .await
+        .unwrap();
+    let request = request.join().unwrap().to_lowercase();
+    assert!(request.contains("x-subscription-token: fixture-search-secret"));
+    assert!(!request.contains("sthira-credential:"));
+}
+
+#[derive(Default)]
+struct LockableStore {
+    inner: sthira_testkit::MemoryCredentialStore,
+    locked: std::sync::atomic::AtomicBool,
+}
+impl sthira_core::credentials::CredentialStore for LockableStore {
+    fn get(
+        &self,
+        a: &str,
+    ) -> Result<Option<Vec<u8>>, sthira_core::credentials::CredentialStoreError> {
+        if self.locked.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(sthira_core::credentials::CredentialStoreError);
+        }
+        self.inner.get(a)
+    }
+    fn put(&self, a: &str, s: &[u8]) -> Result<(), sthira_core::credentials::CredentialStoreError> {
+        if self.locked.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(sthira_core::credentials::CredentialStoreError);
+        }
+        self.inner.put(a, s)
+    }
+    fn delete(&self, a: &str) -> Result<(), sthira_core::credentials::CredentialStoreError> {
+        self.inner.delete(a)
+    }
+}
+
+#[tokio::test]
+async fn locked_store_blocks_saved_discovery_and_search_without_http_but_explicit_new_key_can_repair(
+) {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Arc::new(LockableStore::default());
+    let engine = Engine::open_with_credential_store(
+        temp.path().join("sthira.db"),
+        temp.path().join("vault"),
+        Arc::new(FakeClock::new(1000)),
+        Arc::new(DeterministicFakeModel::new("test")),
+        store.clone(),
+    )
+    .unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    handle_save_provider(
+        &engine,
+        connection("secure", "openai_compatible", &url),
+        Some("old-secret".into()),
+    )
+    .unwrap();
+    sthira_desktop::handle_save_search_provider(
+        &engine,
+        sthira_core::search::SearchProviderEntry {
+            id: "secure-search".into(),
+            display_name: "Secure search".into(),
+            provider_type: "brave".into(),
+            endpoint_url: url.clone(),
+            api_key: Some("old-search-secret".into()),
+            is_enabled: true,
+            is_default: true,
+        },
+    )
+    .unwrap();
+    store
+        .locked
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(handle_discover_provider_models(
+        &engine,
+        "secure".into(),
+        "openai_compatible".into(),
+        url.clone(),
+        None
+    )
+    .await
+    .unwrap_err()
+    .contains("secure credential storage"));
+    assert!(sthira_desktop::handle_test_search_provider(
+        &engine,
+        "secure-search".into(),
+        "query".into()
+    )
+    .await
+    .unwrap_err()
+    .contains("secure credential storage"));
+    assert_eq!(
+        listener.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    let (url, request) = server(r#"{"data":[]}"#);
+    // Explicit input works even while the old saved key is unreadable.
+    sthira_desktop::handle_fetch_provider_models(
+        &engine,
+        "secure".into(),
+        Some(url),
+        Some("replacement-secret".into()),
+    )
+    .await
+    .unwrap();
+    let request = request.join().unwrap().to_lowercase();
+    assert!(request.contains("authorization: bearer replacement-secret"));
+    assert!(!request.contains("old-secret"));
+    assert!(handle_save_provider(
+        &engine,
+        connection("secure", "openai_compatible", "http://changed.invalid"),
+        Some("replacement-secret".into())
+    )
+    .is_err());
+    store
+        .locked
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    let saved = handle_get_provider_catalog(&engine)
+        .unwrap()
+        .into_iter()
+        .find(|p| p.id == "secure")
+        .unwrap();
+    assert_eq!(saved.base_url, url_for_listener(&listener));
+    let reference =
+        providers_repo::get_provider_api_key(&engine.db().reader().unwrap(), "secure").unwrap();
+    assert_eq!(
+        engine
+            .credentials()
+            .resolve(
+                &sthira_core::credentials::CredentialBinding::model(&saved),
+                reference.as_deref()
+            )
+            .unwrap()
+            .as_deref(),
+        Some("old-secret")
+    );
+}
+fn url_for_listener(listener: &TcpListener) -> String {
+    format!("http://{}", listener.local_addr().unwrap())
+}
+
+#[tokio::test]
+async fn credential_bearing_search_does_not_follow_redirects() {
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    let destination = TcpListener::bind("127.0.0.1:0").unwrap();
+    destination.set_nonblocking(true).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = url_for_listener(&listener);
+    let location = url_for_listener(&destination);
+    let responder = thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        socket
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        let mut header = Vec::new();
+        loop {
+            let mut buf = [0; 8192];
+            let size = socket.read(&mut buf).unwrap();
+            header.extend_from_slice(&buf[..size]);
+            if size == 0 || header.windows(4).any(|w| w == b"\r\n\r\n") {
+                break;
+            }
+        }
+        write!(socket,"HTTP/1.1 307 Temporary Redirect\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+    });
+    sthira_desktop::handle_save_search_provider(
+        &engine,
+        sthira_core::search::SearchProviderEntry {
+            id: "redirect".into(),
+            display_name: "Redirect fixture".into(),
+            provider_type: "brave".into(),
+            endpoint_url: url,
+            api_key: Some("redirect-secret".into()),
+            is_enabled: true,
+            is_default: true,
+        },
+    )
+    .unwrap();
+    assert!(sthira_desktop::handle_test_search_provider(
+        &engine,
+        "redirect".into(),
+        "query".into()
+    )
+    .await
+    .unwrap_err()
+    .contains("307"));
+    responder.join().unwrap();
+    assert_eq!(
+        destination.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}
+
+#[test]
+fn blocked_legacy_migration_keeps_redacted_saved_connections_visible_with_retry_status() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Arc::new(LockableStore::default());
+    let engine = Engine::open_with_credential_store(
+        temp.path().join("sthira.db"),
+        temp.path().join("vault"),
+        Arc::new(FakeClock::new(1000)),
+        Arc::new(DeterministicFakeModel::new("test")),
+        store.clone(),
+    )
+    .unwrap();
+    providers_repo::upsert_provider(
+        &engine.db().writer(),
+        &connection("legacy", "openai_compatible", "http://127.0.0.1:1"),
+        Some("legacy-model-secret"),
+        1000,
+    )
+    .unwrap();
+    sthira_core::db::search_repo::save_search_provider(
+        &engine.db().writer(),
+        &sthira_core::search::SearchProviderEntry {
+            id: "legacy-search".into(),
+            display_name: "Legacy search".into(),
+            provider_type: "brave".into(),
+            endpoint_url: "http://127.0.0.1:1".into(),
+            api_key: Some("legacy-search-secret".into()),
+            is_enabled: true,
+            is_default: true,
+        },
+        1000,
+    )
+    .unwrap();
+    store
+        .locked
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let model = serde_json::to_string(&handle_get_provider_catalog(&engine).unwrap()).unwrap();
+    let search =
+        serde_json::to_string(&sthira_desktop::handle_get_search_providers(&engine).unwrap())
+            .unwrap();
+    assert!(model.contains("legacy"));
+    assert!(search.contains("legacy-search"));
+    assert!(!model.contains("legacy-model-secret"));
+    assert!(!search.contains("legacy-search-secret"));
+    assert!(!search.contains("\"api_key\""));
+    let status = sthira_desktop::handle_get_credential_storage_status(&engine);
+    assert!(status.migration_required);
+    assert!(status.message.unwrap().contains("Existing keys were kept"));
 }

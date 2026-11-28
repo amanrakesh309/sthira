@@ -1,4 +1,5 @@
 pub mod conversation;
+pub mod credentials;
 pub mod db;
 pub mod discovery;
 pub mod engines;
@@ -131,6 +132,8 @@ pub enum CoreError {
     ApprovalRequired(String),
     #[error("Model error: {0}")]
     Model(String),
+    #[error("Credential storage: {0}")]
+    Credential(String),
     #[error("Request error: {0}")]
     Request(#[from] crate::llm::lifecycle::RequestErrorKind),
     #[error("Search error: {0}")]
@@ -300,6 +303,7 @@ pub struct Engine {
     clock: Arc<dyn Clock>,
     model: Arc<dyn ModelProvider>,
     event_tx: tokio::sync::broadcast::Sender<CoreEvent>,
+    credentials: credentials::Credentials,
 }
 
 impl Engine {
@@ -309,7 +313,31 @@ impl Engine {
         clock: Arc<dyn Clock>,
         model: Arc<dyn ModelProvider>,
     ) -> Result<Self, CoreError> {
-        Self::open_inner(db_path.as_ref(), vault_dir.as_ref(), clock, model, true)
+        Self::open_inner(
+            db_path.as_ref(),
+            vault_dir.as_ref(),
+            clock,
+            model,
+            true,
+            Arc::new(credentials::PlatformCredentialStore),
+        )
+    }
+
+    pub fn open_with_credential_store(
+        db_path: impl AsRef<Path>,
+        vault_dir: impl AsRef<Path>,
+        clock: Arc<dyn Clock>,
+        model: Arc<dyn ModelProvider>,
+        store: Arc<dyn credentials::CredentialStore>,
+    ) -> Result<Self, CoreError> {
+        Self::open_inner(
+            db_path.as_ref(),
+            vault_dir.as_ref(),
+            clock,
+            model,
+            true,
+            store,
+        )
     }
 
     /// Join an existing vault without claiming or recovering desktop-owned work.
@@ -324,7 +352,14 @@ impl Engine {
                 "Existing vault required. Use explicit init for a new workspace.".into(),
             ));
         }
-        Self::open_inner(db_path.as_ref(), vault_dir.as_ref(), clock, model, false)
+        Self::open_inner(
+            db_path.as_ref(),
+            vault_dir.as_ref(),
+            clock,
+            model,
+            false,
+            Arc::new(credentials::PlatformCredentialStore),
+        )
     }
 
     fn open_inner(
@@ -333,6 +368,7 @@ impl Engine {
         clock: Arc<dyn Clock>,
         model: Arc<dyn ModelProvider>,
         recover: bool,
+        credential_store: Arc<dyn credentials::CredentialStore>,
     ) -> Result<Self, CoreError> {
         let db = db::Db::open(db_path)?;
         let vault_dir = vault_dir.to_path_buf();
@@ -373,13 +409,22 @@ impl Engine {
             }
         }
 
-        Ok(Self {
+        let credentials = {
+            let writer = db.writer();
+            credentials::Credentials::new(&writer, db.path(), credential_store)?
+        };
+        let engine = Self {
             db,
             vault_dir,
             clock,
             model,
             event_tx,
-        })
+            credentials,
+        };
+        // Unavailable credential storage must not make personal notes inaccessible.
+        // Credential-dependent entry points retry migration or return a fixed error.
+        let _ = engine.migrate_credentials();
+        Ok(engine)
     }
 
     pub fn db(&self) -> &db::Db {

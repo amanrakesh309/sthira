@@ -21,11 +21,12 @@ async fn test_list_available_models_and_update_capability() {
     let model = Arc::new(DeterministicFakeModel::new("test-model"));
 
     let engine = Arc::new(
-        Engine::open(
+        Engine::open_with_credential_store(
             &db_path,
             &vault_dir,
             Arc::clone(&clock) as _,
             Arc::clone(&model) as _,
+            sthira_testkit::test_credential_store(),
         )
         .unwrap(),
     );

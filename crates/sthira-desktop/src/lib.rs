@@ -264,6 +264,7 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
         commands::cmd_rename_project,
         commands::cmd_rename_artifact,
         commands::cmd_get_search_providers,
+        commands::cmd_get_credential_storage_status,
         commands::cmd_save_search_provider,
         commands::cmd_test_search_provider,
         commands::cmd_import_web_source_to_vault,

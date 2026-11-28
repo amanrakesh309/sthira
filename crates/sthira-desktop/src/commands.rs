@@ -1691,23 +1691,18 @@ pub async fn handle_synthesize_and_create_research(
         prompt
     );
 
-    // Resolve model provider based on selected model or system default
+    // Resolve configured credentials before dispatch; a storage error must not
+    // silently select the engine's environment-configured fallback provider.
     let (provider, _model_name) = {
-        let reader = engine.db().reader().ok();
-        match reader.as_ref().and_then(|r| {
-            sthira_core::llm::dispatcher::resolve_model_provider(
-                r,
-                model_id.as_deref(),
-                engine.model(),
-            )
-            .ok()
-        }) {
-            Some(resolved) => (resolved.provider, resolved.display_name),
-            None => (
-                std::sync::Arc::clone(engine.model()),
-                "Default Model".to_string(),
-            ),
-        }
+        let reader = engine.db().reader().map_err(|e| e.to_string())?;
+        let resolved = sthira_core::llm::resolve_model_provider(
+            &reader,
+            model_id.as_deref(),
+            engine.model(),
+            engine.credentials(),
+        )
+        .map_err(|e| e.to_string())?;
+        (resolved.provider, resolved.display_name)
     };
 
     let synthesis_res: Option<ResearchSynthesisSchema> = match provider
@@ -1912,6 +1907,8 @@ pub fn cmd_update_model_search_capability(
 }
 
 pub fn handle_get_provider_catalog(engine: &Engine) -> Result<Vec<ProviderEntry>, String> {
+    // Redacted metadata stays available when migration is blocked; the status API reports retry.
+    let _ = engine.migrate_credentials();
     let reader = engine.db().reader().map_err(|e| e.to_string())?;
     providers_repo::list_providers_with_models(&reader).map_err(|e| e.to_string())
 }
@@ -1926,12 +1923,9 @@ pub fn handle_save_provider(
     entry: ProviderEntry,
     api_key: Option<String>,
 ) -> Result<(), String> {
-    let mut writer = engine.db().writer();
-    let now_ms = engine.clock().now_ms();
-    let transaction = writer.transaction().map_err(|e| e.to_string())?;
-    providers_repo::upsert_provider(&transaction, &entry, api_key.as_deref(), now_ms)
-        .map_err(|e| e.to_string())?;
-    transaction.commit().map_err(|e| e.to_string())
+    engine
+        .save_provider_with_credentials(&entry, api_key.as_deref())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -1983,8 +1977,27 @@ pub async fn handle_fetch_provider_models(
         let catalog =
             providers_repo::list_providers_with_models(&reader).map_err(|e| e.to_string())?;
         let prov = catalog.into_iter().find(|p| p.id == provider_id);
-        let stored_key = providers_repo::get_provider_api_key(&reader, &provider_id)
-            .map_err(|e| e.to_string())?;
+        let stored_key = if let Some(provider) = prov.as_ref().filter(|_| api_key.is_none()) {
+            // An edited endpoint must not receive the saved endpoint's credential.
+            if endpoint
+                .as_ref()
+                .is_none_or(|endpoint| endpoint == &provider.base_url)
+            {
+                let reference = providers_repo::get_provider_api_key(&reader, &provider_id)
+                    .map_err(|e| e.to_string())?;
+                engine
+                    .credentials()
+                    .resolve(
+                        &sthira_core::credentials::CredentialBinding::model(provider),
+                        reference.as_deref(),
+                    )
+                    .map_err(|e| e.to_string())?
+            } else {
+                None
+            }
+        } else {
+            None
+        };
 
         let p_type = prov
             .as_ref()
@@ -2041,7 +2054,15 @@ pub async fn handle_discover_provider_models(
                 && provider.base_url == endpoint
                 && provider.provider_type == provider_type
         }) {
-            providers_repo::get_provider_api_key(&reader, &provider_id)
+            let provider = catalog.iter().find(|p| p.id == provider_id).unwrap();
+            let reference = providers_repo::get_provider_api_key(&reader, &provider_id)
+                .map_err(|e| e.to_string())?;
+            engine
+                .credentials()
+                .resolve(
+                    &sthira_core::credentials::CredentialBinding::model(provider),
+                    reference.as_deref(),
+                )
                 .map_err(|e| e.to_string())?
         } else {
             None
@@ -2092,8 +2113,9 @@ pub fn cmd_delete_model(model_id: String, state: State<'_, AppState>) -> Result<
 }
 
 pub fn handle_delete_provider(engine: &Engine, provider_id: String) -> Result<(), String> {
-    let writer = engine.db().writer();
-    providers_repo::delete_provider(&writer, &provider_id).map_err(|e| e.to_string())
+    engine
+        .delete_provider_with_credentials(&provider_id)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -3696,17 +3718,76 @@ pub fn cmd_rename_artifact(
 // Phase 10: Pluggable Web Search Providers & Evidence Extraction
 // ============================================================================
 
-pub fn handle_get_search_providers(
-    engine: &Engine,
-) -> Result<Vec<sthira_core::search::SearchProviderEntry>, String> {
+pub fn handle_get_search_providers(engine: &Engine) -> Result<Vec<SearchProviderSettings>, String> {
+    // Redacted metadata stays available when migration is blocked; the status API reports retry.
+    let _ = engine.migrate_credentials();
     let reader = engine.db().reader().map_err(|e| e.to_string())?;
-    sthira_core::db::search_repo::list_search_providers(&reader).map_err(|e| e.to_string())
+    sthira_core::db::search_repo::list_search_providers(&reader)
+        .map(|entries| {
+            entries
+                .into_iter()
+                .map(SearchProviderSettings::from)
+                .collect()
+        })
+        .map_err(|e| e.to_string())
+}
+
+#[derive(serde::Serialize)]
+pub struct SearchProviderSettings {
+    pub id: String,
+    pub display_name: String,
+    pub provider_type: String,
+    pub endpoint_url: String,
+    pub has_api_key: bool,
+    pub is_enabled: bool,
+    pub is_default: bool,
+}
+impl From<sthira_core::search::SearchProviderEntry> for SearchProviderSettings {
+    fn from(entry: sthira_core::search::SearchProviderEntry) -> Self {
+        Self {
+            has_api_key: entry.api_key.as_deref().is_some_and(|key| !key.is_empty()),
+            id: entry.id,
+            display_name: entry.display_name,
+            provider_type: entry.provider_type,
+            endpoint_url: entry.endpoint_url,
+            is_enabled: entry.is_enabled,
+            is_default: entry.is_default,
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CredentialStorageStatus {
+    pub message: Option<String>,
+    pub migration_required: bool,
+    pub cleanup_pending: bool,
+}
+
+pub fn handle_get_credential_storage_status(engine: &Engine) -> CredentialStorageStatus {
+    match engine.migrate_credentials() {
+        Ok(report) => CredentialStorageStatus {
+            message: report.cleanup_pending.then(|| "Keys are secured. Close other Sthira processes and retry to finish removing legacy database traces.".into()),
+            migration_required: false,
+            cleanup_pending: report.cleanup_pending,
+        },
+        Err(error) => CredentialStorageStatus {
+            message: Some(error.to_string()),
+            migration_required: true,
+            cleanup_pending: false,
+        },
+    }
+}
+
+#[tauri::command]
+pub fn cmd_get_credential_storage_status(state: State<'_, AppState>) -> CredentialStorageStatus {
+    handle_get_credential_storage_status(&state.engine)
 }
 
 #[tauri::command]
 pub fn cmd_get_search_providers(
     state: State<'_, AppState>,
-) -> Result<Vec<sthira_core::search::SearchProviderEntry>, String> {
+) -> Result<Vec<SearchProviderSettings>, String> {
     handle_get_search_providers(&state.engine)
 }
 
@@ -3714,9 +3795,8 @@ pub fn handle_save_search_provider(
     engine: &Engine,
     entry: sthira_core::search::SearchProviderEntry,
 ) -> Result<(), String> {
-    let writer = engine.db().writer();
-    let now_ms = engine.clock().now_ms();
-    sthira_core::db::search_repo::save_search_provider(&writer, &entry, now_ms)
+    engine
+        .save_search_provider_with_credentials(&entry)
         .map_err(|e| e.to_string())
 }
 
@@ -3785,7 +3865,9 @@ pub async fn handle_test_search_provider(
         },
     };
 
-    let provider = sthira_core::search::build_search_provider(&entry).map_err(|e| e.to_string())?;
+    let provider =
+        sthira_core::search::build_search_provider_with_credentials(&entry, engine.credentials())
+            .map_err(|e| e.to_string())?;
     provider.search(&query, 5).await.map_err(|e| e.to_string())
 }
 
@@ -3839,8 +3921,13 @@ pub async fn handle_execute_web_research(
     let model_id = crate::workflow_settings::workflow_model(engine, "research", model_id)?;
     let resolved = {
         let reader = engine.db().reader().map_err(|e| e.to_string())?;
-        sthira_core::llm::resolve_model_provider(&reader, model_id.as_deref(), engine.model())
-            .map_err(|e| e.to_string())?
+        sthira_core::llm::resolve_model_provider(
+            &reader,
+            model_id.as_deref(),
+            engine.model(),
+            engine.credentials(),
+        )
+        .map_err(|e| e.to_string())?
     };
     let run_engine = engine.with_model(resolved.provider);
     let active_provider = {
@@ -3854,7 +3941,9 @@ pub async fn handle_execute_web_research(
         return Err("No enabled search provider is configured.".to_string());
     };
 
-    let provider = sthira_core::search::build_search_provider(&entry).map_err(|e| e.to_string())?;
+    let provider =
+        sthira_core::search::build_search_provider_with_credentials(&entry, engine.credentials())
+            .map_err(|e| e.to_string())?;
     sthira_core::engines::research_engine::execute_multi_query_research(
         &run_engine,
         &query,
@@ -4070,8 +4159,13 @@ pub async fn handle_run_research_into_page(
         .map(|template| template.snapshot());
     let resolved = {
         let reader = engine.db().reader().map_err(|e| e.to_string())?;
-        sthira_core::llm::resolve_model_provider(&reader, model_id.as_deref(), engine.model())
-            .map_err(|e| e.to_string())?
+        sthira_core::llm::resolve_model_provider(
+            &reader,
+            model_id.as_deref(),
+            engine.model(),
+            engine.credentials(),
+        )
+        .map_err(|e| e.to_string())?
     };
     let run_engine = engine.with_model(resolved.provider);
     let capability = {
@@ -4099,15 +4193,16 @@ pub async fn handle_run_research_into_page(
     };
 
     let (provider_box, provider_label) = match active_provider {
-        Some(ref entry) => match sthira_core::search::build_search_provider(entry) {
-            Ok(p) => (Some(p), entry.display_name.clone()),
-            Err(e) => {
-                eprintln!(
-                    "[handle_run_research_into_page] Failed to build configured search provider: {e}"
-                );
-                (None, entry.display_name.clone())
-            }
-        },
+        Some(ref entry) => (
+            Some(
+                sthira_core::search::build_search_provider_with_credentials(
+                    entry,
+                    engine.credentials(),
+                )
+                .map_err(|e| e.to_string())?,
+            ),
+            entry.display_name.clone(),
+        ),
         None => (None, "None".to_string()),
     };
     let provider_ref = provider_box.as_deref();
@@ -5270,8 +5365,13 @@ pub async fn handle_trigger_scheduled_topic_run(
     let model_id = crate::workflow_settings::workflow_model(engine, workflow, topic.model_id)?;
     let resolved = {
         let reader = engine.db().reader().map_err(|e| e.to_string())?;
-        sthira_core::llm::resolve_model_provider(&reader, model_id.as_deref(), engine.model())
-            .map_err(|e| e.to_string())?
+        sthira_core::llm::resolve_model_provider(
+            &reader,
+            model_id.as_deref(),
+            engine.model(),
+            engine.credentials(),
+        )
+        .map_err(|e| e.to_string())?
     };
     let run_engine = engine.with_model(resolved.provider);
     sthira_core::engines::scheduled_runner::execute_topic_run(&run_engine, &topic_id).await

@@ -90,6 +90,7 @@ pub fn select_model_with_policy(
             Some(&id),
             engine.model(),
             policy,
+            engine.credentials(),
         )
         .map_err(|error| error.to_string())?;
         let basis = serde_json::to_vec(&(

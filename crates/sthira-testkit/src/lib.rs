@@ -5,6 +5,37 @@ use std::sync::Mutex;
 use std::time::Duration;
 use sthira_core::{Clock, CoreError, Locality, ModelProvider};
 
+/// Explicit test backend; never selected by production credential code.
+#[derive(Default)]
+pub struct MemoryCredentialStore(Mutex<HashMap<String, Vec<u8>>>);
+impl sthira_core::credentials::CredentialStore for MemoryCredentialStore {
+    fn get(
+        &self,
+        account: &str,
+    ) -> Result<Option<Vec<u8>>, sthira_core::credentials::CredentialStoreError> {
+        Ok(self.0.lock().unwrap().get(account).cloned())
+    }
+    fn put(
+        &self,
+        account: &str,
+        secret: &[u8],
+    ) -> Result<(), sthira_core::credentials::CredentialStoreError> {
+        self.0.lock().unwrap().insert(account.into(), secret.into());
+        Ok(())
+    }
+    fn delete(&self, account: &str) -> Result<(), sthira_core::credentials::CredentialStoreError> {
+        self.0.lock().unwrap().remove(account);
+        Ok(())
+    }
+}
+pub fn test_credential_store() -> std::sync::Arc<dyn sthira_core::credentials::CredentialStore> {
+    static STORE: std::sync::OnceLock<std::sync::Arc<MemoryCredentialStore>> =
+        std::sync::OnceLock::new();
+    STORE
+        .get_or_init(|| std::sync::Arc::new(MemoryCredentialStore::default()))
+        .clone()
+}
+
 #[derive(Debug)]
 pub struct FakeClock {
     now_ms: AtomicI64,

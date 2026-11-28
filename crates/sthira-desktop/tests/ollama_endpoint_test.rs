@@ -140,11 +140,12 @@ impl Fixture {
     }
 }
 fn open(root: &std::path::Path) -> Engine {
-    Engine::open(
+    Engine::open_with_credential_store(
         root.join("sthira.db"),
         root.join("vault"),
         Arc::new(FakeClock::new(1000)),
         Arc::new(DeterministicFakeModel::new("unselected-provider").with_panic_on_call()),
+        sthira_testkit::test_credential_store(),
     )
     .unwrap()
 }
@@ -247,8 +248,13 @@ async fn discovery_json_embeddings_and_streaming_share_the_saved_ollama_api_base
     assert_eq!(models[0].model_identifier, "selected-text-model");
     let selected = {
         let reader = engine.db().reader().unwrap();
-        sthira_core::llm::resolve_model_provider(&reader, Some("selected-id"), engine.model())
-            .unwrap()
+        sthira_core::llm::resolve_model_provider(
+            &reader,
+            Some("selected-id"),
+            engine.model(),
+            engine.credentials(),
+        )
+        .unwrap()
     };
     let raw = selected
         .provider

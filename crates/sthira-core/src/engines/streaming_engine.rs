@@ -81,6 +81,13 @@ pub async fn execute_adaptive_stream(
         if is_mock || !provider_entry.is_enabled || !model_entry.is_enabled {
             return Err("The selected model is unavailable or disabled. Select an enabled model in Settings.".into());
         }
+        let api_key = engine
+            .credentials()
+            .resolve(
+                &crate::credentials::CredentialBinding::model(&provider_entry),
+                api_key.as_deref(),
+            )
+            .map_err(|e| e.to_string())?;
         {
             let role = match mode {
                 OperationalMode::Plan => "Write a clear, actionable plan with phases, task lists, prerequisites and open questions.",
@@ -93,6 +100,7 @@ pub async fn execute_adaptive_stream(
             );
             let policy = crate::llm::lifecycle::RequestPolicy::standard();
             let client = reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(policy.connect_timeout)
                 .build()
                 .unwrap_or_default();
@@ -105,6 +113,7 @@ pub async fn execute_adaptive_stream(
                         model_id.as_deref(),
                         engine.model(),
                         policy,
+                        engine.credentials(),
                     )
                     .map_err(|e| e.to_string())?
                 };

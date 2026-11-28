@@ -27,6 +27,7 @@ pub fn cmd_get_document_conversation(
                 &reader,
                 model_id.as_deref(),
                 state.engine.model(),
+                state.engine.credentials(),
             )
             .map_err(|e| e.to_string())?
         };

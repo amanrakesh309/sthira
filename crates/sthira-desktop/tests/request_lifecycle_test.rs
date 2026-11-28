@@ -2241,8 +2241,13 @@ async fn test_j1_naming_response_within_45s_succeeds() {
 
     let resolved = {
         let reader = engine.db().open_read_only().unwrap();
-        sthira_core::llm::resolve_model_provider(&reader, Some("fixture-model"), engine.model())
-            .unwrap()
+        sthira_core::llm::resolve_model_provider(
+            &reader,
+            Some("fixture-model"),
+            engine.model(),
+            engine.credentials(),
+        )
+        .unwrap()
     };
 
     let handle = tokio::spawn(async move {
@@ -2274,8 +2279,13 @@ async fn test_j2_naming_response_delayed_past_45s_fails_at_45s_generation_budget
 
     let resolved = {
         let reader = engine.db().open_read_only().unwrap();
-        sthira_core::llm::resolve_model_provider(&reader, Some("fixture-model"), engine.model())
-            .unwrap()
+        sthira_core::llm::resolve_model_provider(
+            &reader,
+            Some("fixture-model"),
+            engine.model(),
+            engine.credentials(),
+        )
+        .unwrap()
     };
 
     let handle = tokio::spawn(async move {
@@ -2312,8 +2322,13 @@ async fn test_j3_naming_hung_fails_at_45s_with_correct_classification() {
 
     let resolved = {
         let reader = engine.db().open_read_only().unwrap();
-        sthira_core::llm::resolve_model_provider(&reader, Some("fixture-model"), engine.model())
-            .unwrap()
+        sthira_core::llm::resolve_model_provider(
+            &reader,
+            Some("fixture-model"),
+            engine.model(),
+            engine.credentials(),
+        )
+        .unwrap()
     };
 
     let handle = tokio::spawn(async move {

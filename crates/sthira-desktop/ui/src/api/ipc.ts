@@ -1639,7 +1639,7 @@ export async function getSearchProviders(): Promise<SearchProviderEntry[]> {
   if (isTauri) {
     return await invoke<SearchProviderEntry[]>('cmd_get_search_providers');
   }
-  return [...mockSearchProviders];
+  return mockSearchProviders.map(({api_key,...provider})=>({...provider,has_api_key:!!api_key}));
 }
 
 export async function saveSearchProvider(
@@ -1659,7 +1659,7 @@ export async function saveSearchProvider(
         is_default: p.id === entry.id,
       }));
     }
-    mockSearchProviders[idx] = { ...entry };
+    mockSearchProviders[idx] = { ...entry, api_key: entry.api_key ?? mockSearchProviders[idx].api_key };
   } else {
     if (entry.is_default) {
       mockSearchProviders = mockSearchProviders.map((p) => ({

@@ -37,6 +37,7 @@ impl OllamaProvider {
             std::env::var("OLLAMA_EMBED_MODEL").unwrap_or_else(|_| "bge-m3:latest".to_string());
         let policy = RequestPolicy::standard();
         let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(policy.connect_timeout)
             .build()
             .unwrap_or_default();
@@ -61,6 +62,7 @@ impl OllamaProvider {
             std::env::var("OLLAMA_EMBED_MODEL").unwrap_or_else(|_| "bge-m3:latest".to_string());
         let policy = RequestPolicy::standard();
         let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(policy.connect_timeout)
             .build()
             .unwrap_or_default();
@@ -79,6 +81,7 @@ impl OllamaProvider {
     pub fn with_policy(mut self, policy: RequestPolicy) -> Self {
         self.policy = policy;
         self.client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(policy.connect_timeout)
             .build()
             .unwrap_or_default();
@@ -149,7 +152,10 @@ impl ModelProvider for OllamaProvider {
 
         if !resp.status().is_success() {
             let status = resp.status();
-            let err_text = resp.text().await.unwrap_or_default();
+            let err_text = crate::credentials::redact_key(
+                resp.text().await.unwrap_or_default(),
+                self.api_key.as_deref(),
+            );
             if status == reqwest::StatusCode::NOT_FOUND && err_text.trim() == "404 page not found" {
                 return Err(CoreError::Model("Ollama's generation endpoint was not found. Check the server address and API format in Settings → AI & Models. Your inquiry is still saved.".into()));
             }
@@ -260,6 +266,7 @@ impl OpenAiCompatibleProvider {
         let api_key = std::env::var("OPENAI_API_KEY").unwrap_or_default();
         let policy = RequestPolicy::standard();
         let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(policy.connect_timeout)
             .build()
             .unwrap_or_default();
@@ -282,6 +289,7 @@ impl OpenAiCompatibleProvider {
     ) -> Self {
         let policy = RequestPolicy::standard();
         let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(policy.connect_timeout)
             .build()
             .unwrap_or_default();
@@ -299,6 +307,7 @@ impl OpenAiCompatibleProvider {
     pub fn with_policy(mut self, policy: RequestPolicy) -> Self {
         self.policy = policy;
         self.client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(policy.connect_timeout)
             .build()
             .unwrap_or_default();
@@ -358,7 +367,10 @@ impl ModelProvider for OpenAiCompatibleProvider {
 
         if !resp.status().is_success() {
             let status = resp.status();
-            let err_text = resp.text().await.unwrap_or_default();
+            let err_text = crate::credentials::redact_key(
+                resp.text().await.unwrap_or_default(),
+                Some(&self.api_key),
+            );
             return Err(CoreError::Request(RequestErrorKind::HttpStatus {
                 status: status.as_u16(),
                 message: err_text,

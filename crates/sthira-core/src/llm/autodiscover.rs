@@ -52,6 +52,7 @@ async fn discover_ollama_models(
     let url = crate::llm::endpoints::ollama_api_url(endpoint, "tags");
 
     let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(4))
         .build()
         .map_err(|e| CoreError::Model(format!("Failed to build HTTP client: {e}")))?;
@@ -124,6 +125,7 @@ pub async fn discover_provider_models(
     api_key: Option<&str>,
 ) -> Result<Vec<ProviderModelEntry>, CoreError> {
     let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(8))
         .build()
         .map_err(|e| CoreError::Model(format!("Failed to build HTTP client: {e}")))?;

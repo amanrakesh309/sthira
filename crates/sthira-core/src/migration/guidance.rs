@@ -159,8 +159,12 @@ impl Engine {
         enabled(&tx, &input.model_id)?;
         let selection = validate_basis(&tx, &input)?;
         if tx.query_row("SELECT (SELECT COUNT(*) FROM migration_guidance WHERE status IN ('queued','running'))>=3 OR EXISTS(SELECT 1 FROM migration_guidance WHERE import_id=?1 AND status IN ('queued','running'))",[&input.import_id],|r|r.get::<_,bool>(0))? {return Err(bad("A guidance task is already active for this batch, or three guidance tasks are active. Wait or stop one first."));}
-        let resolved =
-            crate::llm::resolve_model_provider(&tx, Some(&input.model_id), self.model())?;
+        let resolved = crate::llm::resolve_model_provider(
+            &tx,
+            Some(&input.model_id),
+            self.model(),
+            self.credentials(),
+        )?;
         let provider_name: String = tx.query_row(
             "SELECT display_name FROM providers WHERE id=?1",
             [&resolved.provider_id],
@@ -204,7 +208,7 @@ impl Engine {
                 let job=get_guidance(&tx,id)?;
                 if job.status!="queued" || token.is_cancelled() {return Err(bad("Guidance is no longer queued."));}
                 enabled(&tx,&job.input.model_id)?;validate_basis(&tx,&job.input)?;
-                let model=crate::llm::resolve_model_provider_with_policy(&tx,Some(&job.input.model_id),self.model(),RequestPolicy::standard())?;
+                let model=crate::llm::resolve_model_provider_with_policy(&tx,Some(&job.input.model_id),self.model(),RequestPolicy::standard(), self.credentials(),)?;
                 let (prompt,provider,identifier):(String,String,String)=tx.query_row("SELECT prompt_json,provider_id,model_identifier FROM migration_guidance WHERE id=?1",[id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
                 if model.provider_id!=provider || model.model_identifier!=identifier {return Err(bad("Guidance model configuration changed. Request new guidance."));}
                 tx.execute("UPDATE migration_guidance SET status='running',updated_at=?2 WHERE id=?1",params![id,self.clock().now_ms()])?;tx.commit()?;

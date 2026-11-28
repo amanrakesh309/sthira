@@ -21,8 +21,15 @@ pub fn resolve_model_provider(
     conn: &Connection,
     selected_model_id: Option<&str>,
     fallback: &Arc<dyn ModelProvider>,
+    credentials: &crate::credentials::Credentials,
 ) -> Result<ResolvedModel, CoreError> {
-    resolve_model_provider_with_policy(conn, selected_model_id, fallback, RequestPolicy::standard())
+    resolve_model_provider_with_policy(
+        conn,
+        selected_model_id,
+        fallback,
+        RequestPolicy::standard(),
+        credentials,
+    )
 }
 
 pub fn resolve_model_provider_with_policy(
@@ -30,6 +37,7 @@ pub fn resolve_model_provider_with_policy(
     selected_model_id: Option<&str>,
     fallback: &Arc<dyn ModelProvider>,
     policy: RequestPolicy,
+    credentials: &crate::credentials::Credentials,
 ) -> Result<ResolvedModel, CoreError> {
     let resolved = if let Some(mid) = selected_model_id {
         Some(providers_repo::get_model_entry(conn, mid)?.ok_or_else(||
@@ -60,6 +68,10 @@ pub fn resolve_model_provider_with_policy(
         ));
     }
 
+    let api_key = credentials.resolve(
+        &crate::credentials::CredentialBinding::model(&provider),
+        api_key.as_deref(),
+    )?;
     let model_prov: Arc<dyn ModelProvider> = match provider.provider_type.as_str() {
         "ollama" => Arc::new(
             OllamaProvider::with_host(

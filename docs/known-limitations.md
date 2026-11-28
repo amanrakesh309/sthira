@@ -7,7 +7,7 @@
   Debian release builds with checksums. Browser CSP enforcement and extracted-package native
   save/close/reopen checks passed; clean-machine installation, signing, update delivery and upgrade
   acceptance remain open. An installer candidate is not public-release approval.
-  Provider/search keys still reside in the vault database. The guided case-study and
+  Provider/search keys now use native credential storage with verified migration; unavailable migration preserves old database keys and offers a Settings retry. Private Linux Secret Service/process and authenticated loopback checks pass; macOS/Windows and real-provider acceptance remain open. Copying/restoring a database to a different path requires key reentry. Old backups retain any legacy keys. Failed cleanup or a process crash can leave unreferenced secure entries; cleanup is best effort and cannot affect a committed old key. The guided case-study and
   self-review flows, clean-machine install/upgrade checks, licensing/privacy/support materials and
   public distribution remain open. Production team hosting is separate.
 

@@ -2418,7 +2418,12 @@ pub async fn refine_artifact_full_outcome(
         if let Ok(reader) = engine.db().reader() {
             if let Ok(Some(entry)) = crate::db::search_repo::get_default_search_provider(&reader) {
                 if entry.is_enabled {
-                    if let Ok(provider) = crate::search::build_search_provider(&entry) {
+                    {
+                        let provider = crate::search::build_search_provider_with_credentials(
+                            &entry,
+                            engine.credentials(),
+                        )
+                        .map_err(|e| e.to_string())?;
                         if let Ok(results) = provider.search(critique_prompt.trim(), 3).await {
                             if !results.is_empty() {
                                 additional_evidence.push_str("\n\n<ADDITIONAL_WEB_EVIDENCE>\n");
@@ -2465,6 +2470,7 @@ pub async fn refine_artifact_full_outcome(
                 model_override,
                 engine.model(),
                 policy,
+                engine.credentials(),
             )
             .map_err(|e| e.to_string())?
         }
@@ -2737,6 +2743,7 @@ pub async fn derive_artifact_full(
                 model_override,
                 engine.model(),
                 policy,
+                engine.credentials(),
             )
             .map_err(|e| e.to_string())?
         }
@@ -2920,8 +2927,9 @@ pub async fn execute_agent_research(
                     .into(),
             )
         })?;
-        let provider = crate::search::build_search_provider(&entry)
-            .map_err(|error| CoreError::InvariantViolation(error.to_string()))?;
+        let provider =
+            crate::search::build_search_provider_with_credentials(&entry, engine.credentials())
+                .map_err(|error| CoreError::InvariantViolation(error.to_string()))?;
         (
             Some(provider),
             entry.display_name,

@@ -15,8 +15,14 @@ fn setup_test_engine() -> (Engine, Arc<FakeClock>, tempfile::TempDir) {
     let vault_dir = dir.path().join(".sthira_vault").join("artifacts");
     let clock = Arc::new(FakeClock::new(1_000_000));
     let model = Arc::new(DeterministicFakeModel::new("mock-model"));
-    let engine = Engine::open(&db_path, &vault_dir, clock.clone(), model)
-        .expect("Failed to initialize engine");
+    let engine = Engine::open_with_credential_store(
+        &db_path,
+        &vault_dir,
+        clock.clone(),
+        model,
+        sthira_testkit::test_credential_store(),
+    )
+    .expect("Failed to initialize engine");
     (engine, clock, dir)
 }
 
@@ -461,10 +467,13 @@ async fn test_9_6_multi_provider_dispatch_resolution() {
     .expect("Failed to upsert anthropic");
     drop(writer);
 
+    engine
+        .migrate_credentials()
+        .expect("Migrate synthetic provider credentials");
     let reader = engine.db().reader().expect("reader failed");
 
     // 1. Default resolution (Ollama)
-    let res_default = resolve_model_provider(&reader, None, engine.model())
+    let res_default = resolve_model_provider(&reader, None, engine.model(), engine.credentials())
         .expect("Resolve default model failed");
     assert_eq!(res_default.provider_id, "ollama");
     assert_eq!(res_default.model_id, "ollama:llama3.2");
@@ -475,6 +484,7 @@ async fn test_9_6_multi_provider_dispatch_resolution() {
         &reader,
         Some("groq:llama-3.3-70b-versatile"),
         engine.model(),
+        engine.credentials(),
     )
     .expect("Resolve groq model failed");
     assert_eq!(res_groq.provider_id, "groq");
@@ -482,9 +492,13 @@ async fn test_9_6_multi_provider_dispatch_resolution() {
     assert_eq!(res_groq.model_identifier, "llama-3.3-70b-versatile");
 
     // 3. Anthropic resolution
-    let res_anthropic =
-        resolve_model_provider(&reader, Some("anthropic:claude-3-7-sonnet"), engine.model())
-            .expect("Resolve anthropic model failed");
+    let res_anthropic = resolve_model_provider(
+        &reader,
+        Some("anthropic:claude-3-7-sonnet"),
+        engine.model(),
+        engine.credentials(),
+    )
+    .expect("Resolve anthropic model failed");
     assert_eq!(res_anthropic.provider_id, "anthropic");
     assert_eq!(res_anthropic.model_id, "anthropic:claude-3-7-sonnet");
     assert_eq!(res_anthropic.model_identifier, "claude-3-7-sonnet-20250219");

@@ -425,7 +425,7 @@ Markdown files are portable content; SQLite retains additional state such as con
 
 Core capture, reading, and editing use local storage. AI and web requests send selected prompts/context or search queries to configured endpoints. A localhost address alone does not prove on-device processing, especially for cloud-backed models exposed by local software. Scheduled trackers are an explicit source of recurring requests while enabled.
 
-The current implementation stores provider/search credentials in the local database; UI masking is not database encryption. Protect vault files and backups accordingly. Markdown images are URL references: local attachment management and automatic offline image caching are not implemented.
+Model and search keys use native credential storage (Linux Secret Service); SQLite stores opaque references. Existing keys migrate automatically after secure writes are verified. If migration fails, original keys stay intact and Settings offers a retry; credential-dependent requests fail visibly. Unlock your desktop keyring before retrying. Moving/restoring a database to a different path requires entering its keys again. Old backups/copies can still contain legacy plaintext keys and must be protected; migration does not rewrite them. See the [credential storage contract](docs/features/provider-credentials.md). Markdown images are URL references: local attachment management and automatic offline image caching are not implemented.
 
 ### Back up and restore
 

@@ -21,11 +21,12 @@ async fn test_workspace_tree_separates_project_bound_from_unassociated_pages() {
     let model = Arc::new(DeterministicFakeModel::new("test-model"));
 
     let engine = Arc::new(
-        Engine::open(
+        Engine::open_with_credential_store(
             &db_path,
             &vault_dir,
             Arc::clone(&clock) as _,
             Arc::clone(&model) as _,
+            sthira_testkit::test_credential_store(),
         )
         .unwrap(),
     );
@@ -163,11 +164,12 @@ async fn test_model_queries_return_zero_duplicates_and_de_duplication() {
     let model = Arc::new(DeterministicFakeModel::new("test-model"));
 
     let engine = Arc::new(
-        Engine::open(
+        Engine::open_with_credential_store(
             &db_path,
             &vault_dir,
             Arc::clone(&clock) as _,
             Arc::clone(&model) as _,
+            sthira_testkit::test_credential_store(),
         )
         .unwrap(),
     );

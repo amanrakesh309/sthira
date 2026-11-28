@@ -1,5 +1,6 @@
 import { AgentConnectionsSettings } from './AgentConnectionsSettings';
 import { MigrationPanel } from './MigrationPanel';
+import { getCredentialStorageStatus } from '../api/credentials';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
@@ -116,6 +117,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
   const [, setLoadingSearchProviders] = useState(false);
   const [searchUrlInputs, setSearchUrlInputs] = useState<Record<string, string>>({});
   const [searchKeyInputs, setSearchKeyInputs] = useState<Record<string, string>>({});
+  const [credentialNotice, setCredentialNotice] = useState<string | null>(null);
   const [showSearchKeys, setShowSearchKeys] = useState<Record<string, boolean>>({});
   const [testQueryMap, setTestQueryMap] = useState<Record<string, string>>({});
   const [testResultsMap, setTestResultsMap] = useState<Record<string, WebSearchResultItem[]>>({});
@@ -124,6 +126,20 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
   const testRequestSeqRef = useRef<Record<string, number>>({});
 
   useEffect(() => { if (isOpen && initialTab) setActiveTab(initialTab); }, [initialTab, isOpen, tabRequest]);
+  useEffect(() => {
+    if (!isOpen) {
+      setSearchKeyInputs({});
+      setShowSearchKeys({});
+      return;
+    }
+    let active = true;
+    void getCredentialStorageStatus()
+      .then(status => { if (active) setCredentialNotice(status?.message ?? null); })
+      .catch(() => {
+        if (active) setCredentialNotice('Could not check secure credential storage. Retry after unlocking your desktop keyring.');
+      });
+    return () => { active = false; };
+  }, [isOpen]);
 
   const fetchCatalog = async () => {
     try {
@@ -152,7 +168,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
       setSearchUrlInputs(urls);
       setTestQueryMap(queries);
     } catch (err: any) {
-      console.error('Failed to load search providers', err);
+      setErrorNotice(typeof err === 'string' ? err : 'Could not load search provider settings.');
     } finally {
       setLoadingSearchProviders(false);
     }
@@ -194,9 +210,16 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
       const updated: SearchProviderEntry = {
         ...provider,
         endpoint_url: updatedUrl,
-        api_key: apiKeyVal !== undefined ? (apiKeyVal.trim() === '' ? null : apiKeyVal.trim()) : provider.api_key,
+        api_key: apiKeyVal !== undefined ? (apiKeyVal.trim() === '' ? null : apiKeyVal.trim()) : null,
       };
       await saveSearchProvider(updated);
+      setSearchKeyInputs(prev => {
+        if (prev[provider.id] !== apiKeyVal) return prev;
+        const next = { ...prev };
+        delete next[provider.id];
+        return next;
+      });
+      setShowSearchKeys(prev => ({ ...prev, [provider.id]: false }));
       showTimedNotice(`Updated settings for ${provider.display_name}.`, 3000);
       await fetchSearchProvidersList();
     } catch (err: any) {
@@ -375,6 +398,20 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
         )}
 
         {/* 3. Main Modal Body (2-Column Grid Across All Tabs) */}
+        {credentialNotice && (
+          <div role="alert" className="px-8 py-3 text-sm text-sthira-text bg-sthira-surface-muted border-b border-sthira-border flex flex-wrap items-center gap-3">
+            <p className="flex-1">{credentialNotice}</p>
+            <button type="button" className="sthira-button-secondary" onClick={() => {
+              void getCredentialStorageStatus().then(async status => {
+                setCredentialNotice(status?.message ?? null);
+                if (status && !status.migrationRequired) {
+                  await fetchCatalog();
+                  await fetchSearchProvidersList();
+                }
+              }).catch(() => setCredentialNotice('Could not access secure credential storage. Unlock your desktop keyring and retry.'));
+            }}>Retry credential migration</button>
+          </div>
+        )}
         <div className="settings-body-grid">
           <nav className="settings-navigation" aria-label="Settings categories">
             <p className="settings-navigation-label">Workspace</p>
@@ -490,9 +527,9 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
                             value={
                               searchKeyInputs[provider.id] !== undefined
                                 ? searchKeyInputs[provider.id]
-                                : provider.api_key ?? ''
+                                : ''
                             }
-                            placeholder={needsApiKey ? 'Enter API key…' : 'None required'}
+                            placeholder={provider.has_api_key ? 'Saved key — enter a replacement' : needsApiKey ? 'Enter API key…' : 'None required'}
                             onChange={(e) =>
                               setSearchKeyInputs((prev) => ({
                                 ...prev,
@@ -515,6 +552,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
                             {isKeyVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                           </button>
                         </div>
+                        {provider.has_api_key && <p className="text-xs text-sthira-text-muted mt-2">A key is saved. Leaving this field blank keeps it.</p>}
                       </div>
                     </div>
 

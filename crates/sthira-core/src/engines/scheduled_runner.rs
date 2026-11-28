@@ -2,7 +2,7 @@ use crate::{
     db::scheduled_topics_repo as repo,
     engines::research_engine::execute_multi_query_research,
     models::scheduled_topics::{ScheduledTopic, ScheduledTopicRun, TopicType},
-    search::{build_search_provider, SearchProvider, SearchProviderEntry},
+    search::{build_search_provider_with_credentials, SearchProvider, SearchProviderEntry},
     ArtifactType, Authorship, CoreEvent, Engine,
 };
 use serde::{Deserialize, Serialize};
@@ -132,7 +132,9 @@ async fn run_research(
     let provider: &dyn SearchProvider = match injected_provider {
         Some(p) => p,
         None => {
-            owned_provider = build_search_provider(&provider_entry).map_err(|e| e.to_string())?;
+            owned_provider =
+                build_search_provider_with_credentials(&provider_entry, engine.credentials())
+                    .map_err(|e| e.to_string())?;
             owned_provider.as_ref()
         }
     };
@@ -299,9 +301,14 @@ async fn run_plan_review(
     let provider = match topic.model_id.as_deref() {
         Some(mid) if !mid.trim().is_empty() => {
             let reader = engine.db().reader().map_err(|e| e.to_string())?;
-            crate::llm::dispatcher::resolve_model_provider(&reader, Some(mid), engine.model())
-                .map(|r| r.provider)
-                .unwrap_or_else(|_| std::sync::Arc::clone(engine.model()))
+            crate::llm::dispatcher::resolve_model_provider(
+                &reader,
+                Some(mid),
+                engine.model(),
+                engine.credentials(),
+            )
+            .map(|r| r.provider)
+            .map_err(|error| error.to_string())?
         }
         _ => std::sync::Arc::clone(engine.model()),
     };

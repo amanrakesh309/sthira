@@ -18,6 +18,7 @@ impl AnthropicProvider {
         let api_key = std::env::var("ANTHROPIC_API_KEY").unwrap_or_default();
         let policy = RequestPolicy::standard();
         let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(policy.connect_timeout)
             .build()
             .unwrap_or_default();
@@ -38,6 +39,7 @@ impl AnthropicProvider {
     ) -> Self {
         let policy = RequestPolicy::standard();
         let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(policy.connect_timeout)
             .build()
             .unwrap_or_default();
@@ -54,6 +56,7 @@ impl AnthropicProvider {
     pub fn with_policy(mut self, policy: RequestPolicy) -> Self {
         self.policy = policy;
         self.client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(policy.connect_timeout)
             .build()
             .unwrap_or_default();
@@ -115,7 +118,10 @@ impl ModelProvider for AnthropicProvider {
 
         if !resp.status().is_success() {
             let status = resp.status();
-            let err_text = resp.text().await.unwrap_or_default();
+            let err_text = crate::credentials::redact_key(
+                resp.text().await.unwrap_or_default(),
+                Some(&self.api_key),
+            );
             return Err(CoreError::Request(RequestErrorKind::HttpStatus {
                 status: status.as_u16(),
                 message: err_text,

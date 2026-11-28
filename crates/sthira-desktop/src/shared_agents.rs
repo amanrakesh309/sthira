@@ -283,8 +283,13 @@ async fn execute_run<R: Runtime>(
             Some(run.model_id.clone()),
         )?;
         let reader = state.engine.db().reader().map_err(|e| e.to_string())?;
-        sthira_core::llm::resolve_model_provider(&reader, selected.as_deref(), state.engine.model())
-            .map_err(|e| e.to_string())?
+        sthira_core::llm::resolve_model_provider(
+            &reader,
+            selected.as_deref(),
+            state.engine.model(),
+            state.engine.credentials(),
+        )
+        .map_err(|e| e.to_string())?
     };
     run.model_label = resolved.model_identifier;
     run.provider_label = resolved.provider_id;

@@ -49,7 +49,12 @@ impl Engine {
         // Query read-only database state in a synchronous block and drop ro_conn before any await
         let (resolved, fast_path, matching_project, active_projects) = {
             let ro_conn = self.db().open_read_only()?;
-            let resolved = resolve_model_provider(&ro_conn, selected_model_id, self.model())?;
+            let resolved = resolve_model_provider(
+                &ro_conn,
+                selected_model_id,
+                self.model(),
+                self.credentials(),
+            )?;
             let fast_path = classify_fast_path(trimmed, &ro_conn);
             let matching_project = self.find_matching_project_for_content(trimmed, &ro_conn);
 

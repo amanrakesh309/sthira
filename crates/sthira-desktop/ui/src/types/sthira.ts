@@ -474,6 +474,7 @@ export interface SearchProviderEntry {
   provider_type: 'searxng' | 'brave' | 'duckduckgo' | 'duckduckgo_scraper' | 'tavily' | string;
   endpoint_url: string;
   api_key?: string | null;
+  has_api_key?: boolean;
   is_enabled: boolean;
   is_default: boolean;
 }
