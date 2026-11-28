@@ -487,14 +487,17 @@ async fn exchange_google_oauth(
         id_token: String,
     }
 
-    let google: GoogleToken = http
+    let response = http
         .post(google_token_url)
         .form(&form)
         .send()
         .await
-        .map_err(|_| "Could not reach Google to complete sign-in.")?
-        .error_for_status()
-        .map_err(|_| "Google rejected the exchange. Check the desktop OAuth client settings.")?
+        .map_err(|_| "Could not reach Google to complete sign-in.")?;
+    if !response.status().is_success() {
+        let failure = response.json::<GoogleTokenFailure>().await.ok();
+        return Err(google_exchange_error(failure.as_ref(), config.client_secret.is_some()).into());
+    }
+    let google: GoogleToken = response
         .json()
         .await
         .map_err(|_| "Google did not return a sign-in identity.")?;
@@ -502,6 +505,38 @@ async fn exchange_google_oauth(
         return Err("Google did not return a sign-in identity.".into());
     }
     Ok(google.id_token)
+}
+
+#[derive(Deserialize)]
+struct GoogleTokenFailure {
+    error: String,
+    error_description: Option<String>,
+}
+
+fn google_exchange_error(failure: Option<&GoogleTokenFailure>, has_secret: bool) -> &'static str {
+    // Provider error bodies may contain sensitive values. Only return fixed messages.
+    if let Some(failure) = failure {
+        let description = failure
+            .error_description
+            .as_deref()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if !has_secret
+            && description.contains("client_secret")
+            && ["missing", "required", "not provided"]
+                .iter()
+                .any(|word| description.contains(word))
+        {
+            return "Google requires the desktop OAuth client secret. Configure the existing client credentials and try again.";
+        }
+        match failure.error.as_str() {
+            "invalid_grant" => return "Google rejected or expired this sign-in code. Start a new Google sign-in.",
+            "invalid_client" => return "Google could not authenticate this desktop OAuth client. Check its client ID and secret.",
+            "invalid_request" => return "Google rejected this sign-in request. Check the desktop OAuth client configuration.",
+            _ => {}
+        }
+    }
+    "Google rejected the exchange. Check the desktop OAuth client settings."
 }
 
 pub(crate) fn sign_in_client() -> Result<Client, String> {
@@ -591,6 +626,40 @@ async fn wait_for_callback(listener: TcpListener, state: &str) -> Result<String,
 
 #[cfg(test)]
 pub(crate) mod tests {
+    #[test]
+    fn google_exchange_errors_explain_missing_client_configuration_without_echoing_values() {
+        let failure = super::GoogleTokenFailure {
+            error: "invalid_request".into(),
+            error_description: Some("client_secret is missing. private-provider-value".into()),
+        };
+        assert!(super::google_exchange_error(Some(&failure), false)
+            .contains("requires the desktop OAuth client secret"));
+        assert!(!super::google_exchange_error(Some(&failure), true).contains("requires"));
+        for has_secret in [false, true] {
+            assert!(!super::google_exchange_error(Some(&failure), has_secret)
+                .contains("private-provider-value"));
+        }
+    }
+
+    #[test]
+    fn google_exchange_errors_distinguish_expired_codes_and_unknown_failures() {
+        let failure = super::GoogleTokenFailure {
+            error: "invalid_grant".into(),
+            error_description: Some("private-authorization-code".into()),
+        };
+        assert!(super::google_exchange_error(Some(&failure), false)
+            .contains("Start a new Google sign-in"));
+        let unknown = super::GoogleTokenFailure {
+            error: "private-unknown-provider-error".into(),
+            error_description: Some("private-provider-description".into()),
+        };
+        assert_eq!(
+            super::google_exchange_error(Some(&unknown), false),
+            super::google_exchange_error(None, false)
+        );
+        assert!(!super::google_exchange_error(Some(&unknown), false).contains("private-"));
+    }
+
     use super::*;
     use std::collections::HashMap;
 

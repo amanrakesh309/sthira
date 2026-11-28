@@ -11,8 +11,9 @@ vi.mock('../api/liveCollab', () => ({subscribeCollabEvents: async () => () => {}
 vi.mock('../components/RichDocumentRenderer', () => ({ RichDocumentRenderer: ({content}: {content: string}) => <article>{content}</article> }));
 vi.mock('../components/LiveSharedDraftEditor', () => ({ LiveSharedDraftEditor: ({baseContentMd}: {baseContentMd: string}) => <article aria-label="Live editor">{baseContentMd}</article> }));
 vi.mock('../components/SharedProposalReview', () => ({ SharedProposalReview: ({details}: {details: {proposedContentMd: string}}) => <article aria-label="Proposal review">{details.proposedContentMd}</article> }));
-vi.mock('../components/SharedPageDraftEditor', () => ({ sharedDraftKeyForMode: () => 'fixture-draft', SharedPageDraftEditor: ({registerBeforeLeave}: {registerBeforeLeave: (guard: (() => Promise<boolean>) | null) => void}) => {
+vi.mock('../components/SharedPageDraftEditor', () => ({ sharedDraftKeyForMode: () => 'fixture-draft', SharedPageDraftEditor: ({registerBeforeLeave,accessRevoked,onRecoverySaved}: {registerBeforeLeave: (guard: (() => Promise<boolean>) | null) => void;accessRevoked?: boolean;onRecoverySaved?: () => void}) => {
   useEffect(() => {registerBeforeLeave(api.flush);return () => registerBeforeLeave(null);},[registerBeforeLeave]);
+  if(accessRevoked)return <button onClick={()=>void api.flush().then((saved: boolean)=>{if(saved)onRecoverySaved?.();})}>Retry saving private draft</button>;
   return <article aria-label="Private draft editor">PRIVATE_UNDEBOUNCED_DRAFT</article>;
 } }));
 const ok = (data: unknown) => ({outcome: 'ok', data});
@@ -50,10 +51,26 @@ describe('Resource revocation in open shared views', () => {
     api.list.mockResolvedValue(ok({items:[],nextCursor:null}));
     view.rerender(<SharedPagesPanel {...props} refreshSignal={1}/>);
     await waitFor(()=>expect(api.flush).toHaveBeenCalledOnce());
-    expect(screen.getByLabelText('Private draft editor')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Private draft editor')).not.toBeInTheDocument();
     finish(true);
     await waitFor(()=>expect(screen.queryByLabelText('Private draft editor')).not.toBeInTheDocument());
     expect(screen.queryByText('PRIVATE_UNDEBOUNCED_DRAFT')).not.toBeInTheDocument();
+  });
+  it('keeps failed private draft recovery available while hiding revoked content', async () => {
+    api.flush.mockResolvedValue(false);
+    const view=render(<SharedPagesPanel {...props}/>);
+    await screen.findByText('PRIVATE_BODY');fireEvent.click(screen.getByRole('button',{name:'Propose edit'}));
+    await screen.findByLabelText('Private draft editor');
+    api.page.mockResolvedValue({outcome:'error',code:'page_not_found',message:'Unavailable'});
+    api.list.mockResolvedValue(ok({items:[],nextCursor:null}));
+    view.rerender(<SharedPagesPanel {...props} refreshSignal={1}/>);
+    await waitFor(()=>expect(api.flush).toHaveBeenCalled());
+    expect(await screen.findByRole('button',{name:'Retry saving private draft'})).toBeInTheDocument();
+    expect(screen.queryByText('PRIVATE_UNDEBOUNCED_DRAFT')).not.toBeInTheDocument();
+    expect(screen.queryByText('PRIVATE_BODY')).not.toBeInTheDocument();
+    api.flush.mockResolvedValue(true);fireEvent.click(screen.getByRole('button',{name:'Retry saving private draft'}));
+    await screen.findByText('Private draft saved locally. Page access is still unavailable.');
+    expect(screen.queryByRole('button',{name:'Retry saving private draft'})).not.toBeInTheDocument();
   });
   it('clears a cached proposal and its source page after permission loss', async () => {
     const view=render(<SharedPagesPanel {...props}/>);

@@ -121,6 +121,7 @@ export const SharedPagesPanel: React.FC<SharedPagesPanelProps> = ({
   const [agentReviewId, setAgentReviewId] = useState<string | null>(null);
   const [selectedProposal, setSelectedProposal] = useState<SharedProposalDetails | null>(null);
   const [draftMode, setDraftMode] = useState<SharedDraftEditorMode | null>(null);
+  const [draftAccessRevoked, setDraftAccessRevoked] = useState(false);
   const draftLeaveGuardRef = useRef<(() => Promise<boolean>) | null>(null);
   const registerDraftBeforeLeave = useCallback((guard: (() => Promise<boolean>) | null) => {
     draftLeaveGuardRef.current = guard;
@@ -318,13 +319,12 @@ export const SharedPagesPanel: React.FC<SharedPagesPanelProps> = ({
       void getSharedPage(workspaceId, pageId).then(async res => {
         if (!active) return;
         if (res.outcome === 'error' && res.code === 'page_not_found') {
-          // Persist the latest private draft before unmount cancels its debounce.
-          // This is local, account-scoped storage and does not write to the denied page.
-          const saved = mode ? await draftLeaveGuardRef.current?.() : true;
-          if (!active || (mode ? draftModeRef.current !== mode : liveEditingPageRef.current?.pageId !== pageId)) return;
+          if (mode ? draftModeRef.current !== mode : liveEditingPageRef.current?.pageId !== pageId) return;
           ++reqSeqRef.current;
           setLiveEditingPage(null);
-          setDraftMode(null);
+          // Hide protected content immediately, retaining the private draft buffer for
+          // local recovery if storage fails. Never unmount a failed save's only copy.
+          if (mode) setDraftAccessRevoked(true);
           setSelectedPage(null);
           setSelectedProposal(null);
           setInspectedRevision(null);
@@ -332,10 +332,18 @@ export const SharedPagesPanel: React.FC<SharedPagesPanelProps> = ({
           setPages([]);setPagesNextCursor(null);
           void loadPagesList(includeArchived, null);
           setAccessOpen(false);
+          setBusy(Boolean(mode));
+          let saved = true;
+          if (mode) {
+            try { saved = await draftLeaveGuardRef.current?.() === true; }
+            catch { saved = false; }
+          }
+          if (!active || (mode && draftModeRef.current !== mode)) return;
           setBusy(false);
-          setPanelError(saved === false
-            ? 'This page is no longer available. The latest private draft could not be saved. Previously saved drafts remain private to this account.'
-            : 'This page is no longer available. Your saved local drafts remain private to this account.');
+          if (mode && !saved) return;
+          setDraftMode(null);
+          setDraftAccessRevoked(false);
+          setPanelError('This page is no longer available. Your saved local drafts remain private to this account.');
         } else if (res.outcome === 'accessLost' || res.outcome === 'sessionUpdated') {
           handleFailureResponse(res, 'Shared page access changed.');
         }
@@ -594,6 +602,13 @@ export const SharedPagesPanel: React.FC<SharedPagesPanelProps> = ({
         mode={draftMode}
         currentPublishedDoc={currentPublishedDoc}
         registerBeforeLeave={registerDraftBeforeLeave}
+        accessRevoked={draftAccessRevoked}
+        onRecoverySaved={() => {
+          setDraftMode(null);
+          setDraftAccessRevoked(false);
+          setPanelError('');
+          setPanelNotice('Private draft saved locally. Page access is still unavailable.');
+        }}
         submitting={busy}
         error={panelError}
         onClearError={() => setPanelError('')}
@@ -1294,6 +1309,8 @@ export const SharedPagesPanel: React.FC<SharedPagesPanelProps> = ({
           {panelError}
         </p>
       )}
+
+      {panelNotice && <p role="status" className="rounded-xl border border-sthira-border bg-sthira-surface px-4 py-3 text-sm text-sthira-text">{panelNotice}</p>}
 
       <section className="rounded-2xl border border-sthira-border bg-sthira-surface p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">

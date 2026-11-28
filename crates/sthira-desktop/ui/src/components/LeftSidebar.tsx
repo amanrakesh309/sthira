@@ -1168,31 +1168,33 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             <form
               onSubmit={handleCreateProjectSubmit}
               data-testid="form-new-project"
-              className="p-2 mb-2 bg-sthira-surface rounded-xl border border-sthira-border shadow-xs space-y-1.5"
+              className="p-3 mb-2 bg-sthira-surface rounded-xl border border-sthira-border shadow-xs space-y-2"
             >
               <input
                 type="text"
                 autoFocus
                 required
+                aria-label="Project name"
                 data-testid="input-new-project-name"
                 value={newProjectName}
                 onChange={(e) => setNewProjectName(e.target.value)}
                 placeholder="Project Name..."
-                className="w-full px-2 py-1 text-xs font-medium rounded-lg border border-sthira-border bg-sthira-canvas text-sthira-text placeholder:text-sthira-text-subtle outline-none focus:border-sthira-primary"
+                className="w-full min-h-[40px] px-3 py-2 text-sm font-medium rounded-lg border border-sthira-border bg-sthira-canvas text-sthira-text placeholder:text-sthira-text-subtle outline-none focus:border-sthira-primary"
               />
               <input
                 type="text"
+                aria-label="Project purpose"
                 data-testid="input-new-project-purpose"
                 value={newProjectPurpose}
                 onChange={(e) => setNewProjectPurpose(e.target.value)}
                 placeholder="Purpose (optional)..."
-                className="w-full px-2 py-1 text-[11px] rounded-lg border border-sthira-border bg-sthira-canvas text-sthira-text placeholder:text-sthira-text-subtle outline-none focus:border-sthira-primary"
+                className="w-full min-h-[40px] px-3 py-2 text-sm rounded-lg border border-sthira-border bg-sthira-canvas text-sthira-text placeholder:text-sthira-text-subtle outline-none focus:border-sthira-primary"
               />
-              <div className="flex items-center justify-end gap-1.5 pt-1">
+              <div className="flex items-center justify-end gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setIsCreatingProject(false)}
-                  className="px-2 py-0.5 rounded text-[11px] text-sthira-text-muted hover:bg-sthira-surface-muted cursor-pointer"
+                  className="sthira-button-secondary"
                 >
                   Cancel
                 </button>
@@ -1200,7 +1202,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   type="submit"
                   disabled={isSubmittingProject || !newProjectName.trim()}
                   data-testid="btn-submit-new-project"
-                  className="px-2.5 py-0.5 rounded text-[11px] font-semibold bg-sthira-primary text-sthira-on-primary hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                  className="sthira-button-primary"
                 >
                   {isSubmittingProject ? 'Creating...' : 'Create'}
                 </button>

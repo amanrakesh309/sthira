@@ -117,7 +117,7 @@ The owner signed off on the CW2 local Linux shared-page pilot. Its verified jour
 
 - **Create in a team workspace** or **Publish a copy** of an explicitly selected personal page. Copy preview runs locally before upload, shows destination, team visibility, reviewed content, provenance, and explicit omissions/redactions (`sthira://` / `#/sthira/` links, blocked schemes, local vault paths, internal project/epistemic IDs), and verifies the source did not change between preview and publish. The personal original remains untouched in the user's Personal vault. Shared copies receive stable `shp_*` IDs and independent server revision history (within a 48 KiB UTF-8 Markdown cap per payload).
 - Shared pages use CommonMark and GFM. The service checks link and image destinations, including definitions inside blockquotes and lists. Page copies report omitted raw HTML in the preview. Use Markdown for formatting shared pages. Original provenance is preserved separately from the publisher, revision author, and reviewer.
-- Published pages currently use workspace-wide active-member visibility enforced on every service request. Shared project grouping will organize pages already published in the same workspace.
+- Published pages default to workspace visibility and can follow a project's audience or selected members. The current [resource permission contract](features/shared-resource-permissions.md) governs reads and writes independently of project grouping.
 - Owners and Admins have **Archive** and **Restore** controls: archived pages are excluded from active lists unless requested, remain inspectable in history, and refuse new threads, replies, proposals, or approvals until restored. Account removal preserves attribution (`authorDisplayName`, `reviewerDisplayName`, and provenance) and team revisions.
 
 ### Comments and activity
@@ -166,7 +166,7 @@ Automated service and UI regressions covered late draft reads and edits during a
 
 ### Shared project grouping
 
-**Local Linux pilot passed; production storage, live auth, and platform coverage remain open.** A **Projects** tab in each team workspace groups shared pages that belong to that workspace while preserving workspace-wide member visibility and existing workspace roles. Personal projects and team projects keep separate identities. Each shared page keeps one identity and can belong to multiple projects in its workspace; pages without a project remain in the workspace’s **Pages** list.
+**Local Linux pilot passed; production storage, live auth, and platform coverage remain open.** A **Projects** tab in each team workspace groups shared pages that belong to that workspace while preserving each page's resource audience and existing workspace roles. Personal projects and team projects keep separate identities. Each shared page keeps one identity and can belong to multiple projects in its workspace; pages without a project remain in the workspace’s **Pages** list.
 
 Implemented and verified locally across schema v3 (`shared_projects` and `shared_project_pages` with composite workspace-scoped foreign keys and monotonic membership generations), the session service routes, the desktop UI (`SharedProjectsPanel`, project-origin reader navigation, attributed Activity deep-links, offline Help), and two-account loopback OIDC/Firebase native Linux acceptance (multi-project membership, cross-project collaboration with originating filter preservation on Back, detach/reattach generation guard, project/page archive & restore, role matrix in UI and direct API, removed-member clearing, cross-workspace isolation, dirty draft recovery, offline Personal usability, and app+service restart persistence).
 
@@ -188,7 +188,7 @@ Implemented and verified locally across schema v3 (`shared_projects` and `shared
 | Rename a project or update its purpose | Yes | Yes | — | — |
 | Archive or restore a project | Yes | Yes | — | — |
 
-Grouping changes are explicit human actions with attributed Activity events. Page content still follows the existing submission-bound review flow. The pilot starts with flat grouping of shared pages. Project-specific grants, nested projects, bulk publishing of Personal projects, shared objects and canvases, and scoped shared Agent/MCP work are separate decisions.
+Grouping changes are explicit human actions with attributed Activity events. Page content still follows the existing submission-bound review flow. The pilot starts with flat grouping of shared pages. Human project/page grants and scoped shared Agent/MCP are now implemented as later slices. Nested projects, bulk publishing of Personal projects, and shared objects/canvases remain separate decisions.
 
 #### Implementation order
 
@@ -260,7 +260,9 @@ Local verification covers service integration and fault injection, mocked UI tes
 vaults/keyrings and loopback OAuth/Firebase fixtures.** Native sharing, revocation of live editors,
 proposal reviews and agent snapshots, role transitions, rejoin, account switching, app/service
 restart and v1/v2 export/recovery are exercised. Service API setup and denial checks supplement the
-native controls. Live-provider acceptance and owner product sign-off remain separate.
+native controls. The same journey also passed with two distinct live Google/Firebase identities
+and a real local service, including failed-save revocation recovery and A → B → A switching.
+Owner product sign-off remains separate.
 Workspace roles remain Owner, Admin, Editor and Viewer.
 Projects are workspace-visible or restricted to selected active members; pages are
 workspace-visible, follow one designated project's current audience, or are visible to selected
@@ -281,8 +283,8 @@ require an explicit access interpretation (safe administrator-only default, or a
 to the prior workspace-visible journey). Recovery summaries, maps, counts and history are filtered
 for ordinary members.
 
-The production shared database, hosting, live identity-provider acceptance and non-Linux platforms
-remain open. Live web Research and Inkling 2 Mini remain deferred.
+The production shared database, hosting and non-Linux platforms remain open. Live web Research and
+Inkling 2 Mini remain deferred.
 
 ## Open decisions for shared-workspace deployment
 

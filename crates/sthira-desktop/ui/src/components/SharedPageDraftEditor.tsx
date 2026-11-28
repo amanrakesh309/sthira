@@ -56,6 +56,8 @@ interface SharedPageDraftEditorProps {
   mode: SharedDraftEditorMode;
   currentPublishedDoc?: CurrentPublishedDocInfo | null;
   registerBeforeLeave?: (guard: (() => Promise<boolean>) | null) => void;
+  accessRevoked?: boolean;
+  onRecoverySaved?: () => void;
   submitting: boolean;
   error: string;
   onClearError: () => void;
@@ -86,6 +88,8 @@ export const SharedPageDraftEditor: React.FC<SharedPageDraftEditorProps> = ({
   mode,
   currentPublishedDoc,
   registerBeforeLeave,
+  accessRevoked = false,
+  onRecoverySaved,
   submitting,
   error,
   onClearError,
@@ -118,6 +122,7 @@ export const SharedPageDraftEditor: React.FC<SharedPageDraftEditorProps> = ({
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [finishing, setFinishing] = useState(false);
   const [writeFailed, setWriteFailed] = useState(false);
+  const [savingRecovery, setSavingRecovery] = useState(false);
 
   const editorRef = useRef<DocumentEditorHandle>(null);
   const idempotencyKeyRef = useRef<string>(makeRequestIdempotencyKey('draft'));
@@ -510,6 +515,20 @@ export const SharedPageDraftEditor: React.FC<SharedPageDraftEditorProps> = ({
     const ok = await flushLatestDraft();
     if (ok) onCancel();
   };
+
+  if (accessRevoked) return (
+    <section aria-label="Private draft recovery" className="rounded-2xl border border-sthira-border bg-sthira-surface p-6 space-y-4">
+      <h2 className="text-lg font-editorial text-sthira-text">Save your private draft</h2>
+      <p role="status" className="text-sm text-sthira-text-muted">Access to this page ended. Your latest edits are still in memory. Save a private copy before leaving or closing Sthira.</p>
+      {localError && <p role="alert" className="text-sm text-sthira-danger">{localError}</p>}
+      <button type="button" className="sthira-button-primary" disabled={submitting || savingRecovery} onClick={() => {
+        setSavingRecovery(true);
+        void flushLatestDraft().then(saved => {if(saved && mountedRef.current)onRecoverySaved?.();})
+          .catch(() => {if(mountedRef.current)setLocalError('Could not save the private draft. Check local storage and retry.');})
+          .finally(() => {if(mountedRef.current)setSavingRecovery(false);});
+      }}>{savingRecovery ? 'Saving private draft…' : 'Retry saving private draft'}</button>
+    </section>
+  );
 
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">

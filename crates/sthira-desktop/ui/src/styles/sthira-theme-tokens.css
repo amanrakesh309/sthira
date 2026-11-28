@@ -49,6 +49,7 @@
   --sthira-space-12: 48px;
   --sthira-font-ui: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --sthira-font-editorial: Fraunces, "Source Serif 4", Georgia, serif;
+  --sthira-font-serif: var(--sthira-font-editorial);
   --sthira-font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --sthira-sidebar-width: 264px;
   --sthira-header-height: 56px;
@@ -104,7 +105,8 @@ html.dark, html[data-theme="dark"] {
 .sthira-button-primary {
   background: var(--sthira-primary); color: var(--sthira-on-primary);
   border: 1px solid transparent; border-radius: var(--sthira-radius-sm);
-  min-height: 40px; padding: 0 16px; font: 500 14px/1 var(--sthira-font-ui);
+  min-height: 40px; max-width: 100%; padding: 8px 16px; font: 500 14px/1.4 var(--sthira-font-ui);
+  text-align: center; overflow-wrap: anywhere; gap: 8px;
   transition: background-color 150ms ease;
   display: inline-flex; align-items: center; justify-content: center;
 }
@@ -119,7 +121,8 @@ html.dark, html[data-theme="dark"] {
 .sthira-button-secondary {
   background: var(--sthira-surface); color: var(--sthira-text);
   border: 1px solid var(--sthira-border-strong); border-radius: var(--sthira-radius-sm);
-  min-height: 40px; padding: 0 16px; font: 500 14px/1 var(--sthira-font-ui);
+  min-height: 40px; max-width: 100%; padding: 8px 16px; font: 500 14px/1.4 var(--sthira-font-ui);
+  text-align: center; overflow-wrap: anywhere; gap: 8px;
   transition: background-color 150ms ease, border-color 150ms ease;
   display: inline-flex; align-items: center; justify-content: center;
 }

@@ -737,6 +737,37 @@ describe('CW2 Shared Pages, Preview Copy, Draft Recovery, and Change Review', ()
     await waitFor(() => expect(deletedCalls.length).toBeGreaterThanOrEqual(1));
   });
 
+  it('hides a revoked draft during write failure and retries the same private buffer', async () => {
+    let failWrites = true;
+    let guard: (() => Promise<boolean>) | null = null;
+    const recovered = vi.fn();
+    const saved: Array<Record<string, unknown>> = [];
+    tauriMocks.invoke.mockImplementation(async (cmd, args: Record<string, unknown>) => {
+      if(cmd === 'cmd_get_shared_draft') return null;
+      if(cmd === 'cmd_save_shared_draft') {
+        if(failWrites)throw 'Local storage is unavailable.';
+        saved.push(args);return {...args,updatedAtMs:1};
+      }
+      return null;
+    });
+    const props={workspaceId:'ws_1',accountUid:'uid_b',mode:{kind:'proposeEdit' as const,pageId:'p1',baseRevisionNumber:1,initialTitle:'Protected title',initialContentMd:'PROTECTED_SOURCE_BODY'},submitting:false,error:'',onClearError:vi.fn(),onCancel:vi.fn(),onSubmit:vi.fn(),onRecoverySaved:recovered,registerBeforeLeave:(next:(()=>Promise<boolean>)|null)=>{guard=next;}};
+    const view=render(<SharedPageDraftEditor {...props}/>);
+    await waitFor(()=>expect(screen.getByLabelText('Change summary')).toBeEnabled());
+    fireEvent.change(screen.getByLabelText('Change summary'),{target:{value:'Latest private contribution'}});
+    await act(async()=>{expect(await guard!()).toBe(false);});
+    view.rerender(<SharedPageDraftEditor {...props} accessRevoked/>);
+    expect(screen.queryByText('PROTECTED_SOURCE_BODY')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Shared page title')).not.toBeInTheDocument();
+    await act(async()=>{expect(await guard!()).toBe(false);});
+    await userEvent.click(screen.getByRole('button',{name:'Retry saving private draft'}));
+    expect(recovered).not.toHaveBeenCalled();
+    failWrites=false;
+    await userEvent.click(screen.getByRole('button',{name:'Retry saving private draft'}));
+    await waitFor(()=>expect(recovered).toHaveBeenCalledOnce());
+    expect(saved.at(-1)).toMatchObject({accountUid:'uid_b',workspaceId:'ws_1',contentMd:'PROTECTED_SOURCE_BODY',summary:'Latest private contribution'});
+    expect(tauriMocks.invoke.mock.calls.some(([cmd])=>cmd==='cmd_create_shared_proposal')).toBe(false);
+  });
+
   it('keeps the form locked while restoring and ignores a previous context response', async () => {
     let finishOldRead!: (draft: unknown) => void;
     const oldRead = new Promise(resolve => { finishOldRead = resolve; });

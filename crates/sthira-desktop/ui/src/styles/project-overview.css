@@ -37,7 +37,7 @@
 .project-brief p { font-size: 13px; line-height: 1.75; color: var(--sthira-text-muted); white-space: pre-line; overflow-wrap: anywhere; }
 .project-brief[data-expanded="false"] p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .project-brief button { color: var(--sthira-primary); font-size: 12px; min-height: 40px; text-decoration: underline; text-underline-offset: 3px; }
-.project-facts { display: grid; grid-template-columns: .75fr 1.2fr 1fr; align-items: center; gap: 16px; padding: 24px; border-left: 1px solid var(--sthira-border); }
+.project-facts { display: grid; grid-template-columns: .75fr 1.2fr 1fr; align-items: start; gap: 16px; padding: 24px; border-left: 1px solid var(--sthira-border); }
 .project-facts > div { min-width: 0; }
 .project-facts dt { font-size: 12px; font-weight: 500; color: var(--sthira-text-muted); margin-bottom: 8px; }
 .project-facts dd { font: 500 29px/1.2 var(--sthira-font-editorial); }

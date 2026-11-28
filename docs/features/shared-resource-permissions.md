@@ -92,7 +92,10 @@ workspace and receives no other content from it.
 Sharing invalidations reauthorize open readers, proposal reviews and live editors; a denied read
 clears their loaded content and refreshes the filtered directory. Ordinary private drafts flush
 pending local edits before unmount cancels their autosave debounce; this never writes to the
-denied shared page. Agent reviews close source
+denied shared page. If saving fails, the editor hides the revoked content and retains the latest
+private buffer in a recovery screen. Retry saves only to account-scoped local storage. Navigation
+and normal window close stay guarded while that save fails; a forced process termination cannot
+make an unwritten buffer durable. Agent reviews close source
 snapshots before reauthorization and reject late snapshot responses. Workspace role changes also
 refresh capabilities and reauthorize reviews, including Admin-to-Editor loss of implicit access.
 An authorized live editor stays open when its role changes without losing page or editing access.
@@ -192,6 +195,9 @@ app/service restarts, A → B → A account switching, file-picker export and v1
 denials and fixture setup use the real service API as separate cross-checks. These checks do not
 establish live-provider acceptance or model inference. The owner's vault remains untouched.
 
-Live identity providers, non-Linux platforms, and production database/hosting acceptance remain
-open; see [known limitations](../known-limitations.md). Local verification does not grant owner
-product sign-off.
+The native Linux journey also passed with two distinct live Google/Firebase identities, isolated
+vaults/keyrings and a real local session service. This includes joint contributions, failed local
+draft writes during revocation, retry/recovery, A → B → A account switching, restarts and v1/v2
+export/recovery. Agent review uses synthetic proposals; this does not establish live model inference.
+Non-Linux platforms and production database/hosting acceptance remain open; see
+[known limitations](../known-limitations.md). Verification does not grant owner product sign-off.

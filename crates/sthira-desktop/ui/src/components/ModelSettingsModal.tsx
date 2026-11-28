@@ -392,7 +392,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
 
           {/* 4. WEB SEARCH PROVIDERS TAB */}
           {activeTab === 'search' && (
-            <div className="space-y-6 animate-in fade-in duration-100">
+            <div className="settings-search-providers space-y-6 animate-in fade-in duration-100">
               <div className="settings-section-header">
                 <h3 className="settings-section-title">Web Search Providers</h3>
                 <p className="settings-section-sub">
@@ -415,7 +415,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-bold text-sm text-sthira-text">{provider.display_name}</span>
                           {provider.is_default && (
                             <span className="px-2 py-0.5 rounded-full bg-sthira-primary text-sthira-on-primary text-[10px] font-bold">
@@ -461,11 +461,12 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-sthira-border">
                       <div>
-                        <label className="block text-[11px] font-semibold text-sthira-text-muted mb-1">
+                        <label htmlFor={`search-endpoint-${provider.id}`} className="block text-xs font-semibold text-sthira-text-muted mb-2">
                           Endpoint URL
                         </label>
                         <input
-                          type="text"
+                          id={`search-endpoint-${provider.id}`}
+                          type="url"
                           value={searchUrlInputs[provider.id] ?? provider.endpoint_url}
                           onChange={(e) =>
                             setSearchUrlInputs((prev) => ({
@@ -478,18 +479,20 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-semibold text-sthira-text-muted mb-1">
+                        <label htmlFor={`search-key-${provider.id}`} className="block text-xs font-semibold text-sthira-text-muted mb-2">
                           API Key {needsApiKey ? '(Required)' : '(Optional / None)'}
                         </label>
                         <div className="relative">
                           <input
+                            id={`search-key-${provider.id}`}
+                            autoComplete="off"
                             type={isKeyVisible ? 'text' : 'password'}
                             value={
                               searchKeyInputs[provider.id] !== undefined
                                 ? searchKeyInputs[provider.id]
                                 : provider.api_key ?? ''
                             }
-                            placeholder={needsApiKey ? 'Enter API Key...' : 'None required'}
+                            placeholder={needsApiKey ? 'Enter API key…' : 'None required'}
                             onChange={(e) =>
                               setSearchKeyInputs((prev) => ({
                                 ...prev,
@@ -506,7 +509,8 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
                                 [provider.id]: !prev[provider.id],
                               }))
                             }
-                            className="absolute right-2 top-2 text-sthira-text-muted hover:text-sthira-text cursor-pointer"
+                            aria-label={`${isKeyVisible ? 'Hide' : 'Show'} ${provider.display_name} API key`}
+                            className="settings-search-key-toggle absolute text-sthira-text-muted hover:text-sthira-text cursor-pointer"
                           >
                             {isKeyVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                           </button>
@@ -515,10 +519,11 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
                     </div>
 
                     <div className="pt-3 border-t border-sthira-border flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-2 flex-1 max-w-md">
+                      <div className="settings-search-test flex items-center gap-2 flex-1 max-w-md">
                         <input
                           type="text"
-                          placeholder="Test query (e.g. rust async traits)..."
+                          aria-label={`Test query for ${provider.display_name}`}
+                          placeholder="Test query (e.g. rust async traits)…"
                           value={testQueryMap[provider.id] ?? 'rust async traits'}
                           onChange={(e) =>
                             setTestQueryMap((prev) => ({
