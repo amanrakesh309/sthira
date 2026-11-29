@@ -1,6 +1,11 @@
 name: macOS personal beta candidate
 on:
   workflow_dispatch:
+  push:
+    branches: [codex/macos-public-beta-validation]
+concurrency:
+  group: macos-candidate-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

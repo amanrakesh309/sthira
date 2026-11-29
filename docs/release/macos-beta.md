@@ -23,10 +23,12 @@ Signature integrity is not Developer ID identity verification or notarization. T
 marks public approval false and native acceptance/notarization unverified. Never publish that
 candidate as a notarized release or instruct users to disable Gatekeeper.
 
-The manual `.github/workflows/macos-candidate.yml` matrix prepares arm64 (`macos-15`) and Intel
+The `.github/workflows/macos-candidate.yml` matrix prepares arm64 (`macos-15`) and Intel
 (`macos-15-intel`) candidates. It runs path/IPC checks and a unique-account native Keychain check,
 then retains candidates for seven days. It does not publish, provision signing credentials or
-establish interactive GUI acceptance. The workflow has not been dispatched from this Linux session.
+establish interactive GUI acceptance. Pushes to the dedicated `codex/macos-public-beta-validation` branch start validation without
+changing the default branch. Manual dispatch is also supported once GitHub registers the workflow
+on the default branch. Superseded validation runs are cancelled; artifacts are test candidates only.
 
 ## Vaults and credentials
 
