@@ -36,12 +36,13 @@ export const rememberPageTour = (page: PageTourId) => rememberGuide(pageTourKey 
 type Spotlight = { left: number; top: number; width: number; height: number };
 type GuideMode = 'welcome' | 'help' | 'tour' | 'article';
 
-export function WorkspaceGuide({ entry, initialArticle, initialTour, onClose, onOpenSettings }: {
+export function WorkspaceGuide({ entry, initialArticle, initialTour, onClose, onOpenSettings, onStartFirstUse }: {
   entry: 'welcome' | 'help' | 'tour';
   initialArticle?: HelpArticleId;
   initialTour?: GuideTour;
   onClose: () => void;
   onOpenSettings?: (destination: HelpDestination) => void;
+  onStartFirstUse?: () => void;
 }) {
   const [mode, setMode] = useState<GuideMode>(initialArticle ? 'article' : entry);
   const [articleId, setArticleId] = useState<HelpArticleId | undefined>(initialArticle);
@@ -205,7 +206,8 @@ export function WorkspaceGuide({ entry, initialArticle, initialTour, onClose, on
             <button type="button" className="workspace-guide-quiet" onClick={showHelp}>Help</button>
             <span className="workspace-guide-spacer" />
             <button type="button" className="workspace-guide-quiet" onClick={close}>Skip</button>
-            <button type="button" className="workspace-guide-primary" onClick={() => start(guideTours[0])}>Start tour <ArrowRight size={16} /></button>
+            <button type="button" className={onStartFirstUse ? "workspace-guide-quiet" : "workspace-guide-primary"} onClick={() => start(guideTours[0])}>Start tour <ArrowRight size={16} /></button>
+            {onStartFirstUse && <button type="button" className="workspace-guide-primary" onClick={() => { rememberWorkspaceWelcome(); onStartFirstUse(); }}>First outcome</button>}
           </footer>
         </>}
         {mode === 'tour' && <>

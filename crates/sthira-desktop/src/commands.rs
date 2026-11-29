@@ -1432,6 +1432,8 @@ pub fn handle_clear_vault_data(engine: &Engine) -> Result<(), String> {
                 .collect()
         };
 
+        tx.execute("DELETE FROM vault_meta WHERE key='first_use_v1';", [])
+            .map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM outcome_lineage;", [])
             .map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM project_outcomes;", [])

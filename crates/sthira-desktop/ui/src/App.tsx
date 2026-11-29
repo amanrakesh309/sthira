@@ -1,5 +1,6 @@
 import { AgentTasksProvider } from './context/AgentTasksContext';
 import { AgentTaskCenter } from './components/AgentTaskCenter';
+import { FirstUseDialog } from './components/FirstUseDialog';
 import { WorkspaceGuide, hasSeenPageTour, hasSeenWorkspaceWelcome, rememberPageTour, rememberWorkspaceWelcome } from './components/WorkspaceGuide';
 import { pageTours, type PageTourId } from './components/workspaceGuideContent';
 import { OPEN_HELP_ARTICLE } from './components/HelpTopicButton';
@@ -65,6 +66,7 @@ import {
 } from './types/sthira';
 
 const WorkspaceApp: React.FC = () => {
+  const [firstUseOpen, setFirstUseOpen] = useState(false);
   const [taskCenterOpen,setTaskCenterOpen]=useState(false);
   const [agentRunToOpen,setAgentRunToOpen]=useState<string|null>(null);
   const workflows = useWorkflowSettings();
@@ -81,6 +83,7 @@ const WorkspaceApp: React.FC = () => {
   }, []);
   useEffect(() => {
     const onVaultReset = () => {
+      setFirstUseOpen(false);
       setTaskCenterOpen(false);setAgentRunToOpen(null);
       navigating.current = false;
       beforeLeaveRef.current = null;
@@ -277,7 +280,7 @@ const WorkspaceApp: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!isTauri || homeLoadStatus === 'loading' || guideEntry || isSearchOpen || isAccountOpen
+    if (firstUseOpen || !isTauri || homeLoadStatus === 'loading' || guideEntry || isSearchOpen || isAccountOpen
       || isCreateWorkspaceOpen || isJoinWorkspaceOpen || isObjectTypeBuilderOpen
       || isObjectTypeManagerOpen || activeFlow || taskCenterOpen) return;
     const dialogIsOpen = Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]')).some(
@@ -296,7 +299,7 @@ const WorkspaceApp: React.FC = () => {
     } else if (!pageToursOffered.current.has(tourPage) && !hasSeenPageTour(tourPage)) {
       openPageTour(tourPage);
     }
-  }, [activeFlow, guideEntry, homeLoadStatus, isAccountOpen, isCreateWorkspaceOpen, isJoinWorkspaceOpen,
+  }, [firstUseOpen, activeFlow, guideEntry, homeLoadStatus, isAccountOpen, isCreateWorkspaceOpen, isJoinWorkspaceOpen,
     isObjectTypeBuilderOpen, isObjectTypeManagerOpen, isSearchOpen, isSettingsOpen, openPageTour,
     taskCenterOpen, tourPage]);
 
@@ -979,6 +982,7 @@ const WorkspaceApp: React.FC = () => {
             onRefresh={loadState}
             onOpenSearch={() => setIsSearchOpen(true)}
             onOpenSettings={() => setIsSettingsOpen(true)}
+            onStartFirstUse={() => setFirstUseOpen(true)}
             onOpenAccount={() => setIsAccountOpen(true)}
             onOpenFlow={(mode, initialPrompt) => setActiveFlow({ mode, initialPrompt })}
             onNavigateWorkspaceIndex={handleNavigateWorkspaceIndex}
@@ -1176,7 +1180,11 @@ const WorkspaceApp: React.FC = () => {
       </main>
 
       <AgentTaskCenter open={taskCenterOpen} onClose={()=>setTaskCenterOpen(false)} onOpenRun={openAgentRun} onOpenDocument={id=>{setTaskCenterOpen(false);handleOpenArtifact(id);}} />
+      <FirstUseDialog open={firstUseOpen && !isSettingsOpen && !activeWorkspace}
+        onClose={() => setFirstUseOpen(false)} onOpenSettings={section => {setSettingsSection(section);setSettingsTabRequest(n=>n+1);setIsSettingsOpen(true);}}
+        onOpenProject={handleOpenProject} onOpenArtifact={handleOpenArtifact} onChanged={loadState} registerBeforeLeave={registerBeforeLeave}/>
       {guideEntry && <WorkspaceGuide key={guideEntry === 'tour' ? activePageTour : helpArticle ?? guideEntry}
+        onStartFirstUse={!activeWorkspace ? () => {setGuideEntry(null);setHelpArticle(undefined);setFirstUseOpen(true);} : undefined}
         entry={guideEntry} initialArticle={helpArticle}
         initialTour={guideEntry === 'tour' ? pageTours[activePageTour] : undefined}
         onClose={() => { setGuideEntry(null); setHelpArticle(undefined); }}

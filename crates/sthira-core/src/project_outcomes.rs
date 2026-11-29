@@ -228,7 +228,7 @@ fn validate_options(options: &OutcomeOptions) -> Result<(), CoreError> {
     }
     Ok(())
 }
-fn model_metadata(conn: &Connection, id: &str) -> Result<OutcomeModel, CoreError> {
+pub(crate) fn model_metadata(conn: &Connection, id: &str) -> Result<OutcomeModel, CoreError> {
     let (model, provider, _) = providers_repo::get_model_entry(conn, id)?
         .filter(|(m, p, _)| m.is_enabled && p.is_enabled)
         .ok_or_else(|| error("Choose an enabled model in Settings → AI & Models."))?;

@@ -12,13 +12,16 @@ import './project-outcomes.css';
 interface Props {
   open: boolean; projectId: string; projectName: string; onClose: () => void;
   onSaved: () => void; onOpenArtifact: (id: string, projectId: string) => void;
+  initialModelId?: string;
+  onRunChanged?: (run: OutcomeRun) => void;
+  onExported?: (id: string) => void;
   registerBeforeLeave?: (guard: (() => Promise<boolean>) | null) => void;
 }
 const labels: Record<OutcomeKind, string> = { technical_case_study: 'Technical case study', performance_self_review: 'Performance self-review' };
 const defaults: OutcomeOptions = { kind: 'technical_case_study', audience: 'Engineering peers', length: 'standard', tone: 'clear', period_from: null, period_to: null };
 const authorLabel = (value: string) => ({ user: 'User-recorded', ai_generated: 'AI-generated', external: 'External source' }[value] || value);
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
-export function ProjectOutcomesDialog({ open, projectId, projectName, onClose, onSaved, onOpenArtifact, registerBeforeLeave }: Props) {
+export function ProjectOutcomesDialog({ open, projectId, projectName, onClose, onSaved, onOpenArtifact, registerBeforeLeave, initialModelId, onRunChanged, onExported }: Props) {
   const [sources, setSources] = useState<OutcomeSource[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [options, setOptions] = useState(defaults);
@@ -28,6 +31,8 @@ export function ProjectOutcomesDialog({ open, projectId, projectName, onClose, o
   const [history, setHistory] = useState<OutcomeSummary[]>([]);
   const [run, setRun] = useState<OutcomeRun | null>(null);
   const current = useRef<OutcomeRun | null>(null);
+  const runObserver = useRef(onRunChanged); runObserver.current = onRunChanged;
+  useEffect(() => { if (run) runObserver.current?.(run); }, [run?.id, run?.status]);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const edits = useRef({ title: '', body: '' });
@@ -87,10 +92,10 @@ export function ProjectOutcomesDialog({ open, projectId, projectName, onClose, o
       setSources(pages); setHistory(runs); setEnabled(workflows.draft.enabled);
       const available = catalog.filter(p => p.is_enabled).flatMap(p => p.models.filter(m => m.is_enabled).map(m => ({ id: m.id, label: `${m.display_name} · ${p.display_name}` })));
       setModels(available);
-      setModelId(old => available.some(m => m.id === old) ? old : resolveWorkflowModel(workflows.draft, catalog)?.id || '');
+      setModelId(old => available.some(m => m.id === old) ? old : (available.some(m => m.id === initialModelId) ? initialModelId! : resolveWorkflowModel(workflows.draft, catalog)?.id) || '');
     }).catch(e => { if (alive) setError(message(e)); }).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [open, projectId]);
+  }, [open, projectId, initialModelId]);
   useEffect(() => {
     if (!open || run?.status !== 'review') return;
     const timer = window.setTimeout(() => { void flush().catch(e => setError(`Review edits are still in this window. ${message(e)}`)); }, 650);
@@ -140,7 +145,7 @@ export function ProjectOutcomesDialog({ open, projectId, projectName, onClose, o
       <header className="outcome-header"><div><span className="project-eyebrow">{projectName}</span><h2 id="outcome-heading">{run ? labels[run.input.request.options.kind] : 'Create an outcome'}</h2></div><button type="button" aria-label="Close outcome" className="project-icon-button" disabled={!!pending && pending !== 'generate'} onClick={() => { void close(); }}><X size={20} /></button></header>
       <div className="outcome-scroll">
         {error && <div className="outcome-alert"><p role="alert">{error}</p>{run?.status === 'review' && <button type="button" className="project-secondary-button" disabled={!!pending} onClick={() => { void navigator.clipboard.writeText(`# ${edits.current.title}\n\n${edits.current.body}\n\nLocal review edits; source citations refer to the original generated draft.`).then(() => setNotice('Local review text copied for recovery.'), e => setError(message(e))); }}>Copy local edits for recovery</button>}</div>}
-        {notice && <p className="outcome-notice" role="status">{notice}</p>}
+        {notice && <div role="status"><p className="outcome-notice">{notice}</p></div>}
         {!isTauri && <p className="outcome-alert">Open the desktop app to use saved project knowledge and your configured model.</p>}
         {loading && <p role="status">Loading saved sources and model settings…</p>}
         {!enabled && !loading && <div className="outcome-notice"><p>Enable the Draft workflow and choose a model to generate an outcome. Your selections stay here.</p><button type="button" className="project-secondary-button" disabled={!!pending} onClick={() => { void leave().then(ok => { if (ok) { onClose(); openWorkflowSettings(); } }); }}>Open workflow settings</button></div>}
@@ -173,7 +178,7 @@ export function ProjectOutcomesDialog({ open, projectId, projectName, onClose, o
         {!run ? <><span className="outcome-muted">No page is created until you save a reviewed draft.</span><button type="button" className="project-primary-button" disabled={!!pending || loading || !isTauri || !selected.length || !modelId || !options.audience.trim()} onClick={() => { void prepare(); }}>{pending === 'prepare' ? 'Preparing…' : 'Review sources & model'}</button></> : <>
           <div className="outcome-footer-group"><button type="button" className="project-secondary-button" disabled={!!pending} onClick={() => { void newOutcome(); }}>New outcome</button>{run.result && <button type="button" className="project-secondary-button" disabled={!!pending} onClick={() => { void newOutcome(run.input.request.options.kind === 'technical_case_study' ? 'performance_self_review' : 'technical_case_study'); }}>Reuse sources for {run.input.request.options.kind === 'technical_case_study' ? 'self-review' : 'case study'}</button>}</div>
           <div className="outcome-footer-group">
-            {run.result && <><button type="button" className="project-secondary-button" disabled={!!pending} onClick={() => { void action('copy', async () => { await flush(); await navigator.clipboard.writeText(await api.outcomeMarkdown(run.id)); setNotice('Markdown copied with source versions and attribution.'); }); }}>Copy Markdown</button><button type="button" className="project-secondary-button" disabled={!!pending} onClick={() => { void action('export', async () => { await flush(); const path = await api.exportOutcome(run.id); if (path) setNotice(`Exported Markdown to ${path}`); }); }}>Export Markdown</button></>}
+            {run.result && <><button type="button" className="project-secondary-button" disabled={!!pending} onClick={() => { void action('copy', async () => { await flush(); await navigator.clipboard.writeText(await api.outcomeMarkdown(run.id)); setNotice('Markdown copied with source versions and attribution.'); onExported?.(run.id); }); }}>Copy Markdown</button><button type="button" className="project-secondary-button" disabled={!!pending} onClick={() => { void action('export', async () => { await flush(); const path = await api.exportOutcome(run.id); if (path) { setNotice(`Exported Markdown to ${path}`); onExported?.(run.id); } }); }}>Export Markdown</button></>}
             {review && <><button type="button" className="project-secondary-button" disabled={!!pending} onClick={() => { void action('dismiss', async () => { await flush(); accept(await api.stopOutcome(run.id, true)); }); }}>Dismiss draft</button><button type="button" className="project-primary-button" disabled={!!pending || !!run.stale} onClick={() => { void action('save', async () => { await flush(); const value = current.current!; const receipt = await api.saveOutcome(value.id, value.revision); accept({ ...value, status: 'saved', artifact_id: receipt.artifact_id }); onSaved(); setNotice(receipt.mirror_warning || 'Saved as an AI-authored page in this project.'); }); }}>{pending === 'save' ? 'Saving…' : 'Save as project page'}</button></>}
             {saved && run.artifact_id && <button type="button" className="project-primary-button" disabled={!!pending} onClick={() => { onClose(); onOpenArtifact(run.artifact_id!, projectId); }}>Open saved page</button>}
             {canGenerate && <button type="button" className="project-primary-button" disabled={!!pending} onClick={() => { void generate(); }}>{pending === 'generate' ? 'Generating…' : run.status === 'prepared' ? 'Generate draft' : 'Retry generation'}</button>}

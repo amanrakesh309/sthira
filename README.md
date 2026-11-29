@@ -170,6 +170,14 @@ Open `http://localhost:1420`. This is a **UI development preview** with browser 
 
 ## Your first workspace
 
+To turn saved knowledge into a first document, choose **First outcome guide** on personal Home
+(or **First outcome** in the welcome). Create a project, reuse saved work, import local notes, or
+choose a separate fictional example. The guide connects model setup and testing to source review,
+a saved case study or self-review, and Markdown copy/export. You can continue later and resume
+from Home. Personal use needs no sign-in or team service. See [connected first-use onboarding](docs/features/first-use.md).
+
+For everyday capture and organization:
+
 1. Open **Home**, leave the composer in **Capture**, and write a thought. Submit it to save your words without an AI model.
 2. Choose **New Project** in the sidebar or **Start a project** on Home. Give it a name and optional purpose.
 3. Open the project overview and choose **New page**, or **Add existing** to reuse saved material.

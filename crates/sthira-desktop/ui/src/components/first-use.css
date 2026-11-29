@@ -1,0 +1,33 @@
+.first-use-layer { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 24px; color: var(--sthira-text); font-family: var(--sthira-font-ui); }
+.first-use-layer[hidden], .first-use-dialog [hidden] { display: none !important; }
+.first-use-dialog { position: relative; display: flex; flex-direction: column; width: min(1000px,100%); max-height: calc(100dvh - 48px); overflow: hidden; border: 1px solid var(--sthira-border-strong); border-radius: 16px; background: var(--sthira-surface); box-shadow: var(--sthira-shadow-popover); }
+.first-use-header { display: flex; justify-content: space-between; gap: 24px; align-items: start; padding: 24px 32px 16px; flex-shrink: 0; }
+.first-use-header .project-icon-button { width: 44px; height: 44px; flex-shrink: 0; }
+.first-use-header h2 { margin: 0 0 8px; font: 500 clamp(24px,2.5vw,32px)/1.25 var(--sthira-font-editorial); }
+.first-use-header p { margin: 0; max-width: 70ch; color: var(--sthira-text-muted); font-size: 14px; line-height: 1.6; }
+.first-use-steps { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); padding: 0 32px 16px; gap: 12px; border-bottom: 1px solid var(--sthira-border); flex-shrink: 0; }
+.first-use-steps button { display: flex; gap: 8px; align-items: center; text-align: left; min-height: 44px; font-size: 13px; line-height: 1.4; border-bottom: 2px solid transparent; }
+.first-use-steps span { font-variant-numeric: tabular-nums; color: var(--sthira-text-muted); }
+.first-use-steps [aria-current=step] { color: var(--sthira-primary); border-color: var(--sthira-primary); font-weight: 600; }
+.first-use-scroll { overflow: auto; min-height: 0; padding: 24px 32px 32px; }
+.first-use-dialog h3 { margin: 0 0 12px; font: 500 23px/1.35 var(--sthira-font-editorial); }
+.first-use-dialog h4 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+.first-use-dialog p { max-width: 78ch; line-height: 1.65; margin-block: 0 16px; }
+.first-use-field { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; font-size: 13px; font-weight: 500; }
+.first-use-field > input, .first-use-field > select { width: 100%; min-width: 0; height: 44px; padding: 10px 12px; border: 1px solid color-mix(in srgb,var(--sthira-text-muted) 75%,var(--sthira-surface)); border-radius: 8px; background: var(--sthira-surface); color: var(--sthira-text); font: 400 14px/1.4 var(--sthira-font-ui); }
+.first-use-field > select { appearance: none; padding-right: 36px; text-overflow: ellipsis; background-image: linear-gradient(45deg,transparent 50%,var(--sthira-text-muted) 50%),linear-gradient(135deg,var(--sthira-text-muted) 50%,transparent 50%); background-position: calc(100% - 19px) 50%,calc(100% - 14px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.first-use-choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 24px 0; }
+.first-use-choices button { text-align: left; border: 1px solid var(--sthira-border-strong); border-radius: 12px; padding: 16px; min-height: 88px; }
+.first-use-choices button[aria-pressed=true] { border-color: var(--sthira-primary); background: var(--sthira-primary-tint); }
+.first-use-choices strong, .first-use-choices span { display: block; }
+.first-use-choices span { color: var(--sthira-text-muted); font-size: 13px; line-height: 1.5; margin-top: 8px; }
+.first-use-project, .first-use-example, .first-use-enable { padding: 20px 24px; border-left: 2px solid var(--sthira-primary); background: var(--sthira-rail); margin: 20px 0; overflow-wrap: anywhere; }
+.first-use-starting-page .document-rich-editor { min-height: 180px; padding: 16px; border: 1px solid var(--sthira-border-strong); border-radius: 8px; }
+.first-use-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 20px 0; }
+.first-use-complete { padding: 24px; margin-bottom: 24px; background: var(--sthira-primary-tint); border-radius: 12px; }
+.first-use-footer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 32px; border-top: 1px solid var(--sthira-border); background: var(--sthira-surface-raised); flex-shrink: 0; }
+.first-use-footer > span { flex: 1 1 260px; }
+.first-use-dialog button { min-height: 44px; }
+.first-use-dialog button:disabled { opacity: .55; cursor: not-allowed; }
+.first-use-dialog :is(button,input,select):focus-visible { outline: 2px solid var(--sthira-focus); outline-offset: 3px; }
+@media(max-width:700px) { .first-use-layer { padding: 12px; } .first-use-dialog { max-height: calc(100dvh - 24px); } .first-use-header,.first-use-scroll { padding: 20px; } .first-use-steps { grid-template-columns: 1fr 1fr; padding: 0 20px 12px; gap: 4px 16px; } .first-use-footer { padding: 12px 20px; } .first-use-choices { grid-template-columns: 1fr; } }

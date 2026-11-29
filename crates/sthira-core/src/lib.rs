@@ -4,6 +4,7 @@ pub mod db;
 pub mod discovery;
 pub mod engines;
 pub mod epistemic;
+pub mod first_use;
 pub mod history;
 pub mod llm;
 pub mod materiality;

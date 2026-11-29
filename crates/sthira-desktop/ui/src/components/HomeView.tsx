@@ -18,6 +18,7 @@ interface HomeViewProps {
   onRefresh: () => void;
   onOpenSearch?: () => void;
   onOpenSettings?: () => void;
+  onStartFirstUse?: () => void;
   onOpenAccount?: () => void;
   onOpenFlow: (mode: 'research' | 'plan' | 'capture', initialPrompt?: string) => void;
   onNavigateWorkspaceIndex?: (tab?: WorkspaceIndexTab) => void;
@@ -29,7 +30,7 @@ interface HomeViewProps {
 export const HomeView: React.FC<HomeViewProps> = ({
   homeState, onOpenProject, onOpenArtifact, onOpenCanvas, onRefresh,
   onOpenSettings, onOpenFlow, onNavigateWorkspaceIndex, onStartResearch,
-  onStartPlan, loadStatus = 'ready',
+  onStartPlan, onStartFirstUse, loadStatus = 'ready',
 }) => {
   const [isNewMenuOpen, setIsNewMenuOpen] = useState(false);
   const newMenuRef = useRef<HTMLDivElement>(null);
@@ -81,6 +82,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <header className="home-toolbar" aria-label="Home actions">
         <span className="home-location">Workspace / Home</span>
         <div className="home-toolbar-actions">
+          {onStartFirstUse && <Button type="button" onClick={onStartFirstUse}>First outcome guide</Button>}
           <Button type="button" data-testid="home-model-chip" onClick={onOpenSettings} icon={<SlidersHorizontal size={16} />}>
             Model Settings
           </Button>

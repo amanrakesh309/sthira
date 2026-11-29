@@ -53,6 +53,7 @@ impl RequestRegistry {
                     || id.starts_with("migration-guidance:")
                     || id.starts_with("shared-agent:")
                     || id.starts_with("project-outcome:")
+                    || id.starts_with("first-use-test:")
                 {
                     token.cancel();
                 }

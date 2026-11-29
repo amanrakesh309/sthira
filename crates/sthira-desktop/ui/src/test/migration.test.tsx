@@ -39,3 +39,9 @@ it('stops an active guidance task and restores manual import without applying su
  const input=vi.mocked(api.startMigrationGuidance).mock.calls[0][0];vi.mocked(api.cancelMigrationGuidance).mockResolvedValue({id:'active-guide',import_id:run.id,status:'cancelled',input,model_name:'Fixture model',provider_name:'Fixture provider',result:null,error:'Guidance stopped.',created_at:1});
  await user.click(stop);expect(await screen.findByText('Agent guidance · cancelled')).toBeInTheDocument();expect(screen.getByRole('button',{name:'Import selected documents'})).toBeEnabled();expect(api.applyMigration).not.toHaveBeenCalled();
 });
+it('locks onboarding import to its project and excludes foreign project batches',async()=>{
+ const foreign={...summary,id:'foreign',counts:{...summary.counts,collection:'Other project export',project_id:'other'}};vi.mocked(api.listMigrations).mockResolvedValue({items:[summary,foreign],next_cursor:null});render(<MigrationPanel targetProjectId="p" onChanged={vi.fn()}/>);expect(await screen.findByRole('combobox',{name:'Destination'})).toBeDisabled();expect(screen.getByRole('combobox',{name:'Destination'})).toHaveValue('p');await screen.findByRole('button',{name:/research-export.*preview/});expect(screen.queryByRole('button',{name:/Other project export/})).not.toBeInTheDocument();
+});
+it('rechecks the project when loading an onboarding history batch',async()=>{
+ vi.mocked(api.getMigration).mockResolvedValue({...run,plan:{...run.plan,project_id:'other'}});const user=userEvent.setup();render(<MigrationPanel targetProjectId="p" onChanged={vi.fn()}/>);await user.click(await screen.findByRole('button',{name:/research-export.*preview/}));expect(await screen.findByRole('alert')).toHaveTextContent('another project');expect(api.applyMigration).not.toHaveBeenCalled();expect(screen.queryByRole('article',{name:'Import review'})).not.toBeInTheDocument();
+});

@@ -1,3 +1,4 @@
+import firstUseGuide from '../../../../../docs/features/first-use.md?raw';
 import teamRecoveryGuide from '../../../../../docs/features/shared-workspace-backups.md?raw';
 import helpGuide from '../../../../../docs/features/workspace-help.md?raw';
 import memoryGuide from '../../../../../docs/features/shared-memory.md?raw';
@@ -20,6 +21,7 @@ function article(title: string, guide = helpGuide, location?: { destination: Hel
 }
 
 export const helpArticles = {
+  first_outcome: article('First project outcome', firstUseGuide, undefined, ['Start and resume', 'Choose knowledge', 'Connect a model', 'Review and export', 'Persistence and scope']),
   basics: article('Workspace basics'),
   pages: article('Pages and tabs'),
   connections: article('References and backlinks'),

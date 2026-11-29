@@ -5,6 +5,7 @@ pub mod commands;
 pub mod connections;
 pub mod conversation;
 pub mod events;
+pub mod first_use;
 mod live_collab;
 pub mod migration;
 pub mod naming;
@@ -73,6 +74,14 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
         personal_backups::cmd_cancel_personal_recovery,
         personal_backups::cmd_discard_personal_restore,
         personal_backups::cmd_open_restored_vault,
+        first_use::cmd_first_use,
+        first_use::cmd_update_first_use,
+        first_use::cmd_choose_first_use_project,
+        first_use::cmd_create_first_use_project,
+        first_use::cmd_reset_first_use,
+        first_use::cmd_test_first_use_model,
+        first_use::cmd_cancel_first_use_test,
+        first_use::cmd_record_first_use_outcome,
         project_outcomes::cmd_outcome_sources,
         project_outcomes::cmd_prepare_outcome,
         project_outcomes::cmd_get_outcome,
