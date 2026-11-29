@@ -60,7 +60,7 @@ real-provider outcome quality, locked-Keychain recovery,
 file-panel behavior, editor shortcuts/quit, signing and notarization remain open. See
 [Mac acceptance](release/macos-beta.md). Windows remains deferred.
 
-The unpublished [GitHub draft](https://github.com/amanrakesh309/sthira/releases/tag/untagged-2f5e23db0883b03dab46)
+The unpublished draft on the [GitHub releases page](https://github.com/amanrakesh309/sthira/releases)
 holds the tested `3286117` Mac candidates and release notes; this does not close L07 or L09.
 Follow-up actual local Ollama checks use a synthetic Engine/SQLite journey, separate from GUI
 acceptance. An adapter schema/non-thinking correction fixes the observed connection-test timeout,
