@@ -120,8 +120,9 @@ in temporary verification output, with the exact package hashes and predecessor 
 
 macOS personal support is now being implemented with its own native dialog adapter, stable vault
 resolver, Keychain dependency selection, app/DMG overlay, candidate script and opt-in Mac CI.
-See [macOS candidates and acceptance](macos-beta.md). Its native build and GUI checks have not
-been executed on this Linux host. Windows implementation is deferred by the owner.
+See [macOS candidates and acceptance](macos-beta.md). Native macOS 15 CI passes on Apple silicon
+and Intel for builds, core tests, Keychain persistence and copied-package integrity/process startup.
+Interactive Mac acceptance and signing/notarization remain open. Windows implementation is deferred.
 
 Both candidate scripts select the [personal public-beta profile](../features/public-beta.md).
 The earlier VM checks above predate these gates and do not certify the new candidate. Re-run

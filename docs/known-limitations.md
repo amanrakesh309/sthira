@@ -57,7 +57,7 @@
 This file tracks unresolved work, not a whole-product pass/fail certificate. Update an item only with evidence from the execution layer it names. Permanent requirements live in [policies](policies/README.md).
 
 - **Full native visual and lifecycle verification remains open (`STH-REV-007`):** Earlier pilot and feature-specific runs do not certify the current release candidate. Complete the native route/state matrix, GUI conflict-race checks, live model/web paths, optional Local Resume download, supported-platform and assistive-technology checks, and human exploratory review. Engine race-condition tests do not establish GUI coverage. See the [verification policy](policies/verification.md) and [launch-readiness plan](launch-readiness.md).
-- **Live provider/web and cross-platform/assistive-tech execution remain unverified where unavailable.** Batch 5 ran Linux x86_64 Ollama (`llama3.2:latest`) and DuckDuckGo checks. Wave B covered WebKitGTK AT-SPI focus, roles, and alerts. UX1 added native Orca speech coverage for the welcome, tour steps, and Help. App-wide screen-reader coverage, the optional `~410 MB` Local Resume download, and macOS, Windows, and Linux ARM64 builds remain open.
+- **Live provider/web and cross-platform/assistive-tech execution remain unverified where unavailable.** Batch 5 ran Linux x86_64 Ollama (`llama3.2:latest`) and DuckDuckGo checks. Wave B covered WebKitGTK AT-SPI focus, roles, and alerts. UX1 added native Orca speech coverage for the welcome, tour steps, and Help. App-wide screen-reader coverage, the optional `~410 MB` Local Resume download, and interactive macOS acceptance plus Windows and Linux ARM64 builds remain open.
 - **External AI setup:** External-provider setup guides connection to separately installed apps. Resume separately manages an optional pinned local model/runtime download, without registering it as a provider. Task recommendation badges are hidden; their heuristic code is retained for future evaluation work. Information panels explain context capacity without rating model quality. Background model evaluations are not implemented. Existing catalog context values may be estimates; new missing context values remain unknown. Loopback HTTP fixtures and browser previews do not establish inference against installed Ollama or LM Studio, hardware suitability, or a native GUI pass.
 - **Release performance:** The production JavaScript bundle still exceeds the build tool’s chunk-size advisory. Measure cold startup, time to usable editing and process-tree memory on the current release candidate; historical debug-build measurements are not current acceptance. Any loading or bundle changes must preserve offline operation and embedded asset delivery.
 
@@ -111,8 +111,11 @@ The temporary audit reports and screenshots were removed at the owner's request.
   the exact gated release package, actual provider quality, independent beta and distribution remain open.
 - **macOS personal candidate:** native file panels, stable legacy/Application Support paths,
   Keychain feature selection, guarded menu Quit, app/DMG packaging and opt-in architecture CI are
-  implemented in source. No Mac SDK/build, native GUI/Keychain, installation or upgrade has been
-  executed here. macOS 15 is provisional. Test Cmd+Q, window-close and Dock Quit separately;
+  implemented. Native macOS 15 CI passes on Apple silicon and Intel for SDK builds, path/IPC/exit
+  logic, synthetic cross-process Keychain persistence, core recovery/credential/outcome tests,
+  DMG/copied-app integrity and isolated process startup. Interactive GUI, file-panel, install/upgrade,
+  locked-Keychain and actual-provider acceptance remain open. macOS 15 is provisional.
+  Test Cmd+Q, window-close and Dock Quit separately;
   AppKit termination and forced termination cannot be certified by Linux handshake tests.
   Signing/notarization and authenticated delivery remain open. See [Mac acceptance](release/macos-beta.md).
   Windows implementation is deferred by the owner.

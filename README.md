@@ -163,8 +163,9 @@ The candidate scripts select the gated **personal public beta**: personal pages/
 backup/restore, model setup and guided outcomes. Teams, agents/MCP, web research and other deferred
 pilots remain available in development builds. See [included/deferred scope](docs/features/public-beta.md).
 For macOS app/DMG candidates, run `bash tools/build-macos-beta.sh` on a Mac; see
-[macOS candidate and acceptance instructions](docs/release/macos-beta.md). Native Mac builds and
-acceptance are still pending; Windows implementation is deferred.
+[macOS candidate and acceptance instructions](docs/release/macos-beta.md). Native Mac builds,
+Keychain persistence and package/process checks pass in CI on Apple silicon and Intel. Interactive
+Mac acceptance and signing/notarization remain open; Windows implementation is deferred.
 
 The default Tauri configuration disables installer bundling. These commands build executables, not packaged installers. For an opt-in Linux Debian installer candidate and checksums, run `bash tools/build-linux-beta.sh` from the repository root; see [Linux beta builds](docs/release/linux-beta.md) for scope and remaining release gates. Plain `cargo build`/`cargo test` is useful for Rust development but does not establish that a standalone binary includes Tauri's `custom-protocol` frontend assets; use the Tauri build command for that purpose.
 
@@ -469,7 +470,7 @@ Markdown files are portable content; SQLite retains additional state such as con
 
 Core capture, reading, and editing use local storage. AI and web requests send selected prompts/context or search queries to configured endpoints. A localhost address alone does not prove on-device processing, especially for cloud-backed models exposed by local software. Scheduled trackers are an explicit source of recurring requests while enabled.
 
-Model and search keys use native credential storage (Linux Secret Service; Apple Keychain selected for the unverified Mac candidate); SQLite stores opaque references. Existing keys migrate automatically after secure writes are verified. If migration fails, original keys stay intact and Settings offers a retry; credential-dependent requests fail visibly. Unlock your desktop keyring before retrying. Moving/restoring a database to a different path requires entering its keys again. Old backups/copies can still contain legacy plaintext keys and must be protected; migration does not rewrite them. See the [credential storage contract](docs/features/provider-credentials.md). Markdown images are URL references: local attachment management and automatic offline image caching are not implemented.
+Model and search keys use native credential storage (Linux Secret Service; Apple Keychain with cross-process persistence checked in Mac CI; interactive/locked-Keychain acceptance remains open); SQLite stores opaque references. Existing keys migrate automatically after secure writes are verified. If migration fails, original keys stay intact and Settings offers a retry; credential-dependent requests fail visibly. Unlock your desktop keyring before retrying. Moving/restoring a database to a different path requires entering its keys again. Old backups/copies can still contain legacy plaintext keys and must be protected; migration does not rewrite them. See the [credential storage contract](docs/features/provider-credentials.md). Markdown images are URL references: local attachment management and automatic offline image caching are not implemented.
 
 ### Back up and restore
 
@@ -642,7 +643,7 @@ There is no gate 8 in the current mapping. Generated gate reports and per-run sc
 The authoritative list is [docs/known-limitations.md](docs/known-limitations.md). In particular:
 
 - **Preview versus native:** screenshots and mocked tests do not certify native save/restart behavior. Expanded slash-creation entry points have specific native persistence follow-ups.
-- **Platform scope:** Linux has the most recorded execution coverage. Other native builds and local-pack platform runtimes need validation.
+- **Platform scope:** Linux has the most recorded execution coverage. Mac app/DMG builds and package/process checks pass in CI; interactive Mac acceptance, other native platforms and local-pack runtimes still need validation.
 - **AI quality/grounding:** small models can fail strict formats or suggest poor titles. The local Resume pack is an extractive preview, not a completeness/accuracy guarantee. Native live-provider Research has reached a reviewed, accepted, web-backed page with navigable citations. Deterministic fixtures now cover the wrapped Inkling follow-up action and accepted Research-to-Plan lineage; live ordinary-language Plan generation and direct web Research remain deferred verification items.
 - **Media:** image URLs work; binary clipboard image paste, managed attachments, and automatic offline image caching remain unimplemented.
 - **Session recovery:** tabs exist; split panes, tab groups, and detached windows do not. Edits before the autosave boundary are not crash recovery.

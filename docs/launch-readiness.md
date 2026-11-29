@@ -52,8 +52,11 @@ release promise and does not waive L07–L09. See [included/deferred scope](feat
 
 macOS personal source changes add native recovery/export panels, safe fresh/legacy vault selection,
 Apple Keychain feature selection, menu Quit/save handshakes, a macOS 15 app/DMG overlay and native
-architecture candidate builds. A manual CI matrix and opt-in cross-process Keychain test are
-prepared. They have not been run on a Mac. Actual install/upgrade, locked-Keychain recovery,
+architecture candidate builds. Native macOS 15 CI passes on Apple silicon and Intel: path/IPC/exit
+logic, synthetic cross-process Keychain persistence, recovery/credential/outcome integration tests,
+release app/DMG creation and copied-package integrity/process startup. These are ad-hoc signed
+candidates and synthetic model tests. Actual install/upgrade, interactive WebView acceptance,
+real-provider outcome quality, locked-Keychain recovery,
 file-panel behavior, editor shortcuts/quit, signing and notarization remain open. See
 [Mac acceptance](release/macos-beta.md). Windows remains deferred.
 
@@ -90,7 +93,8 @@ to Product Hunt as part of starting implementation.
 
 See [Linux beta builds](release/linux-beta.md) and [macOS candidates](release/macos-beta.md). Development keeps installer bundling disabled;
 the Linux and macOS overlays opt in to their own candidate formats and the personal beta profile.
-Mac candidates require actual Mac execution; the manual CI workflow is prepared, not a passing run. Generated
+Mac CI passes scoped native builds, Keychain persistence and package/process checks; interactive
+acceptance and notarization remain separate requirements. Generated
 packages, hashes, logs, screenshots and QA databases belong under ignored build/tmp directories.
 
 The production CSP intentionally allows user-authored HTTP/HTTPS image references because these are

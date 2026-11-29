@@ -112,9 +112,16 @@ Run each advertised architecture against the exact candidate, in a fresh test ac
    denied. Complete Developer ID signing, notarization/stapling, authenticated downloads, recovery and
    update instructions before public distribution.
 
-Mac builds, Keychain and GUI acceptance above are **NOT RUN** here. Linux filesystem/IPC tests and
-source inspection are separate evidence. Remaining launch gates stay in the
-[launch-readiness plan](../launch-readiness.md).
+Native macOS 15 CI on Apple silicon and Intel has passed path/IPC/close-handshake tests,
+synthetic cross-process Keychain persistence, personal recovery/credential/outcome integration tests,
+release app/DMG builds, and DMG/copied-app validation. The package checks verify signatures and
+checksums, launch the copied executable into an isolated empty SQLite vault, and deny desktop MCP
+entry modes before vault access. See the [native candidate run](https://github.com/amanrakesh309/sthira/actions/runs/46279753527) for tested commit `3286117`.
+
+This is synthetic test and package/process evidence, not interactive WebView, Finder/Gatekeeper,
+file-panel, save/quit, upgrade, locked-Keychain, VoiceOver or actual-provider acceptance. The files
+are ad-hoc signed candidates; notarization and public release approval remain unverified/false.
+The remaining manual checks above and [launch gates](../launch-readiness.md) stay open.
 
 References: [Tauri dialogs](https://v2.tauri.app/plugin/dialog/),
 [app bundles](https://v2.tauri.app/distribute/macos-application-bundle/) and
