@@ -26,15 +26,21 @@ fi
 for beta_tool in cargo npm python3 xcrun codesign lipo ditto; do
   command -v "$beta_tool" >/dev/null || { echo "Missing build tool: $beta_tool" >&2; exit 2; }
 done
+beta_cli=(cargo tauri)
+if [[ -n "${STHIRA_TAURI_CLI:-}" ]]; then
+  [[ -x "$STHIRA_TAURI_CLI" ]] || { echo 'STHIRA_TAURI_CLI must name an executable Tauri CLI.' >&2; exit 2; }
+  beta_cli=("$STHIRA_TAURI_CLI")
+fi
 export VITE_STHIRA_PUBLIC_BETA=1
 export MACOSX_DEPLOYMENT_TARGET=15.0
 # Ad-hoc signing permits local review; this does not establish publisher identity or notarization.
 export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
 cd "$beta_root"
 beta_started="$(date +%s)"
-npm ci --prefix crates/sthira-desktop/ui "${beta_npm_args[@]}"
+# Apple's /bin/bash is 3.2: an empty array is unset under `set -u` there.
+npm ci --prefix crates/sthira-desktop/ui ${beta_npm_args[@]+"${beta_npm_args[@]}"}
 cd crates/sthira-desktop
-cargo tauri build --ci --config tauri.macos.beta.conf.json --features public-beta "${beta_tauri_args[@]}" -- "${beta_cargo_args[@]}"
+"${beta_cli[@]}" build --ci --config tauri.macos.beta.conf.json --features public-beta ${beta_tauri_args[@]+"${beta_tauri_args[@]}"} -- "${beta_cargo_args[@]}"
 cd "$beta_root"
 python3 - "$beta_root" "$beta_profile" "$beta_started" <<'PY'
 import hashlib, json, pathlib, platform, plistlib, shutil, subprocess, sys

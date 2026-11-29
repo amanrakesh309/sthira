@@ -24,29 +24,69 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '22'
       - name: Set up native Rust and Tauri CLI
         run: |
-          rustup toolchain install 1.99.0 --profile minimal
-          rustup default 1.99.0
-          cargo install tauri-cli --version 2.12.3 --locked
+          {
+            rustup toolchain install 1.99.0 --profile minimal
+            rustup default 1.99.0
+            npm install --prefix "$RUNNER_TEMP/sthira-tauri-cli" --no-audit --no-fund @tauri-apps/cli@2.12.3
+            "$RUNNER_TEMP/sthira-tauri-cli/node_modules/.bin/tauri" --version
+            echo "STHIRA_TAURI_CLI=$RUNNER_TEMP/sthira-tauri-cli/node_modules/.bin/tauri" >> "$GITHUB_ENV"
+          } 2>&1 | tee "$RUNNER_TEMP/sthira-setup.log"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: native-cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: macos-candidate-v1-${{ runner.arch }}-rust1.99.0-${{ hashFiles('Cargo.lock') }}
       - name: Check vault selection and native IPC gates
         run: |
-          cargo test -p sthira-desktop --lib vault_location --locked
-          cargo test -p sthira-desktop --lib close_requests --locked
-          cargo test -p sthira-desktop --lib --features public-beta release_profile --locked
+          {
+            cargo test -p sthira-desktop --lib vault_location --locked
+            cargo test -p sthira-desktop --lib close_requests --locked
+            cargo test -p sthira-desktop --lib --features public-beta release_profile --locked
+          } 2>&1 | tee "$RUNNER_TEMP/sthira-checks.log"
       - name: Check native Keychain persistence in a unique test account
         env:
           STHIRA_MACOS_KEYCHAIN_TEST: '1'
-        run: cargo test -p sthira-desktop --test macos_keychain --locked -- --ignored --exact native_keychain_persists_across_processes
+        run: cargo test -p sthira-desktop --test macos_keychain --locked -- --ignored --exact native_keychain_persists_across_processes 2>&1 | tee "$RUNNER_TEMP/sthira-keychain.log"
+      - name: Check personal recovery, credentials and guided outcomes on macOS
+        run: cargo test -p sthira-core --test personal_backup_test --test provider_credentials_test --test project_outcomes_test --test first_use_test --locked -- --test-threads=1 2>&1 | tee "$RUNNER_TEMP/sthira-core-checks.log"
       - name: Build local app and DMG candidate
-        run: bash tools/build-macos-beta.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        run: bash tools/build-macos-beta.sh 2>&1 | tee "$RUNNER_TEMP/sthira-build.log"
+      - name: Validate DMG, copied app startup and packaged beta gates
+        run: bash tools/validate-macos-beta.sh 2>&1 | tee "$RUNNER_TEMP/sthira-package-checks.log"
+      - name: Expose synthetic CI failure diagnostics
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import os, pathlib
+          # These jobs have no provider/signing secrets. Keep bounded compiler/test diagnostics
+          # available as check annotations even when downloading full job logs needs sign-in.
+          for path in sorted(pathlib.Path(os.environ['RUNNER_TEMP']).glob('sthira-*.log')):
+              with path.open('rb') as stream:
+                  stream.seek(max(0,path.stat().st_size-10000))
+                  message = path.name+'\n'+stream.read().decode('utf-8','replace')
+              message = message.replace('%','%25').replace('\r','%0D').replace('\n','%0A')
+              print('::error::'+message)
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: sthira-macos-${{ matrix.architecture }}-candidate
           path: target/beta/macos/
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: ${{ always() && !cancelled() && steps.native-cache.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: macos-candidate-v1-${{ runner.arch }}-rust1.99.0-${{ hashFiles('Cargo.lock') }}

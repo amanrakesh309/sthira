@@ -13,6 +13,10 @@ bash tools/build-macos-beta.sh --help
 bash tools/build-macos-beta.sh
 ```
 
+CI uses the pinned official `@tauri-apps/cli@2.12.3` executable instead of compiling the CLI itself.
+`STHIRA_TAURI_CLI` may point to that executable; local builds default to `cargo tauri`. Cargo build
+caches are separated by native architecture, toolchain and dependency lockfile.
+
 `--debug` creates a debug candidate; `--offline` requires cached npm/Cargo dependencies. The script
 rejects Linux and cross-target overrides, selects both beta flags, builds `.app` and `.dmg`, checks
 the bundle identity/minimum OS, native architecture and code-signature integrity, and writes a zipped
@@ -24,11 +28,34 @@ marks public approval false and native acceptance/notarization unverified. Never
 candidate as a notarized release or instruct users to disable Gatekeeper.
 
 The `.github/workflows/macos-candidate.yml` matrix prepares arm64 (`macos-15`) and Intel
-(`macos-15-intel`) candidates. It runs path/IPC checks and a unique-account native Keychain check,
-then retains candidates for seven days. It does not publish, provision signing credentials or
-establish interactive GUI acceptance. Pushes to the dedicated `codex/macos-public-beta-validation` branch start validation without
+(`macos-15-intel`) candidates. It runs path/IPC checks, personal recovery/credential/outcome integration tests, and a unique-account
+native Keychain check,
+then verifies DMG integrity, copies the app from a read-only mount, checks its signature and
+architecture, launches the copied executable with an isolated empty vault, and checks packaged MCP
+entry denial. It retains candidates and `validation.json` for seven days. These process/database
+checks do not establish WebView rendering, Finder/Gatekeeper acceptance or interactive save/quit.
+It does not publish or provision signing credentials. Pushes to the dedicated
+`codex/macos-public-beta-validation` branch start validation without
 changing the default branch. Manual dispatch is also supported once GitHub registers the workflow
 on the default branch. Superseded validation runs are cancelled; artifacts are test candidates only.
+
+To validate an existing clean candidate on a Mac, run `bash tools/validate-macos-beta.sh`
+(or add `--debug` for a debug candidate). The validator requires a candidate built from the current
+clean commit and reports checksum/revision failures before mounting or launching it.
+
+## GitHub release decision
+
+A GitHub draft can hold release notes while validation is in progress. A source archive from a tag
+is not a Mac installer. Before attaching public Mac downloads, complete the platform acceptance
+below, Developer ID signing/notarization, and the applicable launch gates. A pre-release label
+communicates beta status but does not establish data safety or Gatekeeper compatibility.
+
+For an accepted beta, target the exact tested commit/tag, mark **This is a pre-release**, leave
+**Set as latest release** off, attach the architecture-specific DMG/app ZIP and checksums, and state
+minimum macOS, included/deferred scope, recovery instructions and remaining limitations. Keep a
+draft while any mandatory check is unresolved. Candidate CI does not create tags or publish releases.
+
+See [GitHub release management](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository).
 
 ## Vaults and credentials
 
