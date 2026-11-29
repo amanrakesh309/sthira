@@ -1,3 +1,4 @@
+import { isPublicBeta } from '../releaseProfile';
 import { useAgentTasks } from '../context/AgentTasksContext';
 import { openAgentTasks, isAgentActive } from '../api/workspaceAgent';
 import React, { useState, useEffect, useRef } from 'react';
@@ -610,6 +611,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             <Folder className="w-4 h-4" />
           </button>
 
+{!isPublicBeta() && <>
           {/* 3. Explore & Plan Trigger */}
           {explorePlanAvailable ? (
             <button
@@ -743,6 +745,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             className="hidden"
             onClick={() => (onNavigateScheduledTopics ? onNavigateScheduledTopics() : onNavigateExplorePlan?.())}
           />
+
+</>}
         </div>
 
         {/* Bottom controls */}
@@ -763,14 +767,15 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           >
             <SlidersHorizontal className="w-4 h-4" />
           </button>
-          <button
+{!isPublicBeta() &&           <button
             type="button"
+            data-beta-account="deferred"
             onClick={onOpenAccount}
             title="Account"
             className="w-8 h-8 rounded-full bg-sthira-surface-muted hover:bg-sthira-surface-muted text-sthira-text-muted hover:text-sthira-text flex items-center justify-center transition-colors border border-sthira-border cursor-pointer"
           >
             <User className="w-3.5 h-3.5" />
-          </button>
+          </button>}
         </div>
       </aside>
     );
@@ -812,7 +817,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         </div>
       </div>
 
-      {onOpenCreateWorkspace && onOpenJoinWorkspace && onSelectPersonal && onSelectWorkspace && (
+      {!isPublicBeta() && onOpenCreateWorkspace && onOpenJoinWorkspace && onSelectPersonal && onSelectWorkspace && (
         <WorkspaceSwitcher
           activeWorkspace={activeWorkspace}
           workspaces={workspaces}
@@ -963,6 +968,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           <span>All Files</span>
         </button>
 
+{!isPublicBeta() && <>
         {/* 3. Explore & Plan */}
         {explorePlanAvailable ? (
           <button
@@ -1133,6 +1139,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         >
           Plan
         </button>
+
+</>}
       </div>
 
       {/* Tree Navigation Scroll Container */}
@@ -1367,7 +1375,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     {/* Expanded Project Children: Canvases & Pages */}
                     {isExpanded && treeProj && (
                       <div className="ml-5 pl-1.5 border-l border-sthira-border py-0.5 space-y-0.5">
-                        {treeProj.canvases.map((canvas) => {
+                        {(isPublicBeta() ? [] : treeProj.canvases).map((canvas) => {
                           const isActiveCanvas =
                             currentView === 'canvas' && activeCanvasId === canvas.id;
                           return (
@@ -1643,6 +1651,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           )}
         </div>
 
+{!isPublicBeta() && <>
         {/* 3. CUSTOM OBJECTS SECTION */}
         <div>
           <div className="sidebar-group-heading">
@@ -1787,6 +1796,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             )}
           </div>
         </div>
+
+</>}
       </div>
         </>
       )}
@@ -1804,14 +1815,15 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             <span>Settings</span>
           </button>
 
-          <button
+{!isPublicBeta() &&           <button
             type="button"
+            data-beta-account="deferred"
             onClick={onOpenAccount}
             className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs text-sthira-text-muted hover:text-sthira-text hover:bg-sthira-surface-muted transition-colors cursor-pointer"
           >
             <User className="w-3.5 h-3.5" />
             <span>Account</span>
-          </button>
+          </button>}
           {onOpenTour && <button type="button" className="context-info-button sidebar-help-button" aria-label="Show page tour" title="Show page tour" onClick={onOpenTour}>
             <Compass size={16} aria-hidden="true" />
           </button>}

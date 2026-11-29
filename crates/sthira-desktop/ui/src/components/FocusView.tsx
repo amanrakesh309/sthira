@@ -1,3 +1,4 @@
+import { isPublicBeta } from '../releaseProfile';
 import { applyDocumentTitle } from '../api/naming';
 import { TitleSuggestionsPanel, type TitleBasis } from './TitleSuggestionsPanel';
 import { DocumentChatPanel } from './DocumentChatPanel';
@@ -270,7 +271,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
   const [chatReload, setChatReload] = useState(0);
   const [chatArtifactId, setChatArtifactId] = useState<string | null>(null);
   const [conversation, setConversation] = useState<Conversation | null>(null);
-  const [showChat, setShowChat] = useState(() => { try { return localStorage.getItem('sthira-document-chat-open') === 'true'; } catch { return false; } });
+  const [showChat, setShowChat] = useState(() => { if(isPublicBeta())return false; try { return localStorage.getItem('sthira-document-chat-open') === 'true'; } catch { return false; } });
   const chatButtonRef = useRef<HTMLButtonElement>(null);
   const setChatOpen = (open: boolean) => {
     setShowChat(open);
@@ -290,7 +291,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
       activeUndoOpRef.current = null;
       setChatApplyingState(false);
     }
-    if (!artifactId) return;
+    if (isPublicBeta() || !artifactId) return;
     const mode = documentRun?.artifactId === artifactId ? documentRun.kind : 'document';
     getDocumentConversation(artifactId, mode, mode ? documentRun?.query : undefined).then(value => {
       if (active) { setConversation(value); setChatArtifactId(artifactId); if (value && showChat) { setShowConnections(false); setShowMargin(false); } }
@@ -1678,9 +1679,9 @@ export const FocusView: React.FC<FocusViewProps> = ({
         </nav>
         <div className="focus-header-actions">
           {onOpenSearch && <button type="button" onClick={onOpenSearch} className="focus-search-action focus-icon-button" aria-label="Search workspace" title="Search workspace"><Search size={16} /></button>}
-          {explicitRouteProjectId && <button type="button" className="focus-header-action" aria-label="Resume" data-guide-target="resume-action" aria-expanded={showResume} disabled={isLoadingDocument||!!loadError} onClick={async()=>{const target=explicitRouteProjectId;if(isDirty&&!(await handleSave()))return;if(target===currentProjectIdRef.current)setShowResume(value=>!value);}}><Sparkles size={16}/><span>Resume</span></button>}
+          {!isPublicBeta() && explicitRouteProjectId && <button type="button" className="focus-header-action" aria-label="Resume" data-guide-target="resume-action" aria-expanded={showResume} disabled={isLoadingDocument||!!loadError} onClick={async()=>{const target=explicitRouteProjectId;if(isDirty&&!(await handleSave()))return;if(target===currentProjectIdRef.current)setShowResume(value=>!value);}}><Sparkles size={16}/><span>Resume</span></button>}
           <button type="button" className="focus-header-action" onClick={() => setIsHistoryOpen(true)} disabled={!history} aria-label="History" title={history ? 'Project history' : 'History is available for project documents'}><History size={16} /><span>History</span></button>
-          {artifactId && <button type="button" disabled={!conversation && !chatLoadError} ref={chatButtonRef} className="focus-header-action" aria-label="Conversation" aria-expanded={showChat} aria-controls="document-chat" onClick={() => { if (chatLoadError) setChatReload(value => value + 1); else setChatOpen(!showChat); }}><MessageSquare size={16} /><span>Chat</span></button>}
+          {!isPublicBeta() && artifactId && <button type="button" disabled={!conversation && !chatLoadError} ref={chatButtonRef} className="focus-header-action" aria-label="Conversation" aria-expanded={showChat} aria-controls="document-chat" onClick={() => { if (chatLoadError) setChatReload(value => value + 1); else setChatOpen(!showChat); }}><MessageSquare size={16} /><span>Chat</span></button>}
           <button type="button" ref={connectionsButtonRef} className="focus-header-action" onClick={() => { if (showConnections) closeConnections(); else { setShowConnections(true); setShowMargin(false); setShowChat(false); } }} disabled={!connectionEntity} aria-label="Connections" data-guide-target="connections" aria-expanded={showConnections && !!connectionEntity} aria-controls="workspace-connections" title={connectionEntity ? 'Show connected pages, projects and objects' : 'Save this page to connect it'}><Link2 size={16} /><span>Connections</span></button>
           <button type="button" data-testid="btn-save-artifact" className={`focus-save-status ${saveError ? 'focus-save-error' : ''}`} onClick={handleSave} disabled={isLoadingDocument || !!loadError || isSaving || chatApplying || isSavingConflict} title={saveError ? 'Retry saving your changes' : mirrorPending ? 'Markdown mirror sync pending. Click to retry sync.' : 'Changes save automatically. Click to save now.'}>
             {isSaving ? <Loader2 size={15} className="animate-spin" /> : (saveError || mirrorPending) ? <AlertTriangle size={15} /> : <Check size={15} />}
@@ -1919,7 +1920,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
               />
             </div>
 
-            <div className="focus-title-tools" data-guide-target="editor"><button type="button" className="focus-brief-source" disabled={!context?.artifact.id || isLoadingDocument || chatApplying || isSavingConflict || !!documentRun && documentRun.status === 'running'} aria-expanded={showTitleSuggestions} onClick={() => setShowTitleSuggestions(value => !value)}><Sparkles size={14}/> Suggest a title</button>
+            <div className="focus-title-tools" data-guide-target="editor">{!isPublicBeta() && <button type="button" className="focus-brief-source" disabled={!context?.artifact.id || isLoadingDocument || chatApplying || isSavingConflict || !!documentRun && documentRun.status === 'running'} aria-expanded={showTitleSuggestions} onClick={() => setShowTitleSuggestions(value => !value)}><Sparkles size={14}/> Suggest a title</button>}
               {onOpenInNewTab && <button type="button" className="focus-brief-source" onClick={onOpenInNewTab}>Open another document</button>}
             </div>
             {showTitleSuggestions && context?.artifact.id && <TitleSuggestionsPanel key={context.artifact.id} artifactId={context.artifact.id} current={{content:editorContent,title}} snapshot={() => ({content:currentContentRef.current,title:currentTitleRef.current})} beforeRequest={async () => {
@@ -1928,7 +1929,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
             }} onApply={applySuggestedTitle} onClose={() => setShowTitleSuggestions(false)}/>}
 
             {/* Phase 16: Notion-style interactive property tray for typed objects */}
-            {objectInstance && objectTypeForInstance && (
+            {!isPublicBeta() && objectInstance && objectTypeForInstance && (
               <DocumentPropertyHeader
                 artifactId={context?.artifact?.id || artifactId || objectInstance.artifact_id}
                 objectType={objectTypeForInstance}
@@ -2010,7 +2011,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                   <span className="font-mono font-bold">/</span>
                   <span>Insert Block</span>
                 </button>
-                <button
+                {!isPublicBeta() && <button
                   type="button"
                   data-testid="btn-capture-structure"
                   onClick={() => setCaptureStructureOpen(true)}
@@ -2019,11 +2020,12 @@ export const FocusView: React.FC<FocusViewProps> = ({
                 >
                   <LibraryBig className="w-3.5 h-3.5" />
                   <span>Structure</span>
-                </button>
+                </button>}
               </div>
 
               {/* Right: Clean Binary Mode Switcher & Page Action Menu */}
               <div className="focus-document-actions">
+                {!isPublicBeta() && <>
                 {/* Chained Synthesis: Refine & Derive Toolbar Actions */}
                 <div className="focus-ai-actions">
                   <button
@@ -2122,6 +2124,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                   </div>
                 </div>
 
+                </>}
                 {/* Phase 17: Page Action Menu (top-right, beside the Edit ⟷ Preview toggle) */}
                 {(context?.artifact?.id || artifactId) && (
                   <PageActionMenu
@@ -2367,7 +2370,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                 )}
 
                 {/* Ambient Graph Proposals */}
-                {context?.pending_proposals && context.pending_proposals.length > 0 && (
+                {!isPublicBeta() && context?.pending_proposals && context.pending_proposals.length > 0 && (
                   <div className="pt-2 border-t border-sthira-border space-y-3">
                     <h4 className="text-xs font-bold text-sthira-text-muted uppercase tracking-wider flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5 text-[#8C6D1F] dark:text-[#D4A738]" />

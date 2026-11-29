@@ -78,7 +78,7 @@ export function PersonalBackupsPanel({ beforeBackup }: { beforeBackup?: () => Pr
       <button type="button" className="settings-btn-secondary" disabled={!supported || working} onClick={() => void choose()}>Choose backup to restore</button>
     </div>
     {!isTauri && <p>This recovery flow is available in the desktop app.</p>}
-    {isTauri && info && !info.supported && <p>Native personal backup and restore is currently available on Linux.</p>}
+    {isTauri && info && !info.supported && <p>Native personal backup and restore is currently available on Linux and macOS.</p>}
     <details><summary>What is included?</summary><p>Saved personal content and its database history, including archived documents, project links, objects, canvases, conversations and memories. UTF-8 Markdown files outside private metadata folders are included.</p>
       <p>Unsaved editor text, team workspace data, attachments, downloaded models and browser preferences are excluded. The active editor is saved before backup. Initial limits: 128 MiB, 250,000 records, 10,000 Markdown files, 16 MiB per file. Restore requires a compatible Sthira database version.</p></details>
     {working && <div className="personal-backups-actions"><p role="status">{busy || 'Personal recovery is running…'}</p><button type="button" className="settings-btn-secondary" onClick={() => {

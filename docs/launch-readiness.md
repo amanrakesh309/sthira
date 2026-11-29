@@ -8,16 +8,17 @@ Concrete remaining defects and acceptance limits stay in [known limitations](kno
 ## Initial release scope
 
 - Initial audience: engineers and technical leads reusing their own project knowledge.
-- Proposed promise: **Turn project knowledge into source-backed case studies, self-reviews and plans.**
+- Proposed promise: **Turn project knowledge into source-backed case studies and self-reviews.**
 - First deliverables: a technical case study and a performance **self-review**, derived from the same
   explicitly selected project sources.
-- Initial implementation target: personal, local-first Linux x86_64 beta; this is a provisional
-  platform choice based on available native verification. Expand only after actual platform testing.
+- Initial implementation target: personal, local-first Linux x86_64 beta, followed by macOS. The owner
+  requested macOS implementation next and Windows later. Advertise each Mac architecture only after
+  its native acceptance; the provisional Mac baseline is macOS 15.
 - AI: optional bring-your-own provider, with an in-app connection test and explicit context scope.
   Capture, editing, organization, Help and backup remain usable without AI or sign-in.
-- Team collaboration remains a separately labelled pilot. The public personal release must work
+- The owner approved a gated personal public-beta profile. Team collaboration remains a development pilot. The public personal release must work
   with no session service or Google/Firebase configuration. Production team hosting is a separate gate.
-- No launch date, price, licensing model, production hosting provider or broader platform support
+- No launch date, price, licensing model, production hosting provider or public Mac availability
   has been chosen. Prepare these choices before publication; they do not block local implementation.
 
 ## Priorities and release gates
@@ -38,7 +39,23 @@ work can proceed together. Use the same release candidate for the final connecte
 | L08 | P0 | Independent beta with 10–15 target users. Record consented feedback, setup failures, first-outcome time, source accuracy and repeat use. Fix critical loss/privacy/install failures. At least 8 of the first 10 should reach a useful saved/exported outcome without maker intervention; this is a proposed internal gate, not an industry benchmark. | L07 | Not started. Do not invent user evidence or treat automated fixtures as customer validation. |
 | L09 | P0 | Publishable release materials: direct download, supported OS/requirements, truthful demo and screenshots, beta/pricing terms, chosen software licence/usage terms, privacy/data-flow description, third-party notices, support contact, feedback route, changelog and recovery instructions. Validate every public link and claim. | L03, L07, L08; owner choices | Not published. Product Hunt submission is a final publication step after readiness review. |
 | L10 | P1 | Additional export format, richer outcome presets, opt-in redacted diagnostics, and first-use refinement based on beta feedback. | Validated beta demand | Deferred until P0 is working. No silent telemetry or upload of private project text. |
-| L11 | P2 | Production team service/storage, remaining CW3 live scenarios, live external Agent/MCP acceptance, non-Linux installers and verification, rich migration/connectors, shared objects/canvases. | Separate contracts and infrastructure decisions | Existing pilot capabilities remain available to development/QA; they are not promises of hosted team service. |
+| L11 | P2 | Production team service/storage, remaining CW3 live scenarios, live external Agent/MCP acceptance, Windows installers and verification, rich migration/connectors, shared objects/canvases. | Separate contracts and infrastructure decisions | Existing pilot capabilities remain available to development/QA; they are not promises of hosted team service. |
+
+## Current platform and release-scope batch
+
+The personal public-beta gates are implemented at native IPC dispatch and renderer navigation,
+with deferred desktop MCP modes, demo seeding and scheduled workers disabled. Native Linux host
+smoke checks cover the resulting personal navigation/Settings, capture, guarded close and restart;
+this is separate from the earlier installer VM and remaining connected L07 acceptance. Deferred data and
+workflow preferences remain stored; development builds keep the full pilot. This narrows the
+release promise and does not waive L07–L09. See [included/deferred scope](features/public-beta.md).
+
+macOS personal source changes add native recovery/export panels, safe fresh/legacy vault selection,
+Apple Keychain feature selection, menu Quit/save handshakes, a macOS 15 app/DMG overlay and native
+architecture candidate builds. A manual CI matrix and opt-in cross-process Keychain test are
+prepared. They have not been run on a Mac. Actual install/upgrade, locked-Keychain recovery,
+file-panel behavior, editor shortcuts/quit, signing and notarization remain open. See
+[Mac acceptance](release/macos-beta.md). Windows remains deferred.
 
 ## Outcome contract for L05
 
@@ -71,8 +88,9 @@ to Product Hunt as part of starting implementation.
 
 ## Packaging and development
 
-See [Linux beta builds](release/linux-beta.md). Development keeps installer bundling disabled;
-the beta overlay enables only the Linux package currently targeted for verification. Generated
+See [Linux beta builds](release/linux-beta.md) and [macOS candidates](release/macos-beta.md). Development keeps installer bundling disabled;
+the Linux and macOS overlays opt in to their own candidate formats and the personal beta profile.
+Mac candidates require actual Mac execution; the manual CI workflow is prepared, not a passing run. Generated
 packages, hashes, logs, screenshots and QA databases belong under ignored build/tmp directories.
 
 The production CSP intentionally allows user-authored HTTP/HTTPS image references because these are

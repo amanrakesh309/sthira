@@ -1,3 +1,4 @@
+import { isPublicBeta, betaTopics } from '../releaseProfile';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, Compass, Search, X } from 'lucide-react';
@@ -44,10 +45,12 @@ export function WorkspaceGuide({ entry, initialArticle, initialTour, onClose, on
   onOpenSettings?: (destination: HelpDestination) => void;
   onStartFirstUse?: () => void;
 }) {
+  const visibleTours = guideTours.map(guide => isPublicBeta() ? {...guide,topics:guide.topics.filter(id => betaTopics.has(id))} : guide).filter(guide => guide.topics.length);
+  const safeInitialTour = initialTour && isPublicBeta() ? {...initialTour,topics:initialTour.topics.filter(id => betaTopics.has(id))} : initialTour;
   const [mode, setMode] = useState<GuideMode>(initialArticle ? 'article' : entry);
   const [articleId, setArticleId] = useState<HelpArticleId | undefined>(initialArticle);
   const article = articleId ? helpArticles[articleId] : undefined;
-  const [tour, setTour] = useState(initialTour ?? guideTours[0]);
+  const [tour, setTour] = useState(safeInitialTour?.topics.length ? safeInitialTour : visibleTours[0]);
   const [step, setStep] = useState(0);
   const [query, setQuery] = useState('');
   const [openedTopic, setOpenedTopic] = useState<GuideTopicId | null>(null);
@@ -57,7 +60,8 @@ export function WorkspaceGuide({ entry, initialArticle, initialTour, onClose, on
   const card = useRef<HTMLDivElement>(null);
   const headingId = useId();
   const bodyId = useId();
-  const topic = guideTopics[tour.topics[step]];
+  const originalTopic = guideTopics[tour.topics[step]];
+  const topic = isPublicBeta() && tour.topics[step] === 'workflowSetup' ? {...originalTopic,text:'Enable Draft explicitly in Settings to create reviewed project outcomes. Capture and editing remain available offline.'} : originalTopic;
   const fallback = 'fallback' in topic ? topic.fallback : undefined;
   const title = mode === 'welcome' ? 'Welcome to Sthira' : mode === 'help' ? 'Workspace help' : mode === 'article' ? article?.title : topic.title;
   const stepDescription = mode === 'welcome' || mode === 'tour' ? bodyId : undefined;
@@ -148,7 +152,7 @@ export function WorkspaceGuide({ entry, initialArticle, initialTour, onClose, on
     const index = `${title} ${markdown}`.toLowerCase();
     return terms.every(term => index.includes(term));
   });
-  const filtered = guideTopicIds.filter(id => {
+  const filtered = guideTopicIds.filter(id => !isPublicBeta() || betaTopics.has(id)).filter(id => {
     const { title, location, text } = guideTopics[id];
     const haystack = `${title} ${location} ${text}`.toLowerCase();
     return terms.every(term => haystack.includes(term));
@@ -206,7 +210,7 @@ export function WorkspaceGuide({ entry, initialArticle, initialTour, onClose, on
             <button type="button" className="workspace-guide-quiet" onClick={showHelp}>Help</button>
             <span className="workspace-guide-spacer" />
             <button type="button" className="workspace-guide-quiet" onClick={close}>Skip</button>
-            <button type="button" className={onStartFirstUse ? "workspace-guide-quiet" : "workspace-guide-primary"} onClick={() => start(guideTours[0])}>Start tour <ArrowRight size={16} /></button>
+            <button type="button" className={onStartFirstUse ? "workspace-guide-quiet" : "workspace-guide-primary"} onClick={() => start(visibleTours[0])}>Start tour <ArrowRight size={16} /></button>
             {onStartFirstUse && <button type="button" className="workspace-guide-primary" onClick={() => { rememberWorkspaceWelcome(); onStartFirstUse(); }}>First outcome</button>}
           </footer>
         </>}
@@ -248,7 +252,7 @@ export function WorkspaceGuide({ entry, initialArticle, initialTour, onClose, on
             <input value={query} onChange={event => setQuery(event.target.value)} name="help-search" autoComplete="off" aria-label="Search help topics" placeholder="Search help topics…" />
           </label>
           {!terms.length && <section className="workspace-guide-tours" aria-label="Guided tours">
-            {guideTours.map(guide => <button type="button" key={guide.title} onClick={() => start(guide)}>{guide.title}<ArrowRight size={14} aria-hidden="true" /></button>)}
+            {visibleTours.map(guide => <button type="button" key={guide.title} onClick={() => start(guide)}>{guide.title}<ArrowRight size={14} aria-hidden="true" /></button>)}
           </section>}
           {matchingArticles.length > 0 && <section className="workspace-guide-topics" aria-labelledby={`${headingId}-articles`}>
             <h3 id={`${headingId}-articles`} className="workspace-help-section-title">Articles</h3>

@@ -6,6 +6,24 @@ Sthira is an AI-native, local-first workspace for thinking, research, planning, 
 
 The experience is calm, capable, trustworthy, exploratory, steady, and user-owned. Capture is lightweight; complexity appears when useful. Orientation is concise, with detail available on demand. No guilt, artificial urgency, streaks, fabricated progress, or repeated dismissed suggestions.
 
+## Public beta and platform scope
+
+The owner approved a gated personal public beta, with macOS support next and Windows later.
+Candidate builds include personal capture/editing, projects, references/search, reviewed local
+import, personal recovery, model setup and the two guided source-backed outcomes. Hide deferred
+features in the renderer and reject their native commands and desktop MCP entry modes. Keep
+all existing data and saved preferences; development builds retain the full pilot capabilities.
+Do not start deferred background trackers or reconnect team sessions in public-beta builds.
+These are release-readiness gates, not a pricing or entitlement system. Adding a command to the
+public allowlist requires review of its scope and relevant acceptance.
+
+macOS reuses the personal core and interface, with native dialogs and Keychain storage. Preserve
+an existing legacy vault at its exact path because secure credentials are path-bound; a fresh Mac
+uses its Application Support directory. Never silently move a vault or fall back to the working
+directory. Each advertised architecture needs actual native build, installation, upgrade,
+credential failure and GUI acceptance, plus signing/notarization before public distribution.
+Source implementation and Linux tests alone do not establish macOS support.
+
 ## Planned agent and migration roadmap
 
 The original five **Agent Extension phases AE1–AE5** remain separate from historical phases 1–25, as described in [the extension plan](../agent-extension-plan.md). The initial AE1 shared-memory foundation is described in [Shared memory](../features/shared-memory.md); the initial AE2 native agent is described in [Workspace agent](../features/workspace-agent.md). AE3 now has a [local CLI/MCP foundation](../features/cli-and-mcp.md); AE4 now has [explicit saved cross-agent handoffs](../features/cross-agent-continuity.md); AE5 now has a [reviewed local-export migration foundation](../features/migration.md), and implementation does not certify every execution layer. The AE5 migration-agent/review batch is now implemented. UX1 follows it, then coworking, with native/live acceptance gaps tracked separately.

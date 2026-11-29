@@ -1,0 +1,92 @@
+# macOS personal beta candidates
+
+This is a candidate implementation, not a verified public Mac release. The provisional minimum is
+macOS 15. Build Apple silicon and Intel separately on native Macs. Windows is deferred. The
+[personal beta gates](../features/public-beta.md) apply to both platform scripts.
+
+## Build and CI
+
+Install Xcode command-line tools, Rust/Cargo, Node/npm and Tauri CLI 2.12.3. From the repository root:
+
+```sh
+bash tools/build-macos-beta.sh --help
+bash tools/build-macos-beta.sh
+```
+
+`--debug` creates a debug candidate; `--offline` requires cached npm/Cargo dependencies. The script
+rejects Linux and cross-target overrides, selects both beta flags, builds `.app` and `.dmg`, checks
+the bundle identity/minimum OS, native architecture and code-signature integrity, and writes a zipped
+app, DMG, checksums and candidate manifest under `target/beta/macos/`. Generated output stays ignored.
+
+Signing defaults to ad-hoc for local review. `APPLE_SIGNING_IDENTITY` may supply a configured identity.
+Signature integrity is not Developer ID identity verification or notarization. The manifest always
+marks public approval false and native acceptance/notarization unverified. Never publish that
+candidate as a notarized release or instruct users to disable Gatekeeper.
+
+The manual `.github/workflows/macos-candidate.yml` matrix prepares arm64 (`macos-15`) and Intel
+(`macos-15-intel`) candidates. It runs path/IPC checks and a unique-account native Keychain check,
+then retains candidates for seven days. It does not publish, provision signing credentials or
+establish interactive GUI acceptance. The workflow has not been dispatched from this Linux session.
+
+## Vaults and credentials
+
+Fresh Mac installs use `~/Library/Application Support/app.sthira.desktop/vault`. An existing
+`~/.sthira/vault` wins, even if the new directory exists: no automatic move or merge occurs.
+Credential references bind to the database path, so moving a vault can require re-entering keys.
+An unavailable or invalid legacy path fails closed rather than silently creating an empty vault.
+An explicit `STHIRA_VAULT_DIR` remains available for restore and isolated QA. Linux defaults stay intact.
+
+The desktop selects the existing Apple-native Keychain backend. No plaintext fallback is added.
+For an isolated Mac test account only, the cross-process synthetic check is:
+
+```sh
+STHIRA_MACOS_KEYCHAIN_TEST=1 cargo test -p sthira-desktop --test macos_keychain --locked -- --ignored --exact native_keychain_persists_across_processes
+```
+
+Default tests do not touch the owner's Keychain. The opt-in check creates/deletes only its unique
+test account. It does not cover locked/denied Keychain access or existing-key migration on macOS.
+
+## Panels and exit safety
+
+Recovery and Markdown exports use parented native panels through the dialog plugin. Cancellation
+remains a no-op; file writes and restore validation retain their existing no-overwrite and immutable
+preview rules. Shared backup panels are also implemented for development, while public beta denies
+the shared-command gateway.
+
+The custom Quit menu/Cmd+Q routes through Tauri's exit request and the renderer's existing draft
+flush. Numbered requests prevent a delayed reply from confirming a newer window-close or Quit.
+Failed saves cancel the matching request. Test this on a Mac: Linux unit tests establish only the
+handshake logic. Dock Quit/AppKit termination, logout/shutdown and forced termination need separate
+assessment; in-memory changes cannot be promised durable after forced termination.
+
+## Acceptance before advertising support
+
+Run each advertised architecture against the exact candidate, in a fresh test account:
+
+1. Mount DMG, copy to Applications, launch offline through Finder and confirm embedded assets/CSP/IPC.
+   Check minimum-OS behavior, permission prompts, startup/memory and Gatekeeper on a quarantined download.
+2. Capture/edit Unicode and long pages, inspect references/history, use Cmd shortcuts and clipboard,
+   close/restart, and retain identity, body, revisions and mirrors. Exercise failed saves, cancel/retry,
+   rapid repeated close/Quit, Cmd+Q and Dock Quit with dirty pages and guided drafts.
+3. Import reviewed local files and generate both guided outcomes from the same selected knowledge.
+   Inspect source versions, attribution, missing metrics, explicit save and Markdown export. Test
+   every advertised actual provider; a loopback fixture does not establish output quality.
+4. Cancel every native save/open/folder panel. Export to Unicode/space paths, deny filesystem access,
+   reject existing targets, mutate archives after preview, restore to a new empty destination and
+   open/restart. Existing destinations and original vault files must remain unchanged on refusal.
+5. Verify synthetic legacy-key migration, masked Settings, Keychain across restart, per-vault isolation,
+   locked/denied/unavailable Keychain, transactional failure/retry and credential-free backups.
+6. Upgrade a predecessor in both legacy and fresh layouts. Preserve document/history/mirror hashes and
+   credential references. Remove the app while retaining user data. Test light/dark, constrained
+   windows, scaling and VoiceOver without losing drafts or clipping primary actions.
+7. Verify deferred navigation/background work stays absent and direct deferred invokes/MCP modes are
+   denied. Complete Developer ID signing, notarization/stapling, authenticated downloads, recovery and
+   update instructions before public distribution.
+
+Mac builds, Keychain and GUI acceptance above are **NOT RUN** here. Linux filesystem/IPC tests and
+source inspection are separate evidence. Remaining launch gates stay in the
+[launch-readiness plan](../launch-readiness.md).
+
+References: [Tauri dialogs](https://v2.tauri.app/plugin/dialog/),
+[app bundles](https://v2.tauri.app/distribute/macos-application-bundle/) and
+[signing/notarization](https://v2.tauri.app/distribute/sign/macos/).

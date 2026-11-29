@@ -116,34 +116,19 @@ actual model output quality, authenticated distribution or automatic updates. Th
 release-candidate journeys and launch gates still apply. Preserve raw failures and successful retests
 in temporary verification output, with the exact package hashes and predecessor provenance.
 
-## macOS and Windows follow-up
+## Other platforms
 
-The Rust core and React/Tauri interface can be reused for macOS and Windows. Those targets are
-not release-ready simply because Tauri supports their installers. The current beta overlay builds
-only a Debian package and the build script explicitly requires Linux x86_64.
+macOS personal support is now being implemented with its own native dialog adapter, stable vault
+resolver, Keychain dependency selection, app/DMG overlay, candidate script and opt-in Mac CI.
+See [macOS candidates and acceptance](macos-beta.md). Its native build and GUI checks have not
+been executed on this Linux host. Windows implementation is deferred by the owner.
 
-Before adding either platform:
+Both candidate scripts select the [personal public-beta profile](../features/public-beta.md).
+The earlier VM checks above predate these gates and do not certify the new candidate. Re-run
+connected acceptance against the exact package intended for distribution.
 
-- Verify the existing core adapters for Apple Keychain (`apple-native`) and Windows Credential
-  Manager (`windows-native`), already selected by platform in the core Cargo configuration. Check
-  the desktop/session feature combination on each target and exercise existing-key migration,
-  locked/unavailable storage, restart and per-vault isolation. These paths have no native acceptance yet.
-- Replace the Linux GTK file choosers used for personal backup/restore and outcome Markdown export
-  with platform-native equivalents, retaining cancellation, immutable preview and no-overwrite rules.
-  Shared backup dialogs also have a Linux-only implementation.
-- Resolve a stable user-data location on each OS, with explicit migration where needed. Desktop
-  startup currently uses `HOME/.sthira/vault`; if `HOME` is absent it falls back to the working
-  directory, which is unsuitable for a normal Windows installation. Preserve existing Linux vaults.
-- Add platform bundle overlays, icons and build scripts. Build and test on macOS (Apple silicon and
-  Intel targets as advertised) and Windows. Produce `.app`/`.dmg` and NSIS `.exe` or `.msi` packages;
-  configure signing/notarization, supported OS/runtime versions and authenticated update delivery.
-- Verify native editor shortcuts, file paths, clipboard, CSP/IPC, model setup, backup/restore,
-  installation, upgrade, restart and removal on each target. Local Resume runtimes need compatible
-  platform archives. Account sign-in and external-agent setup remain separate Linux pilot features
-  until their browser launch, process discovery, credential and path handling are implemented there.
-
-References: [Tauri distribution](https://v2.tauri.app/distribute/),
-[Windows installers](https://v2.tauri.app/distribute/windows-installer/),
-[macOS signing/notarization](https://v2.tauri.app/distribute/sign/macos/) and
-[keyring backend features](https://docs.rs/crate/keyring/3.6.3/source/README.md).
-These are follow-up tasks, not claims of completed macOS or Windows verification.
+The gated profile also has a separate Linux host native smoke check with embedded assets and an
+isolated vault: empty startup despite the demo flag, personal-only navigation/Settings, offline
+capture, guarded window close, restart persistence and constrained dark/light rendering. Desktop
+MCP entry modes reject before opening a vault. This is not a new installer/VM acceptance run or
+actual-provider outcome validation.

@@ -114,12 +114,35 @@ async fn choose<R: Runtime>(
     rx.await
         .map_err(|_| "The file chooser closed unexpectedly.".into())
 }
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+async fn choose<R: Runtime>(
+    app: &AppHandle<R>,
+    save: bool,
+) -> Result<Option<std::path::PathBuf>, String> {
+    use crate::macos_dialogs::{choose, Panel};
+    choose(
+        app,
+        if save {
+            Panel::Save {
+                title: "Export workspace backup",
+                name: "workspace.sthira-backup.json",
+                extension: "json",
+            }
+        } else {
+            Panel::Open {
+                title: "Choose workspace backup",
+                extension: "json",
+            }
+        },
+    )
+    .await
+}
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 async fn choose<R: Runtime>(
     _app: &AppHandle<R>,
     _save: bool,
 ) -> Result<Option<std::path::PathBuf>, String> {
-    Err("Workspace backup file selection is currently available on Linux.".into())
+    Err("Workspace backup file selection is currently available on Linux and macOS.".into())
 }
 fn read_bundle(path: &Path) -> Result<sthira_backup_format::Bundle, String> {
     let file = fs::File::open(path).map_err(|_| "Could not open the backup file.")?;

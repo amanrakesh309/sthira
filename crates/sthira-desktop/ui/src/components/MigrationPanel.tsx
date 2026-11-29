@@ -1,3 +1,4 @@
+import { isPublicBeta } from '../releaseProfile';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {getWorkspaceTree} from '../api/ipc';
 import {MigrationGuidancePanel} from './MigrationGuidancePanel';
@@ -61,7 +62,7 @@ export function MigrationPanel({onChanged,targetProjectId}:{onChanged:()=>void;t
    <details><summary><span>{item.title}</span><span>{item.status==='new'&&!included?'not selected':item.status}</span></summary><p className="migration-helper">{item.path} · saved identity {item.artifact_id}</p>{proposed.warnings.map((w,n)=><p className="migration-helper" key={n}>{w}</p>)}
     {included&&(run.status!=='preview'||!!currentReview)&&proposed.preview_content!==null&&<><h5>{run.status==='preview'?'Selected document preview':'Imported document preview'}</h5><pre>{proposed.preview_content}</pre></>}{!included&&item.status==='new'&&<p className="migration-helper">This document is outside the current selection.</p>}
    </details></div></li>;})}</ul>
-  <MigrationGuidancePanel key={run.id} run={run} locked={busy} selection={currentReview} onActive={setGuidanceActive} onSelection={setPaths}/>
+  {!isPublicBeta() && <MigrationGuidancePanel key={run.id} run={run} locked={busy} selection={currentReview} onActive={setGuidanceActive} onSelection={setPaths}/>}
   {run.receipt&&<><p role="status">{run.receipt.pages.length} documents in this import receipt.</p>{run.receipt.pages.flatMap(p=>p.warnings).map((w,n)=><p className="migration-helper" key={n}>{w}</p>)}{run.receipt.mirror_warnings.map(w=><p role="alert" key={w.artifact_id}>Saved in the database; Markdown mirror needs repair: {w.error}</p>)}</>}
   <div className="migration-actions">{run.status==='preview'&&<><button type="button" className="settings-btn-primary" disabled={busy||guidanceActive||reviewBusy||!currentReview||!paths.length} onClick={()=>void decide('apply')}>Import selected documents</button><button type="button" className="settings-btn-secondary" disabled={busy} onClick={()=>void decide('cancel')}>Cancel preview</button></>}{run.status==='applied'&&<button type="button" className="settings-btn-secondary" disabled={busy} onClick={()=>void decide('rollback')}>Roll back unchanged import</button>}</div>
   <p className="migration-helper">Links are recalculated for selected files; omitted or unavailable targets stay literal with warnings. Rollback cannot discard imported work that has been edited or reused by memory, agents or other features.</p>

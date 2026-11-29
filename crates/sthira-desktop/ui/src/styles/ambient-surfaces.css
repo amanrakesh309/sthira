@@ -52,6 +52,8 @@
   background-position: right center;
 }
 .all-files-header::before { width: 62%; right: -32px; bottom: -68px; height: 216px; }
+/* The hero paints after the toolbar. Keep its art inside the hero's spare space. */
+.home-hero::before { top: 0; bottom: auto; right: 0; height: 100%; width: calc(100% - 480px); }
 .graph-header-art { width: 54%; height: 192px; top: auto; bottom: -60px; }
 .settings-header::before {
   position: absolute;
@@ -135,7 +137,7 @@
   .home-hero::before { right: -40px; }
 }
 @container home (max-width: 900px) {
-  .home-hero::before { width: 46%; height: 160px; right: -20px; opacity: .5; }
+  .home-hero::before { width: 46%; right: 0; opacity: .5; }
 }
 @container home (max-width: 720px) {
   .home-hero::before { display: none; }

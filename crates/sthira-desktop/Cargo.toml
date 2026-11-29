@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2021"
 description = "Sthira Desktop Tauri v2 application"
 
+[features]
+public-beta = []
+
 [lib]
 name = "sthira_desktop"
 path = "src/lib.rs"
@@ -28,7 +31,8 @@ tempfile = { workspace = true }
 async-trait = { workspace = true }
 base64 = "0.22"
 futures-util = "0.3"
-keyring = { version = "3.6.3", features = ["sync-secret-service", "crypto-rust"] }
+keyring = { version = "3.6.3" }
+dirs = "7.0"
 tauri = { version = "2.2", features = [] }
 schemars = { workspace = true }
 tokio-tungstenite = "0.30"
@@ -38,9 +42,15 @@ url = "2"
 tauri-build = { version = "2.2", features = [] }
 
 [dev-dependencies]
+tauri = { version = "2.2", features = ["test"] }
 sthira-testkit = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18.2"
+keyring = { version = "3.6.3", features = ["sync-secret-service", "crypto-rust"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri-plugin-dialog = "=2.8.4"
+keyring = { version = "3.6.3", features = ["apple-native"] }

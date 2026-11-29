@@ -1,3 +1,5 @@
+import { confirmCloseAfterSaving } from './closeGuard';
+import { isPublicBeta } from './releaseProfile';
 import { AgentTasksProvider } from './context/AgentTasksContext';
 import { AgentTaskCenter } from './components/AgentTaskCenter';
 import { FirstUseDialog } from './components/FirstUseDialog';
@@ -333,7 +335,7 @@ const WorkspaceApp: React.FC = () => {
   }, [updateActiveWorkspace]);
 
   const refreshWorkspaces = useCallback(async (restoreSavedActive = false) => {
-    if (!isTauri || typeof invoke !== 'function') return;
+    if (isPublicBeta() || !isTauri || typeof invoke !== 'function') return;
     const request = ++workspaceListRequest.current;
     const selectionRevision = workspaceSelectionRevision.current;
     setWorkspacesLoading(true);
@@ -420,7 +422,7 @@ const WorkspaceApp: React.FC = () => {
 
   useEffect(() => {
     const checkAccount = () => {
-      if (!isTauri || typeof invoke !== 'function') return;
+      if (isPublicBeta() || !isTauri || typeof invoke !== 'function') return;
       const request = ++accountCheckRequest.current;
       void Promise.resolve(invoke<GoogleSession>('cmd_get_google_session'))
         .then((status) => {
@@ -504,17 +506,8 @@ const WorkspaceApp: React.FC = () => {
               else unlistenFn = unlisten;
             })
             .catch(() => {});
-          listen('sthira:close-requested', () => {
-            void (async () => {
-              try {
-                const ok = !beforeLeaveRef.current || (await beforeLeaveRef.current());
-                if (ok) {
-                  await Promise.resolve(invoke('cmd_confirm_window_close')).catch(() => {});
-                }
-              } catch {
-                // Keep window open if draft flush fails before confirming close.
-              }
-            })();
+          listen<{requestId?:number}>('sthira:close-requested', (event) => {
+            void confirmCloseAfterSaving(event.payload?.requestId, beforeLeaveRef.current, invoke);
           })
             .then((unlisten) => {
               if (cancelled) {
@@ -571,6 +564,7 @@ const WorkspaceApp: React.FC = () => {
   };
 
   const handleOpenCanvas = (canvasId?: string, projectId?: string, returnProjectId: string | null = null) => {
+    if (isPublicBeta()) {setWorkspaceNotice('This feature is deferred from the personal beta. Your saved data is kept.');return;}
     void navigate(() => {
     setProjectReturnId(returnProjectId);
     setActiveProjectId(projectId ?? null);
@@ -580,6 +574,7 @@ const WorkspaceApp: React.FC = () => {
   };
 
   const handleOpenObjectCollection = (typeId: string) => {
+    if (isPublicBeta()) {setWorkspaceNotice('This feature is deferred from the personal beta. Your saved data is kept.');return;}
     void navigate(() => {
     setProjectReturnId(null);
     setActiveObjectTypeId(typeId);
@@ -588,10 +583,12 @@ const WorkspaceApp: React.FC = () => {
   };
 
   const handleOpenCreateObjectType = () => {
+    if (isPublicBeta()) {setWorkspaceNotice('This feature is deferred from the personal beta. Your saved data is kept.');return;}
     setIsObjectTypeBuilderOpen(true);
   };
 
   const handleOpenObjectTypeManager = () => {
+    if (isPublicBeta()) {setWorkspaceNotice('This feature is deferred from the personal beta. Your saved data is kept.');return;}
     setIsObjectTypeManagerOpen(true);
   };
 
@@ -611,6 +608,7 @@ const WorkspaceApp: React.FC = () => {
   };
 
   const handleNavigateExplorePlan = (tab?: ExplorePlanTab) => {
+    if (isPublicBeta()) {setWorkspaceNotice('This feature is deferred from the personal beta. Your saved data is kept.');return;}
     void navigate(() => {
     setProjectReturnId(null);
     setActiveProjectId(null);
@@ -834,10 +832,10 @@ const WorkspaceApp: React.FC = () => {
     }
   };
 
-  const openAgentRun = useCallback((id:string) => { void navigate(()=>{
+  const openAgentRun = useCallback((id:string) => { if(isPublicBeta())return; void navigate(()=>{
     setCurrentView('agent');setAgentRunToOpen(id);setProjectReturnId(null);setActiveArtifactId(null);setActiveProjectId(null);setActiveObjectTypeId(null);setTaskCenterOpen(false);
   }); },[navigate]);
-  useEffect(()=>{const open=()=>setTaskCenterOpen(true);const run=(event:Event)=>{const id=(event as CustomEvent<string>).detail;if(typeof id==='string')openAgentRun(id);};window.addEventListener(OPEN_AGENT_TASKS,open);window.addEventListener('sthira:open-agent-run',run);return()=>{window.removeEventListener(OPEN_AGENT_TASKS,open);window.removeEventListener('sthira:open-agent-run',run);};},[openAgentRun]);
+  useEffect(()=>{if(isPublicBeta())return;const open=()=>setTaskCenterOpen(true);const run=(event:Event)=>{const id=(event as CustomEvent<string>).detail;if(typeof id==='string')openAgentRun(id);};window.addEventListener(OPEN_AGENT_TASKS,open);window.addEventListener('sthira:open-agent-run',run);return()=>{window.removeEventListener(OPEN_AGENT_TASKS,open);window.removeEventListener('sthira:open-agent-run',run);};},[openAgentRun]);
   return (
     <div className="sthira-shell flex h-screen w-screen overflow-hidden" onClickCapture={event => { newTabIntent.current = event.ctrlKey || event.metaKey; }} onKeyDownCapture={event => { if(event.key === 'Enter') newTabIntent.current = event.ctrlKey || event.metaKey; }}>
       {/* Step 2: Left Hierarchy Sidebar */}
@@ -984,7 +982,7 @@ const WorkspaceApp: React.FC = () => {
             onOpenSettings={() => setIsSettingsOpen(true)}
             onStartFirstUse={() => setFirstUseOpen(true)}
             onOpenAccount={() => setIsAccountOpen(true)}
-            onOpenFlow={(mode, initialPrompt) => setActiveFlow({ mode, initialPrompt })}
+            onOpenFlow={(mode, initialPrompt) => {if(isPublicBeta() && mode !== 'capture')return;setActiveFlow({ mode, initialPrompt });}}
             onNavigateWorkspaceIndex={handleNavigateWorkspaceIndex}
             onStartResearch={handleStartResearch}
             onStartPlan={handleStartPlan}
@@ -1179,7 +1177,7 @@ const WorkspaceApp: React.FC = () => {
         )}
       </main>
 
-      <AgentTaskCenter open={taskCenterOpen} onClose={()=>setTaskCenterOpen(false)} onOpenRun={openAgentRun} onOpenDocument={id=>{setTaskCenterOpen(false);handleOpenArtifact(id);}} />
+      {!isPublicBeta() && <AgentTaskCenter open={taskCenterOpen} onClose={()=>setTaskCenterOpen(false)} onOpenRun={openAgentRun} onOpenDocument={id=>{setTaskCenterOpen(false);handleOpenArtifact(id);}} />}
       <FirstUseDialog open={firstUseOpen && !isSettingsOpen && !activeWorkspace}
         onClose={() => setFirstUseOpen(false)} onOpenSettings={section => {setSettingsSection(section);setSettingsTabRequest(n=>n+1);setIsSettingsOpen(true);}}
         onOpenProject={handleOpenProject} onOpenArtifact={handleOpenArtifact} onChanged={loadState} registerBeforeLeave={registerBeforeLeave}/>

@@ -32,10 +32,11 @@ for beta_tool in cargo npm python3 dpkg-deb objdump; do
 done
 
 cd "$beta_root"
+export VITE_STHIRA_PUBLIC_BETA=1
 beta_started="$(date +%s)"
 npm ci --prefix crates/sthira-desktop/ui "${beta_npm_args[@]}"
 cd crates/sthira-desktop
-cargo tauri build --ci --config tauri.beta.conf.json "${beta_tauri_args[@]}" -- "${beta_cargo_args[@]}"
+cargo tauri build --ci --config tauri.beta.conf.json --features public-beta "${beta_tauri_args[@]}" -- "${beta_cargo_args[@]}"
 cd "$beta_root"
 
 python3 - "$beta_root" "$beta_profile" "$beta_started" <<'PY'
@@ -89,6 +90,7 @@ manifest = {
     'package': package.name,
     'sha256': digest,
     'minimum_glibc': minimum[1],
+    'release_profile': 'personal-public-beta',
     'public_release_approved': False,
 }
 (destination / 'candidate.json').write_text(json.dumps(manifest, indent=2) + '\n')

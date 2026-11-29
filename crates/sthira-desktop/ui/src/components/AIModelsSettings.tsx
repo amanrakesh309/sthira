@@ -1,3 +1,4 @@
+import { isPublicBeta } from '../releaseProfile';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Info, Plus, RefreshCw, Server } from 'lucide-react';
 import {
@@ -33,9 +34,9 @@ function ModelRow({ model, provider, run }: { model: ProviderModelEntry; provide
       </dl>
       <p className="ai-helper">Context is how much text a model can work with at once. Catalog values may be estimates; the context configured in your AI app can be smaller. A local connection can forward requests to a cloud service. Search availability is configured separately in Web Search.</p>
       <details className="ai-model-controls"><summary>Model controls</summary>
-        <label>Web search support<select data-testid={`select-capability-${model.id}`} aria-label={`Web Search Support for ${model.display_name}`} value={model.web_search_capability || 'engine_augmented_only'} onChange={event => run(() => updateModelSearchCapability(model.id, event.target.value as WebSearchCapability))}>
+{!isPublicBeta() &&         <label>Web search support<select data-testid={`select-capability-${model.id}`} aria-label={`Web Search Support for ${model.display_name}`} value={model.web_search_capability || 'engine_augmented_only'} onChange={event => run(() => updateModelSearchCapability(model.id, event.target.value as WebSearchCapability))}>
           <option value="native">Native grounding</option><option value="agentic_tool_call">Tool calling</option><option value="engine_augmented_only">Sources supplied by Sthira</option><option value="unsupported">Not enabled</option>
-        </select></label>
+        </select></label>}
         <div className="ai-actions"><button type="button" className="settings-btn-secondary" onClick={() => run(() => toggleModel(model.id, !model.is_enabled))}>{model.is_enabled ? 'Disable model' : 'Enable model'}</button>
           <button type="button" className="settings-btn-secondary ai-danger" onClick={() => { if (confirm(`Remove '${model.display_name}' from Sthira? This does not delete it from your AI app.`)) void run(() => deleteModel(model.id), 'Model removed from Sthira.'); }}>Remove model</button></div>
       </details>

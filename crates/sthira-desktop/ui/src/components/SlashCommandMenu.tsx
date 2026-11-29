@@ -1,3 +1,4 @@
+import { isPublicBeta } from '../releaseProfile';
 import { createPortal } from 'react-dom';
 import { useWorkflowSettings } from '../hooks/useWorkflowSettings';
 import { openWorkflowSettings } from '../api/workflowSettings';
@@ -271,7 +272,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
   // Keyboard navigation follows the same category order as the rendered menu.
   const allCommands = CATEGORIES.flatMap(category => [...SLASH_COMMANDS, ...dynamicObjectCommands].filter(item => item.category === category));
 
-  const filteredCommands = allCommands.filter((cmd) => {
+  const filteredCommands = allCommands.filter(cmd => !isPublicBeta() || (!cmd.isAiAction && !cmd.isObjectAction && cmd.workspaceAction !== 'object-type')).filter((cmd) => {
     if (!cleanQuery) return true;
     return (
       cmd.id.toLowerCase().includes(cleanQuery) ||

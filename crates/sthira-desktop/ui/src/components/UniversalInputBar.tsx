@@ -1,3 +1,4 @@
+import { isPublicBeta } from '../releaseProfile';
 import { useWorkflowSettings } from '../hooks/useWorkflowSettings';
 import { openWorkflowSettings } from '../api/workflowSettings';
 import React, { useState, useEffect, useRef } from 'react';
@@ -151,7 +152,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
     { mode: 'research', label: 'Research', icon: Search },
     { mode: 'plan', label: 'Plan', icon: BookOpen },
     { mode: 'act', label: 'Draft', icon: Zap },
-  ];
+  ].filter(item => !isPublicBeta() || item.mode === 'capture') as { mode: OperationalMode; label: string; icon: LucideIcon }[];
 
   // Fetch catalog on mount or refresh
   const loadCatalog = async () => {
@@ -225,7 +226,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
 
   // Tab key cycles through modes, Enter key executes
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Tab' && !e.shiftKey) {
+    if (e.key === 'Tab' && !e.shiftKey && modes.length > 1) {
       e.preventDefault();
       const currentIndex = modes.findIndex((m) => m.mode === currentMode);
       const nextIndex = (currentIndex + 1) % modes.length;
@@ -429,7 +430,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
               onKeyDown={(event) => {
                 if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
                   event.preventDefault();
-                  const next = modes[(index + (event.key === 'ArrowRight' ? 1 : 3)) % modes.length].mode;
+                  const next = modes[(index + (event.key === 'ArrowRight' ? 1 : modes.length - 1)) % modes.length].mode;
                   setCurrentMode(next);
                   document.querySelector<HTMLButtonElement>(`[data-testid="mode-btn-${next}"]`)?.focus();
                 } else if (event.key === 'Enter' && inputVal.trim()) {

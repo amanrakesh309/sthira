@@ -139,11 +139,25 @@ async fn choose_export<R: Runtime>(
     rx.await
         .map_err(|_| "The export chooser closed unexpectedly.".into())
 }
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+async fn choose_export<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<Option<std::path::PathBuf>, String> {
+    crate::macos_dialogs::choose(
+        app,
+        crate::macos_dialogs::Panel::Save {
+            title: "Export project outcome",
+            name: "project-outcome.md",
+            extension: "md",
+        },
+    )
+    .await
+}
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 async fn choose_export<R: Runtime>(
     _app: &AppHandle<R>,
 ) -> Result<Option<std::path::PathBuf>, String> {
-    Err("Native Markdown export is currently available on Linux. Use Copy Markdown instead.".into())
+    Err("Native Markdown export is currently available on Linux and macOS. Use Copy Markdown instead.".into())
 }
 pub fn write_outcome_export(path: &std::path::Path, content: &str) -> Result<(), String> {
     use std::io::Write;

@@ -1,3 +1,4 @@
+import { isPublicBeta } from '../releaseProfile';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useAnchoredPopover } from '../hooks/useAnchoredPopover';
@@ -292,7 +293,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
           <span>📋 Duplicate Note</span>
         </button>
 
-        <button
+{!isPublicBeta() &&         <button
           type="button"
           data-testid="page-action-convert"
           disabled={isBusy}
@@ -304,7 +305,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
             <span>🏷️ Convert to Object Type</span>
           </span>
           <ChevronRight className="w-3 h-3 text-[#8C8A82]" />
-        </button>
+        </button>}
 
         {onRename && (
           <button

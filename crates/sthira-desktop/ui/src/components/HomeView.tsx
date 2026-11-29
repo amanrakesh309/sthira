@@ -1,3 +1,4 @@
+import { isPublicBeta } from '../releaseProfile';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight, ArrowUpRight, BookOpen, ChevronDown, FileText, Folder,
@@ -60,6 +61,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // actual destinations, rather than excluding the notes most recently captured.
   const seen = new Set<string>();
   const recentItems = (homeState.recent_items || []).filter((item) => {
+    if (isPublicBeta() && item.item_type === 'Canvas') return false;
     const key = item.artifact_id || item.canvas_id || item.id;
     if (seen.has(key)) return false;
     seen.add(key);
@@ -96,7 +98,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <div id="home-new-options" className="home-new-options sthira-popover" aria-label="Create new">
                 {([
                   ['capture', 'New Note', FileText], ['research', 'New Research', Search], ['plan', 'New Plan', BookOpen],
-                ] as const).map(([mode, label, Icon]) => (
+                ] as const).filter(([mode]) => !isPublicBeta() || mode === 'capture').map(([mode, label, Icon]) => (
                   <button key={mode} type="button" onClick={() => { setIsNewMenuOpen(false); onOpenFlow(mode); }}>
                     <Icon size={16} /> {label}
                   </button>
@@ -157,8 +159,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           ) : loadStatus === 'ready' && (
             <div className="home-empty-projects">
               <span className="home-project-icon"><FolderPlus size={23} strokeWidth={1.5} /></span>
-              <div><h3>No projects yet</h3><p>Capture a thought above, or start a research or planning workspace.</p></div>
-              <Button type="button" variant="outline" icon={<Plus size={16} />} iconPosition="right" onClick={() => onOpenFlow('research')}>Start a project</Button>
+              <div><h3>No projects yet</h3><p>{isPublicBeta() ? 'Capture a thought above, or bring your knowledge into a personal project.' : 'Capture a thought above, or start a research or planning workspace.'}</p></div>
+              <Button type="button" variant="outline" icon={<Plus size={16} />} iconPosition="right" onClick={() => isPublicBeta() && onStartFirstUse ? onStartFirstUse() : onOpenFlow('research')}>Start a project</Button>
             </div>
           )}
         </section>
@@ -189,7 +191,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               })}
             </div>
           ) : loadStatus === 'ready' && (
-            <div className="home-empty-resume"><FileText size={20} /><p>Your recent documents and canvases will appear here.</p></div>
+            <div className="home-empty-resume"><FileText size={20} /><p>{isPublicBeta() ? 'Your recent documents will appear here.' : 'Your recent documents and canvases will appear here.'}</p></div>
           )}
         </section>
 

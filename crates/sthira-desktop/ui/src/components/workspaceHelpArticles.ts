@@ -1,3 +1,5 @@
+import { isPublicBeta } from '../releaseProfile';
+import betaGuide from '../../../../../docs/features/public-beta.md?raw';
 import firstUseGuide from '../../../../../docs/features/first-use.md?raw';
 import teamRecoveryGuide from '../../../../../docs/features/shared-workspace-backups.md?raw';
 import helpGuide from '../../../../../docs/features/workspace-help.md?raw';
@@ -22,7 +24,7 @@ function article(title: string, guide = helpGuide, location?: { destination: Hel
 
 export const helpArticles = {
   first_outcome: article('First project outcome', firstUseGuide, undefined, ['Start and resume', 'Choose knowledge', 'Connect a model', 'Review and export', 'Persistence and scope']),
-  basics: article('Workspace basics'),
+  basics: isPublicBeta() ? article('Personal public beta', betaGuide, undefined, ['Included work','Deferred features','Existing data and recovery']) : article('Workspace basics'),
   pages: article('Pages and tabs'),
   connections: article('References and backlinks'),
   memory: article('Using Memory', memoryGuide, undefined, ['Using Memory', 'Sources and lifecycle']),
@@ -30,23 +32,24 @@ export const helpArticles = {
   review: article('Review and recovery', proposalGuide),
   research: article('Research and Plan'),
   resume: article('Resume a project'),
-  models: article('Set up models and search', helpGuide, { destination: 'models', label: 'Open AI & Models' }),
+  models: isPublicBeta() ? article('Connect a model', betaGuide, {destination:'models',label:'Open AI & Models'}, ['Connect a model']) : article('Set up models and search', helpGuide, { destination: 'models', label: 'Open AI & Models' }),
   import: article('Supported import formats', migrationGuide, { destination: 'vault', label: 'Open Workspace & Data' }, ['Source preparation', 'Receipts, conflicts and recovery']),
   backup: article('Back up and recover your vault'),
   teamRecovery: article('Team backup and recovery', teamRecoveryGuide, undefined, ['Restore into an empty workspace', 'Included content and attribution', 'Excluded data and limits']),
   permissions: article('Sharing projects and pages', permissionsGuide, undefined, ['Using sharing controls', 'Effective permission']),
   troubleshooting: article('Troubleshoot setup and failed runs', helpGuide, { destination: 'workflows', label: 'Open Workflows' }),
-  privacy: article('Privacy, scope, and sharing'),
+  privacy: isPublicBeta() ? article('Privacy and context', betaGuide) : article('Privacy, scope, and sharing'),
   glossary: article('Glossary'),
   shortcuts: article('Keyboard shortcuts'),
   cli: article('External clients', helpGuide, { destination: 'agents', label: 'Open Agent connections' }),
   workspaces: article('Shared workspaces and roles'),
 };
 export type HelpArticleId = keyof typeof helpArticles;
-export const helpArticleIds = Object.keys(helpArticles) as HelpArticleId[];
+const betaArticleIds = new Set(['first_outcome','basics','pages','connections','models','import','backup','privacy','shortcuts']);
+export const helpArticleIds = (Object.keys(helpArticles) as HelpArticleId[]).filter(id => !isPublicBeta() || betaArticleIds.has(id));
 
 export function isHelpArticleId(value: string): value is HelpArticleId {
-  return Object.prototype.hasOwnProperty.call(helpArticles, value);
+  return Object.prototype.hasOwnProperty.call(helpArticles, value) && (!isPublicBeta() || betaArticleIds.has(value));
 }
 
 const articleSources: Record<string, HelpArticleId> = {
@@ -71,5 +74,5 @@ export function getLinkedHelpArticle(href: string | undefined): HelpArticleId | 
     return isHelpArticleId(id) ? id : undefined;
   }
   const id = articleSources[href.split('#')[0]];
-  return typeof id === 'string' ? id : undefined;
+  return typeof id === 'string' && isHelpArticleId(id) ? id : undefined;
 }

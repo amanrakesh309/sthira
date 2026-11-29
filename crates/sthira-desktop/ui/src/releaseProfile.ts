@@ -1,0 +1,4 @@
+/** Native command enforcement is independent of this build-time presentation flag. */
+export function isPublicBeta(): boolean { return import.meta.env.VITE_STHIRA_PUBLIC_BETA === '1'; }
+export const betaSettings = new Set(['models', 'workflows', 'appearance', 'vault']);
+export const betaTopics = new Set(['capture', 'pages', 'projects', 'projectOverview', 'connections', 'backlinks', 'connectItems', 'fileBrowser', 'models', 'workflowSetup', 'vault', 'shortcuts']);

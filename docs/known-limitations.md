@@ -104,3 +104,15 @@ The temporary audit reports and screenshots were removed at the owner's request.
 - **Legacy v1 restore choice:** version-1 archives require an explicit administrator-only or
   workspace-visible interpretation. An older client that sends a bare v1 bundle receives a
   review-required conflict rather than an implicit default.
+
+- **Personal public-beta profile:** native command allowlisting and renderer gates now narrow the
+  candidate to personal knowledge and guided outcomes; development retains the full pilot.
+  The prior Ubuntu clean-install/upgrade run predates these gates. Full connected acceptance of
+  the exact gated release package, actual provider quality, independent beta and distribution remain open.
+- **macOS personal candidate:** native file panels, stable legacy/Application Support paths,
+  Keychain feature selection, guarded menu Quit, app/DMG packaging and opt-in architecture CI are
+  implemented in source. No Mac SDK/build, native GUI/Keychain, installation or upgrade has been
+  executed here. macOS 15 is provisional. Test Cmd+Q, window-close and Dock Quit separately;
+  AppKit termination and forced termination cannot be certified by Linux handshake tests.
+  Signing/notarization and authenticated delivery remain open. See [Mac acceptance](release/macos-beta.md).
+  Windows implementation is deferred by the owner.

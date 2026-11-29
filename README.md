@@ -11,6 +11,8 @@ Built with **Rust, Tauri 2, React 19, TypeScript, TipTap, and SQLite**. The appl
 The [public beta launch plan](docs/launch-readiness.md) prioritizes safe desktop distribution,
 credential storage, personal recovery, and source-backed case-study/self-review workflows.
 It distinguishes implementation from native/provider acceptance and public release readiness.
+Candidate installers use the [personal beta profile](docs/features/public-beta.md); the broader
+feature catalog below describes development capabilities, including deferred pilots.
 
 ![Sthira Home with its refreshed watercolor landscape, botanical accents, and warm paper surfaces](docs/images/home.jpg)
 
@@ -156,6 +158,13 @@ cargo tauri build --no-bundle --ci
 ```
 
 With the default Cargo target directory, the executables are `target/debug/sthira-desktop` and `target/release/sthira-desktop` relative to the repository root (`.exe` on Windows).
+
+The candidate scripts select the gated **personal public beta**: personal pages/projects, import,
+backup/restore, model setup and guided outcomes. Teams, agents/MCP, web research and other deferred
+pilots remain available in development builds. See [included/deferred scope](docs/features/public-beta.md).
+For macOS app/DMG candidates, run `bash tools/build-macos-beta.sh` on a Mac; see
+[macOS candidate and acceptance instructions](docs/release/macos-beta.md). Native Mac builds and
+acceptance are still pending; Windows implementation is deferred.
 
 The default Tauri configuration disables installer bundling. These commands build executables, not packaged installers. For an opt-in Linux Debian installer candidate and checksums, run `bash tools/build-linux-beta.sh` from the repository root; see [Linux beta builds](docs/release/linux-beta.md) for scope and remaining release gates. Plain `cargo build`/`cargo test` is useful for Rust development but does not establish that a standalone binary includes Tauri's `custom-protocol` frontend assets; use the Tauri build command for that purpose.
 
@@ -348,7 +357,7 @@ From a personal project, choose **Create an outcome** to make a **Technical case
    and text, or dismiss it. No page is created during generation; review edits stay in private history.
 4. Choose **Save as project page** to create an AI-authored page with source lineage. Changed sources
    require a fresh review. **Copy Markdown** or **Export Markdown** retains citations and attribution;
-   an unsaved export is labelled draft. File export currently uses the Linux native chooser.
+   an unsaved export is labelled draft. File export uses native Linux choosers, with macOS panels implemented but awaiting Mac acceptance.
 5. Choose **Reuse sources for self-review/case study** to prepare the other outcome without copying
    the source pages. Recent outcomes are available when you return to this project.
 
@@ -436,7 +445,10 @@ Modal and host-browser shortcuts can take precedence. [Document tabs](docs/featu
 
 ### Where your work lives
 
-The native executable opens **`$HOME/.sthira/vault`** by default, or the exact directory supplied through **`STHIRA_VAULT_DIR`**. The database and document mirrors live under that vault root:
+On Linux the native executable opens **`$HOME/.sthira/vault`** by default. A fresh Mac uses
+**`~/Library/Application Support/app.sthira.desktop/vault`**; an existing Mac
+**`~/.sthira/vault`** stays at that exact legacy location. **`STHIRA_VAULT_DIR`** overrides either
+default. Missing home or an unavailable legacy vault fails visibly instead of opening a new vault. The database and document mirrors live under that vault root:
 
 ```text
 ~/.sthira/
@@ -457,11 +469,11 @@ Markdown files are portable content; SQLite retains additional state such as con
 
 Core capture, reading, and editing use local storage. AI and web requests send selected prompts/context or search queries to configured endpoints. A localhost address alone does not prove on-device processing, especially for cloud-backed models exposed by local software. Scheduled trackers are an explicit source of recurring requests while enabled.
 
-Model and search keys use native credential storage (Linux Secret Service); SQLite stores opaque references. Existing keys migrate automatically after secure writes are verified. If migration fails, original keys stay intact and Settings offers a retry; credential-dependent requests fail visibly. Unlock your desktop keyring before retrying. Moving/restoring a database to a different path requires entering its keys again. Old backups/copies can still contain legacy plaintext keys and must be protected; migration does not rewrite them. See the [credential storage contract](docs/features/provider-credentials.md). Markdown images are URL references: local attachment management and automatic offline image caching are not implemented.
+Model and search keys use native credential storage (Linux Secret Service; Apple Keychain selected for the unverified Mac candidate); SQLite stores opaque references. Existing keys migrate automatically after secure writes are verified. If migration fails, original keys stay intact and Settings offers a retry; credential-dependent requests fail visibly. Unlock your desktop keyring before retrying. Moving/restoring a database to a different path requires entering its keys again. Old backups/copies can still contain legacy plaintext keys and must be protected; migration does not rewrite them. See the [credential storage contract](docs/features/provider-credentials.md). Markdown images are URL references: local attachment management and automatic offline image caching are not implemented.
 
 ### Back up and restore
 
-1. Open **Settings → Workspace & Data → Personal backup & restore** on Linux.
+1. Open **Settings → Workspace & Data → Personal backup & restore** on Linux (Mac panels await native acceptance).
 2. Choose **Create personal backup** and a new filename outside the vault. The active editor is
    saved first; a failed save blocks backup. Existing backup files are never overwritten.
 3. Choose **Choose backup to restore**, select the backup and a parent folder outside the current

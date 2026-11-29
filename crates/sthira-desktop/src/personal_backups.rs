@@ -237,7 +237,7 @@ pub fn cmd_personal_backup_info(
 ) -> PersonalBackupInfo {
     PersonalBackupInfo {
         vault_path: state.engine.vault_dir().to_string_lossy().into_owned(),
-        supported: cfg!(target_os = "linux"),
+        supported: cfg!(any(target_os = "linux", target_os = "macos")),
         max_bytes: sthira_core::personal_backup::MAX_BYTES,
         running: recovery
             .operation
@@ -308,9 +308,28 @@ async fn choose<R: Runtime>(app: &AppHandle<R>, mode: &str) -> Result<Option<Pat
     rx.await
         .map_err(|_| "The file chooser closed unexpectedly.".into())
 }
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+async fn choose<R: Runtime>(app: &AppHandle<R>, mode: &str) -> Result<Option<PathBuf>, String> {
+    use crate::macos_dialogs::{choose, Panel};
+    let panel = match mode {
+        "save" => Panel::Save {
+            title: "Create personal backup",
+            name: "personal.sthira-personal.json",
+            extension: "json",
+        },
+        "parent" => Panel::Folder {
+            title: "Choose restore parent folder",
+        },
+        _ => Panel::Open {
+            title: "Choose personal backup",
+            extension: "json",
+        },
+    };
+    choose(app, panel).await
+}
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 async fn choose<R: Runtime>(_app: &AppHandle<R>, _mode: &str) -> Result<Option<PathBuf>, String> {
-    Err("Native personal recovery is currently available on Linux.".into())
+    Err("Native personal recovery is currently available on Linux and macOS.".into())
 }
 #[tauri::command]
 pub async fn cmd_create_personal_backup<R: Runtime>(

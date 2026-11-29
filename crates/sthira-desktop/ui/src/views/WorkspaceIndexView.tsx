@@ -1,3 +1,4 @@
+import { isPublicBeta } from '../releaseProfile';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Search, Folder, FileText, Pin, ArrowUpDown, ExternalLink, Layers, Filter,
@@ -51,7 +52,8 @@ function Pagination({ count, page, size, setPage, setSize }: {
 
 export function WorkspaceIndexView({ initialTab = 'all', initialNoteScope = 'all', onOpenProject, onOpenArtifact, onOpenObjectCollection,
   onOpenObjectTypeManager, onBack, onWorkspaceMutated }: WorkspaceIndexViewProps) {
-  const [activeTab, setActiveTab] = useState<WorkspaceIndexTab>(initialTab);
+  const visibleCategories = categories.filter(category => !isPublicBeta() || category.id !== 'objects');
+  const [activeTab, setActiveTab] = useState<WorkspaceIndexTab>(isPublicBeta() && initialTab === 'objects' ? 'all' : initialTab);
   const [searchQuery, setSearchQuery] = useState('');
   const [data, setData] = useState<WorkspaceIndexData>({ counts: { all: 0, projects: 0, notes: 0, objects: 0, standalone: 0 }, items: [] });
   const [isLoading, setIsLoading] = useState(true);
@@ -71,7 +73,7 @@ export function WorkspaceIndexView({ initialTab = 'all', initialNoteScope = 'all
   const request = useRef(0);
   const retryAction = useRef<(() => void) | null>(null);
 
-  useEffect(() => { setActiveTab(initialTab); setNoteScope(initialNoteScope); setSelectedTypeFilter(null); setCurrentPage(1); }, [initialTab, initialNoteScope]);
+  useEffect(() => { setActiveTab(isPublicBeta() && initialTab === 'objects' ? 'all' : initialTab); setNoteScope(initialNoteScope); setSelectedTypeFilter(null); setCurrentPage(1); }, [initialTab, initialNoteScope]);
   useEffect(() => {
     const shortcut = (event: globalThis.KeyboardEvent) => {
       const target = event.target as HTMLElement;
@@ -189,16 +191,16 @@ export function WorkspaceIndexView({ initialTab = 'all', initialNoteScope = 'all
             placeholder="Filter by title, content or type…" value={searchQuery} onChange={event => { setSearchQuery(event.target.value); setCurrentPage(1); }} />
           {searchQuery ? <button type="button" aria-label="Clear search" onClick={() => { setSearchQuery(''); setCurrentPage(1); searchInput.current?.focus(); }}><X size={16} /></button>
             : <kbd aria-hidden="true">{isMac ? '⌘F' : 'Ctrl F'}</kbd>}
-        </div>{onOpenObjectTypeManager && <button type="button" className="directory-manage-button" data-testid="btn-manage-object-types-index" onClick={onOpenObjectTypeManager}><SlidersHorizontal size={17} />Manage Types</button>}</div>
+        </div>{!isPublicBeta() && onOpenObjectTypeManager && <button type="button" className="directory-manage-button" data-testid="btn-manage-object-types-index" onClick={onOpenObjectTypeManager}><SlidersHorizontal size={17} />Manage Types</button>}</div>
       </header>
       <div className="all-files-category-tabs" role="tablist" aria-label="Directory Categories" onKeyDown={event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-        event.preventDefault(); const index = categories.findIndex(category => category.id === activeTab);
-        const next = event.key === 'Home' ? 0 : event.key === 'End' ? categories.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + categories.length) % categories.length;
-        setActiveTab(categories[next].id); setSelectedTypeFilter(null); setCurrentPage(1);
+        event.preventDefault(); const index = visibleCategories.findIndex(category => category.id === activeTab);
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? visibleCategories.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + visibleCategories.length) % visibleCategories.length;
+        setActiveTab(visibleCategories[next].id); setSelectedTypeFilter(null); setCurrentPage(1);
         event.currentTarget.querySelectorAll<HTMLButtonElement>('button')[next]?.focus();
       }}>
-        {categories.map(category => <button key={category.id} id={`directory-tab-${category.id}`} type="button" role="tab" tabIndex={activeTab === category.id ? 0 : -1}
+        {visibleCategories.map(category => <button key={category.id} id={`directory-tab-${category.id}`} type="button" role="tab" tabIndex={activeTab === category.id ? 0 : -1}
           aria-selected={activeTab === category.id} aria-controls="directory-results" data-testid={`tab-${category.id}`}
           onClick={() => { setActiveTab(category.id); setSelectedTypeFilter(null); setCurrentPage(1); }}>
           {category.label}<span>{data.counts[category.id]}</span>
@@ -216,7 +218,7 @@ export function WorkspaceIndexView({ initialTab = 'all', initialNoteScope = 'all
             <span className="directory-filter-label"><Layers size={15} />Type:</span>
             {sortedTypes.map(type => <button key={type.id} type="button" data-testid={`type-filter-${type.id}`} aria-pressed={selectedTypeFilter === type.id}
               onClick={() => { setSelectedTypeFilter(selectedTypeFilter === type.id ? null : type.id); setCurrentPage(1); }}><span aria-hidden="true">{type.icon}</span>{type.display_name}</button>)}
-            {selectedTypeFilter && onOpenObjectCollection && <button type="button" className="directory-collection-link"
+            {!isPublicBeta() && selectedTypeFilter && onOpenObjectCollection && <button type="button" className="directory-collection-link"
               onClick={() => onOpenObjectCollection(selectedTypeFilter)}><ExternalLink size={15} />Open collection</button>}
           </div>}
         </div>

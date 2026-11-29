@@ -1,3 +1,4 @@
+import { isPublicBeta } from '../releaseProfile';
 import { HelpTopicButton } from './HelpTopicButton';
 import { useState } from 'react';
 import { ResumeSettingsPanel } from './ResumeSettingsPanel';
@@ -36,8 +37,8 @@ const workflows = [
   {
     id: 'draft',
     name: 'Draft',
-    description: 'Create a deliverable with AI, such as a report or invitation.',
-    purpose: 'Unlocks AI drafting mode in the Universal Input Bar.',
+    description: isPublicBeta() ? 'Create a reviewed technical case study or performance self-review from selected project pages.' : 'Create a deliverable with AI, such as a report or invitation.',
+    purpose: isPublicBeta() ? 'Enables guided outcomes from a project or the first outcome guide.' : 'Unlocks AI drafting mode in the Universal Input Bar.',
   },
   {
     id: 'chat',
@@ -120,7 +121,7 @@ export function WorkflowSettingsPanel({ providers, onNavigateTab }: WorkflowSett
         {loading ? 'Loading preferences…' : pending ? 'Saving…' : notice}
       </p>
 
-      {workflows.map(({ id, name, description, purpose }) => {
+      {workflows.filter(workflow => !isPublicBeta() || workflow.id === 'draft').map(({ id, name, description, purpose }) => {
         const setting = settings[id];
         const model = resolveWorkflowModel(setting, providers);
         return (
@@ -251,7 +252,7 @@ export function WorkflowSettingsPanel({ providers, onNavigateTab }: WorkflowSett
         );
       })}
 
-      <ResumeSettingsPanel providers={providers} />
+      {!isPublicBeta() && <ResumeSettingsPanel providers={providers} />}
     </section>
   );
 }

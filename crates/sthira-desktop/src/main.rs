@@ -1,6 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::SystemTime;
 use sthira_core::{llm::TieredModelProvider, Clock, Engine};
@@ -9,6 +8,8 @@ use sthira_desktop::{
     spawn_scheduled_topic_scheduler, AppState, CloseGuardState,
 };
 use tauri::{Emitter, Manager};
+#[cfg(target_os = "macos")]
+mod macos_menu;
 
 struct DesktopClock;
 impl Clock for DesktopClock {
@@ -20,16 +21,17 @@ impl Clock for DesktopClock {
     }
 }
 
-fn resolve_vault_path() -> PathBuf {
-    if let Ok(p) = std::env::var("STHIRA_VAULT_DIR") {
-        PathBuf::from(p)
-    } else {
-        let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-        PathBuf::from(home).join(".sthira").join("vault")
-    }
-}
-
 fn main() {
+    if sthira_desktop::release_profile::PUBLIC_BETA
+        && std::env::args_os().skip(1).any(|arg| {
+            arg == "--sthira-agent-mcp"
+                || arg == "--sthira-agent-mcp-check"
+                || arg == "--sthira-shared-mcp"
+        })
+    {
+        eprintln!("{}", sthira_desktop::release_profile::DEFERRED);
+        std::process::exit(1);
+    }
     if let Some(result) = sthira_desktop::run_shared_mcp_if_requested() {
         if let Err(error) = result {
             eprintln!("{error}");
@@ -44,8 +46,14 @@ fn main() {
         }
         return;
     }
-    let vault_path = resolve_vault_path();
-    let _ = std::fs::create_dir_all(&vault_path);
+    let vault_path = sthira_desktop::vault_location::resolve_vault_path().unwrap_or_else(|error| {
+        eprintln!("{error}");
+        std::process::exit(1);
+    });
+    std::fs::create_dir_all(&vault_path).unwrap_or_else(|error| {
+        eprintln!("Could not open the Sthira vault folder: {error}");
+        std::process::exit(1);
+    });
     let db_path = vault_path.join("sthira.db");
 
     let clock: Arc<dyn Clock> = Arc::new(DesktopClock);
@@ -60,7 +68,7 @@ fn main() {
     let _ = sthira_desktop::clean_duplicate_models_on_startup(&engine);
 
     // Only seed demo workspace if STHIRA_SEED_DEMO environment variable is set
-    if std::env::var("STHIRA_SEED_DEMO").is_ok() {
+    if !sthira_desktop::release_profile::PUBLIC_BETA && std::env::var("STHIRA_SEED_DEMO").is_ok() {
         let _ = seed_demo_workspace_if_empty(&engine);
     }
 
@@ -79,17 +87,56 @@ fn main() {
                 }
                 if guard.ready.load(std::sync::atomic::Ordering::SeqCst) {
                     api.prevent_close();
-                    let _ = window.app_handle().emit("sthira:close-requested", ());
+                    let request_id = guard
+                        .requests
+                        .request(sthira_desktop::close_requests::CloseAction::Window);
+                    let _ = window.emit(
+                        "sthira:close-requested",
+                        serde_json::json!({"requestId":request_id}),
+                    );
                 }
             }
         })
         .setup(move |app| {
+            #[cfg(target_os = "macos")]
+            macos_menu::install(app.handle())?;
             spawn_event_bridge(app.handle().clone(), engine.clone());
-            spawn_scheduled_topic_scheduler(app.handle().clone(), engine);
+            if !sthira_desktop::release_profile::PUBLIC_BETA {
+                spawn_scheduled_topic_scheduler(app.handle().clone(), engine);
+            }
             Ok(())
         });
 
-    register_commands(builder)
-        .run(tauri::generate_context!())
-        .expect("error while running sthira desktop application");
+    let app = register_commands(builder)
+        .build(tauri::generate_context!())
+        .expect("error while building sthira desktop application");
+    app.run(|handle, event| {
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::ExitRequested {
+            api, code: Some(_), ..
+        } = event
+        {
+            let guard = handle.state::<CloseGuardState>();
+            if guard
+                .allowing_exit
+                .swap(false, std::sync::atomic::Ordering::SeqCst)
+            {
+                return;
+            }
+            if guard.ready.load(std::sync::atomic::Ordering::SeqCst) {
+                if let Some(window) = handle.get_webview_window("main") {
+                    api.prevent_exit();
+                    let request_id = guard
+                        .requests
+                        .request(sthira_desktop::close_requests::CloseAction::Quit);
+                    let _ = window.emit(
+                        "sthira:close-requested",
+                        serde_json::json!({"requestId":request_id}),
+                    );
+                }
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (handle, event);
+    });
 }

@@ -1,3 +1,4 @@
+import { isPublicBeta } from '../releaseProfile';
 import { AgentConnectionsSettings } from './AgentConnectionsSettings';
 import { MigrationPanel } from './MigrationPanel';
 import { PersonalBackupsPanel } from './PersonalBackupsPanel';
@@ -104,11 +105,11 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
   const [notice, setNotice] = useState<string | null>(null);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<SettingsSection>(() => {
-    if (initialTab) return initialTab;
+    if (initialTab && (!isPublicBeta() || ['models','workflows','appearance','vault'].includes(initialTab))) return initialTab;
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get('tab') || params.get('settings_tab');
-      if (tabParam === 'workflows' || tabParam === 'agents' || tabParam === 'search' || tabParam === 'appearance' || tabParam === 'vault') {
+      if ((!isPublicBeta() || ['models','workflows','appearance','vault'].includes(tabParam || '')) && (tabParam === 'workflows' || tabParam === 'agents' || tabParam === 'search' || tabParam === 'appearance' || tabParam === 'vault')) {
         return tabParam;
       }
     }
@@ -128,7 +129,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
   const [testErrorMap, setTestErrorMap] = useState<Record<string, string | null>>({});
   const testRequestSeqRef = useRef<Record<string, number>>({});
 
-  useEffect(() => { if (isOpen && initialTab) setActiveTab(initialTab); }, [initialTab, isOpen, tabRequest]);
+  useEffect(() => { if (isOpen && initialTab) setActiveTab(isPublicBeta() && !['models','workflows','appearance','vault'].includes(initialTab) ? 'models' : initialTab); }, [initialTab, isOpen, tabRequest]);
   useEffect(() => {
     if (!isOpen) {
       setSearchKeyInputs({});
@@ -158,6 +159,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
   };
 
   const fetchSearchProvidersList = async () => {
+    if(isPublicBeta()) return;
     try {
       setLoadingSearchProviders(true);
       const list = await getSearchProviders();
@@ -421,7 +423,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
             {([
               ['models', 'AI & Models', Server], ['workflows', 'Workflows', Sparkles],
               ['templates', 'Templates', LibraryBig], ['search', 'Web Search', Globe], ['agents', 'Agent connections', Cable], ['appearance', 'Appearance', Sun], ['vault', 'Workspace & Data', Layers],
-            ] as const).map(([id, label, Icon]) => <button key={id} type="button" data-settings-section={id} data-guide-target={`${id}-settings`} aria-current={activeTab === id ? 'page' : undefined} className={activeTab === id ? 'active' : ''} onClick={() => setActiveTab(id)}><Icon size={17} /><span>{label}</span></button>)}
+            ] as const).filter(([id]) => !isPublicBeta() || ['models','workflows','appearance','vault'].includes(id)).map(([id, label, Icon]) => <button key={id} type="button" data-settings-section={id} data-guide-target={`${id}-settings`} aria-current={activeTab === id ? 'page' : undefined} className={activeTab === id ? 'active' : ''} onClick={() => setActiveTab(id)}><Icon size={17} /><span>{label}</span></button>)}
           </nav>
 
           <div className="settings-content-col">
@@ -702,7 +704,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
             <PersonalBackupsPanel beforeBackup={onBeforeBackup} />
             <MigrationPanel onChanged={onVaultMutated}/>
             <div className="space-y-4">
-<details className="settings-danger-zone"><summary>Delete workspace data</summary>              <div className="flex items-center justify-between p-4 bg-red-50/50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/50 rounded-2xl shadow-xs">
+{!isPublicBeta() && <details className="settings-danger-zone"><summary>Delete workspace data</summary>              <div className="flex items-center justify-between p-4 bg-red-50/50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/50 rounded-2xl shadow-xs">
                 <div>
                   <span className="font-semibold text-red-700 dark:text-red-300 text-sm block">Clear Vault Data</span>
                   <p className="text-xs text-sthira-text-muted">
@@ -718,8 +720,8 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Reset Vault</span>
                 </button>
-              </div></details>
-              {import.meta.env.DEV && <details className="settings-developer-tools"><summary>Developer tools</summary>              <div className="flex items-center justify-between p-4 bg-sthira-surface border border-sthira-border rounded-2xl shadow-xs">
+              </div></details>}
+              {!isPublicBeta() && import.meta.env.DEV && <details className="settings-developer-tools"><summary>Developer tools</summary>              <div className="flex items-center justify-between p-4 bg-sthira-surface border border-sthira-border rounded-2xl shadow-xs">
                 <div>
                   <span className="font-semibold text-sthira-text text-sm block">Load Benchmark Workspace</span>
                   <p className="text-xs text-sthira-text-muted">
