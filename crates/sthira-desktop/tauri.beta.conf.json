@@ -3,6 +3,11 @@
   "bundle": {
     "active": true,
     "targets": ["deb"],
+    "linux": {
+      "deb": {
+        "depends": ["libc6 (>= 2.39)"]
+      }
+    },
     "category": "Productivity",
     "shortDescription": "A local-first workspace for reusable project knowledge",
     "longDescription": "Capture notes, connect project knowledge, and develop reviewed research, plans, and drafts in a local-first desktop workspace. AI connections are optional and configured by the user.",

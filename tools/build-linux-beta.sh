@@ -27,7 +27,7 @@ if [[ -n "${CARGO_BUILD_TARGET:-}" ]]; then
   echo 'Use a native build without CARGO_BUILD_TARGET for this beta package.' >&2
   exit 2
 fi
-for beta_tool in cargo npm python3 dpkg-deb; do
+for beta_tool in cargo npm python3 dpkg-deb objdump; do
   command -v "$beta_tool" >/dev/null || { echo "Missing build tool: $beta_tool" >&2; exit 2; }
 done
 
@@ -42,6 +42,7 @@ python3 - "$beta_root" "$beta_profile" "$beta_started" <<'PY'
 import hashlib
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -63,6 +64,16 @@ for package in (target / profile / 'bundle/deb').glob('*.deb'):
         packages.append(package)
 if len(packages) != 1:
     raise SystemExit('Expected exactly one freshly built sthira amd64 Debian package.')
+dependencies = subprocess.check_output([
+    'dpkg-deb', '--field', str(packages[0]), 'Depends'
+], text=True)
+minimum = re.search(r'(?:^|,\s*)libc6 \(>= ([0-9.]+)\)', dependencies)
+versions = re.findall(r'GLIBC_([0-9]+(?:\.[0-9]+)+)', subprocess.check_output([
+    'objdump', '-p', str(target / profile / 'sthira-desktop')
+], text=True))
+version_tuple = lambda value: tuple(map(int, value.split('.')))
+if not minimum or not versions or max(map(version_tuple, versions)) > version_tuple(minimum[1]):
+    raise SystemExit('Debian libc6 minimum must cover the executable GLIBC requirements. Build on the supported baseline or update the platform requirements.')
 destination = target / 'beta/linux' / version / profile
 destination.mkdir(parents=True, exist_ok=True)
 package = destination / packages[0].name
@@ -77,6 +88,7 @@ manifest = {
     'dirty': bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=root)),
     'package': package.name,
     'sha256': digest,
+    'minimum_glibc': minimum[1],
     'public_release_approved': False,
 }
 (destination / 'candidate.json').write_text(json.dumps(manifest, indent=2) + '\n')
