@@ -1,8 +1,9 @@
-//! Explicit local real-model checks. No downloads, owner-vault access or canned responses.
+//! Opt-in real-model checks. Settings access is read-only; inference uses synthetic QA pages.
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{path::PathBuf, sync::Arc, time::Instant};
 use sthira_core::{
+    credentials::{CredentialBinding, CredentialStore, PlatformCredentialStore, REFERENCE_PREFIX},
     db::providers_repo,
     first_use::Stage,
     llm::lifecycle::CancellationToken,
@@ -13,7 +14,7 @@ use sthira_core::{
 use sthira_testkit::{DeterministicFakeModel, FakeClock};
 
 #[tokio::test]
-#[ignore = "requires STHIRA_LIVE_PROVIDER=1, an installed local model and a fresh STHIRA_LIVE_QA_DIR"]
+#[ignore = "requires STHIRA_LIVE_PROVIDER=1, an explicit connection and a fresh STHIRA_LIVE_QA_DIR"]
 async fn local_model_generates_reviewable_case_study_and_self_review() {
     assert_eq!(std::env::var("STHIRA_LIVE_PROVIDER").as_deref(), Ok("1"));
     let root = PathBuf::from(
@@ -28,24 +29,16 @@ async fn local_model_generates_reviewable_case_study_and_self_review() {
     } else {
         std::fs::create_dir_all(&root).unwrap();
     }
-    let model = std::env::var("STHIRA_LIVE_MODEL").expect("Select an already-installed model");
-    let protocol = std::env::var("STHIRA_LIVE_PROTOCOL").unwrap_or_else(|_| "ollama".into());
-    assert!(matches!(protocol.as_str(), "ollama" | "openai_compatible"));
-    let endpoint = std::env::var("STHIRA_LIVE_URL").unwrap_or_else(|_| {
-        if protocol == "ollama" {
-            "http://127.0.0.1:11434".into()
-        } else {
-            "http://127.0.0.1:11434/v1".into()
-        }
-    });
-    let url = reqwest::Url::parse(&endpoint).unwrap();
-    assert!(
-        matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "::1"))
-            && url.username().is_empty()
-            && url.password().is_none()
-            && url.query().is_none(),
-        "This harness uses only an explicit loopback provider"
-    );
+    let (provider, key, configured) = live_connection();
+    let selected = provider
+        .models
+        .first()
+        .expect("An explicit model is required");
+    let model_id = selected.id.clone();
+    let model = selected.model_identifier.clone();
+    let protocol = provider.provider_type.clone();
+    let endpoint = provider.base_url.clone();
+    let store = sthira_testkit::test_credential_store();
     let open = || {
         Engine::open_with_credential_store(
             root.join("sthira.db"),
@@ -55,7 +48,7 @@ async fn local_model_generates_reviewable_case_study_and_self_review() {
                 DeterministicFakeModel::new("must never replace live inference")
                     .with_panic_on_call(),
             ),
-            sthira_testkit::test_credential_store(),
+            store.clone(),
         )
         .unwrap()
     };
@@ -85,32 +78,16 @@ async fn local_model_generates_reviewable_case_study_and_self_review() {
         source_ids.push(page.id);
     }
     source_ids.truncate(2);
-    let provider = ProviderEntry {
-        id: "live-qa".into(),
-        display_name: "Explicit local real-model QA".into(),
-        provider_type: protocol.clone(),
-        base_url: endpoint.clone(),
-        has_api_key: false,
-        is_enabled: true,
-        models: vec![ProviderModelEntry {
-            id: "live-qa:model".into(),
-            provider_id: "live-qa".into(),
-            model_identifier: model.clone(),
-            display_name: model.clone(),
-            context_window: 8192,
-            supports_structured_output: true,
-            is_enabled: true,
-            is_default: true,
-            web_search_capability: sthira_core::llm::WebSearchCapability::EngineAugmentedOnly,
-        }],
-    };
-    providers_repo::upsert_provider(&engine.db().writer(), &provider, None, 1000).unwrap();
+    engine
+        .save_provider_with_credentials(&provider, key.as_deref())
+        .unwrap();
+    drop(key);
     engine.db().writer().execute("INSERT INTO workflow_settings(workflow,enabled) VALUES('draft',1) ON CONFLICT(workflow) DO UPDATE SET enabled=1",[]).unwrap();
     let source_revision = std::process::Command::new("git")
         .args(["rev-parse", "HEAD"])
         .output()
         .unwrap();
-    let mut report = json!({"layer":"real local provider HTTP + Engine/SQLite/filesystem; not GUI or cloud-provider acceptance", "source_revision":String::from_utf8_lossy(&source_revision.stdout).trim(),"adapter_source_sha256":format!("{:x}",Sha256::digest(include_bytes!("../src/llm/mod.rs"))),"outcome_source_sha256":format!("{:x}",Sha256::digest(include_bytes!("../src/project_outcomes.rs"))),"model":model,"protocol":protocol,"endpoint":endpoint,"project_id":project.id,"source_ids":source_ids,"cases":[]});
+    let mut report = json!({"layer":if configured {"configured provider/gateway HTTP + Engine/SQLite/filesystem; not GUI or independent upstream identity verification"} else {"real local provider HTTP + Engine/SQLite/filesystem; not GUI or cloud-provider acceptance"}, "source_revision":String::from_utf8_lossy(&source_revision.stdout).trim(),"adapter_source_sha256":format!("{:x}",Sha256::digest(include_bytes!("../src/llm/mod.rs"))),"outcome_source_sha256":format!("{:x}",Sha256::digest(include_bytes!("../src/project_outcomes.rs"))),"model":model,"protocol":protocol,"endpoint":endpoint,"project_id":project.id,"source_ids":source_ids,"cases":[]});
     let evidence = root.join("live-results.json");
     let persist = |report: &serde_json::Value| {
         std::fs::write(&evidence, serde_json::to_vec_pretty(report).unwrap()).unwrap()
@@ -127,7 +104,7 @@ async fn local_model_generates_reviewable_case_study_and_self_review() {
         .choose_first_use_project(view.state.revision, &view.state.session_id)
         .unwrap();
     let mut draft = view.state.draft.clone();
-    draft.model_id = "live-qa:model".into();
+    draft.model_id = model_id.clone();
     draft.stage = Stage::Model;
     let view = engine
         .update_first_use(view.state.revision, &view.state.session_id, draft)
@@ -147,17 +124,28 @@ async fn local_model_generates_reviewable_case_study_and_self_review() {
         }
     };
     persist(&report);
-    let mut saved = vec![];
-    for (kind, name) in [
+    let only = std::env::var("STHIRA_LIVE_OUTCOME").ok();
+    assert!(only
+        .as_deref()
+        .is_none_or(|v| matches!(v, "case-study" | "self-review")));
+    let cases: Vec<_> = [
         (OutcomeKind::TechnicalCaseStudy, "case-study"),
         (OutcomeKind::PerformanceSelfReview, "self-review"),
-    ] {
+    ]
+    .into_iter()
+    .filter(|(_, name)| only.as_deref().is_none_or(|v| v == *name))
+    .collect();
+    let expected = cases.len();
+    report["requested_outcomes"] = json!(cases.iter().map(|(_, name)| *name).collect::<Vec<_>>());
+    persist(&report);
+    let mut saved = vec![];
+    for (kind, name) in cases {
         let prepared = engine
             .prepare_outcome(OutcomeRequest {
                 request_id: uuid::Uuid::new_v4().to_string(),
                 project_id: project.id.clone(),
                 source_ids: source_ids.clone(),
-                model_id: "live-qa:model".into(),
+                model_id: model_id.clone(),
                 options: OutcomeOptions {
                     kind,
                     audience: "Engineering peers".into(),
@@ -225,7 +213,9 @@ async fn local_model_generates_reviewable_case_study_and_self_review() {
             );
             let page = engine.get_artifact(&receipt.artifact_id).unwrap();
             assert_eq!(page.authorship, Authorship::AiGenerated);
-            assert_eq!(page.content_md, body);
+            assert!(page
+                .content_md
+                .starts_with(&format!("# {}\n\n{}", edited.title, body)));
             assert_eq!(
                 engine
                     .db()
@@ -240,6 +230,7 @@ async fn local_model_generates_reviewable_case_study_and_self_review() {
                 2
             );
             let markdown = engine.export_outcome_markdown(&result.id).unwrap();
+            assert_eq!(markdown, page.content_md);
             assert!(
                 markdown.contains("Sources and generation")
                     && markdown.contains("Reviewer note")
@@ -248,7 +239,7 @@ async fn local_model_generates_reviewable_case_study_and_self_review() {
             std::fs::write(root.join(format!("{name}.md")), &markdown).unwrap();
             case["passed"] = json!(true);
             case["artifact_id"] = json!(receipt.artifact_id);
-            saved.push((receipt.artifact_id, body, markdown));
+            saved.push((receipt.artifact_id, page.content_md, markdown));
         }
         report["cases"].as_array_mut().unwrap().push(case);
         persist(&report);
@@ -267,7 +258,7 @@ async fn local_model_generates_reviewable_case_study_and_self_review() {
             request_id: uuid::Uuid::new_v4().to_string(),
             project_id: project.id.clone(),
             source_ids: source_ids.clone(),
-            model_id: "live-qa:model".into(),
+            model_id: model_id.clone(),
             options: OutcomeOptions {
                 kind: OutcomeKind::TechnicalCaseStudy,
                 audience: "Peers".into(),
@@ -297,8 +288,192 @@ async fn local_model_generates_reviewable_case_study_and_self_review() {
     persist(&report);
     println!("Live evidence: {}", evidence.display());
     assert!(
-        report["connection_test"]["passed"] == true && saved.len() == 2,
-        "Real model did not complete the full journey; inspect {}",
+        report["connection_test"]["passed"] == true && saved.len() == expected,
+        "Real model did not complete the requested outcomes; inspect {}",
         evidence.display()
+    );
+}
+
+// Never open the personal Engine, migrate its DB, copy personal pages, or write to its keyring.
+// Only this explicitly selected connection is read; the secret stays in process memory and the
+// isolated QA store. Scope/binding checks mirror the v1 credential format before any request.
+fn live_connection() -> (ProviderEntry, Option<String>, bool) {
+    if let Some(path) = std::env::var_os("STHIRA_LIVE_SETTINGS_DB") {
+        let selected = std::env::var("STHIRA_LIVE_SETTINGS_MODEL")
+            .expect("Explicitly select a configured model ID");
+        let (provider, key) =
+            configured_connection(&PathBuf::from(path), &selected, &PlatformCredentialStore);
+        (provider, key, true)
+    } else {
+        let model = std::env::var("STHIRA_LIVE_MODEL").expect("Select an installed local model");
+        let protocol = std::env::var("STHIRA_LIVE_PROTOCOL").unwrap_or_else(|_| "ollama".into());
+        assert!(matches!(protocol.as_str(), "ollama" | "openai_compatible"));
+        let endpoint = std::env::var("STHIRA_LIVE_URL").unwrap_or_else(|_| {
+            if protocol == "ollama" {
+                "http://127.0.0.1:11434".into()
+            } else {
+                "http://127.0.0.1:11434/v1".into()
+            }
+        });
+        validate_endpoint(&endpoint, false);
+        (
+            ProviderEntry {
+                id: "live-qa".into(),
+                display_name: "Explicit local real-model QA".into(),
+                provider_type: protocol,
+                base_url: endpoint,
+                has_api_key: false,
+                is_enabled: true,
+                models: vec![ProviderModelEntry {
+                    id: "live-qa:model".into(),
+                    provider_id: "live-qa".into(),
+                    model_identifier: model.clone(),
+                    display_name: model,
+                    context_window: 4096,
+                    supports_structured_output: true,
+                    is_enabled: true,
+                    is_default: true,
+                    web_search_capability:
+                        sthira_core::llm::WebSearchCapability::EngineAugmentedOnly,
+                }],
+            },
+            None,
+            false,
+        )
+    }
+}
+
+fn validate_endpoint(endpoint: &str, configured: bool) {
+    let url = reqwest::Url::parse(endpoint).unwrap();
+    let local = matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
+    assert!(
+        url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none()
+            && url.fragment().is_none()
+            && (local || configured)
+            && (url.scheme() == "https" || (url.scheme() == "http" && local)),
+        "Use an explicit saved HTTPS connection or a local HTTP gateway, without URL credentials"
+    );
+}
+
+fn configured_connection(
+    path: &std::path::Path,
+    selected: &str,
+    backend: &dyn CredentialStore,
+) -> (ProviderEntry, Option<String>) {
+    let path = path.canonicalize().unwrap();
+    let conn =
+        rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .unwrap();
+    let (model, mut provider, reference) = providers_repo::get_model_entry(&conn, selected)
+        .unwrap()
+        .expect("Selected Settings model is missing");
+    assert_eq!(model.id, selected, "Choose the exact Settings model ID");
+    assert!(model.is_enabled && provider.is_enabled);
+    validate_endpoint(&provider.base_url, true);
+    let key = reference.filter(|v| !v.is_empty()).map(|reference| {
+        let namespace: String = conn
+            .query_row(
+                "SELECT value FROM vault_meta WHERE key='credential_namespace'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let id = uuid::Uuid::parse_str(
+            reference
+                .strip_prefix(REFERENCE_PREFIX)
+                .expect("Migrate credentials in Settings before this check"),
+        )
+        .unwrap();
+        let mut hash = Sha256::new();
+        hash.update(namespace.as_bytes());
+        hash.update([0]);
+        hash.update(path.as_os_str().as_encoded_bytes());
+        let account = format!("{:x}:{}", hash.finalize(), id.simple());
+        let secret = backend
+            .get(&account)
+            .expect("Unlock native credential storage before this check")
+            .expect("Selected credential is missing");
+        let mut stored: serde_json::Value = serde_json::from_slice(&secret).unwrap();
+        assert!(
+            stored["binding"] == serde_json::to_value(CredentialBinding::model(&provider)).unwrap(),
+            "Credential does not match the selected connection"
+        );
+        let key = stored["key"]
+            .take()
+            .as_str()
+            .expect("Invalid saved key")
+            .to_owned();
+        assert!(!key.is_empty() && !key.starts_with(REFERENCE_PREFIX));
+        key
+    });
+    provider.models = vec![model];
+    (provider, key)
+}
+
+#[test]
+fn saved_connection_read_is_nonmutating_and_refuses_moved_or_mismatched_credentials() {
+    let root = tempfile::tempdir().unwrap();
+    let store = sthira_testkit::test_credential_store();
+    let engine = Engine::open_with_credential_store(
+        root.path().join("sthira.db"),
+        root.path(),
+        Arc::new(FakeClock::new(1000)),
+        Arc::new(DeterministicFakeModel::new("never called").with_panic_on_call()),
+        store.clone(),
+    )
+    .unwrap();
+    let provider = ProviderEntry {
+        id: "qa".into(),
+        display_name: "Synthetic Settings connection".into(),
+        provider_type: "openai_compatible".into(),
+        base_url: "https://configured.example/v1".into(),
+        has_api_key: true,
+        is_enabled: true,
+        models: vec![ProviderModelEntry {
+            id: "qa:model".into(),
+            provider_id: "qa".into(),
+            model_identifier: "synthetic".into(),
+            display_name: "Synthetic".into(),
+            context_window: 4096,
+            supports_structured_output: true,
+            is_enabled: true,
+            is_default: true,
+            web_search_capability: sthira_core::llm::WebSearchCapability::EngineAugmentedOnly,
+        }],
+    };
+    engine
+        .save_provider_with_credentials(&provider, Some("synthetic-settings-key"))
+        .unwrap();
+    drop(engine);
+    let db = root.path().join("sthira.db");
+    let before = std::fs::read(&db).unwrap();
+    let (read, key) = configured_connection(&db, "qa:model", store.as_ref());
+    assert_eq!(read.models[0].model_identifier, "synthetic");
+    assert!(key.as_deref() == Some("synthetic-settings-key"));
+    assert_eq!(std::fs::read(&db).unwrap(), before);
+    let moved = root.path().join("moved.db");
+    std::fs::copy(&db, &moved).unwrap();
+    assert!(
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            configured_connection(&moved, "qa:model", store.as_ref());
+        }))
+        .is_err(),
+        "Moving a DB must not reuse the original path-bound credential"
+    );
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute(
+        "UPDATE providers SET base_url='https://different.example/v1' WHERE id='qa'",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    assert!(
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            configured_connection(&db, "qa:model", store.as_ref());
+        }))
+        .is_err(),
+        "Endpoint mismatch must refuse the old credential"
     );
 }

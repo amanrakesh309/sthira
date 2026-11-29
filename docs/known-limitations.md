@@ -120,13 +120,25 @@ The temporary audit reports and screenshots were removed at the owner's request.
   Signing/notarization and authenticated delivery remain open. See [Mac acceptance](release/macos-beta.md).
   Windows implementation is deferred by the owner.
 - **Actual-provider guided outcomes:** the opt-in `live_project_outcomes_test` uses a fresh synthetic
-  vault and an explicitly selected installed loopback model, with real inference and no fake fallback.
+  vault and an explicitly selected installed local model or saved Settings connection, with real
+  inference and no fake fallback. Settings selection reads only connection metadata and the native
+  credential; it never opens the personal Engine or sends personal pages.
   Native Ollama structured calls now send the supplied JSON schema and request non-thinking output.
   This fixes the observed Qwen connection-test timeout, but `qwen3:4b` still timed out at 180 seconds
   for both full outcomes on this Linux host. `lfm3:latest` passed its connection test but its case
   study timed out at 180 seconds and its self-review was rejected for unsupported paragraph content.
   Neither model saved an outcome page. A healthy connection does not certify outcome speed or
-  quality. Do not recommend either tested model for this journey based on these checks. Native GUI,
-  LM Studio and actual cloud-provider outcome
-  acceptance remain separate and unverified. The draft's `3286117` Mac assets predate this adapter
-  change and require rebuilding/revalidation before publication.
+  quality. Do not recommend either tested local model for this journey based on these checks.
+  A configured OpenAI-compatible cloud gateway completed both synthetic outcomes, review/edit/save,
+  idempotent acceptance, lineage, Markdown export and engine reopening. Manual review found one
+  paragraph citing a requirement while claiming it was met; the selected team result was on another
+  page. Instructions now require support for each factual clause and separate requirements/goals
+  from measured outcomes. A follow-up case study passes, but a self-review request timed out after
+  180 seconds without saving a page. A targeted retry with the corrected prompt completed the
+  self-review, including the missing result citation, save/export and reopening. This separate retry
+  does not erase the timeout or establish that both corrected outcomes completed in one run.
+  Reliability is not signed off. Prompt guidance and exact quotes
+  do not establish semantic entailment; owner review remains necessary. Gateway aliases do not
+  independently verify upstream model identity. Native GUI, LM Studio, direct upstream-provider,
+  other-model and Mac outcome acceptance remain separate. The draft's `3286117` Mac assets predate
+  the adapter/prompt changes and require rebuilding/revalidation before publication.

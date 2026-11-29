@@ -35,6 +35,14 @@ schema and disabling thinking fixed the observed connection-test timeout. Full r
 still fails: `qwen3:4b` timed out for both outcomes; `lfm3:latest` timed out for the case study and
 returned a self-review rejected by content validation. No outcome page was saved. These checks use
 synthetic sources and actual local inference; they do not establish native GUI or cloud acceptance.
+Separate Linux engine checks through a configured OpenAI-compatible cloud gateway completed both
+synthetic outcomes with review/save/export and reopening. Manual review prompted clearer
+instructions separating requirements from measured results and requiring per-claim citations.
+The updated case study passes. A follow-up self-review timed out without saving a page; a separate
+targeted retry completed with the corrected citations and save/export/reopen checks. The timeout
+remains an open reliability finding.
+Actual-model reliability, broader quality and native acceptance remain open; a gateway alias does
+not independently verify the upstream model identity.
 The attached `3286117` candidates predate this adapter fix. Rebuild and revalidate the accepted
 source before replacing assets or publishing this draft.
 
