@@ -5,6 +5,8 @@ import { UniversalInputBar } from '../components/UniversalInputBar';
 import { WorkflowSettingsPanel } from '../components/WorkflowSettingsPanel';
 import { ModelSettingsModal } from '../components/ModelSettingsModal';
 import { FocusView } from '../components/FocusView';
+import { WorkspaceGuide } from '../components/WorkspaceGuide';
+import { pageTours } from '../components/workspaceGuideContent';
 import { HomeView } from '../components/HomeView';
 import { AgentTasksProvider, useAgentTasks } from '../context/AgentTasksContext';
 import { defaultWorkflowSettings } from '../api/workflowSettings';
@@ -78,6 +80,12 @@ describe('personal public-beta presentation with mocked native API',()=>{
  it('does not poll saved agent tasks',async()=>{
   function Tasks(){const value=useAgentTasks();return <p>{value.loading?'loading':`tasks:${value.tasks.length}`}</p>;}
   render(<AgentTasksProvider><Tasks/></AgentTasksProvider>);await screen.findByText('tasks:0');expect(invoke.mock.calls.some(([name])=>name==='cmd_list_agent_tasks')).toBe(false);
+ });
+ it('keeps the model tour focused on included outcomes rather than deferred web research',()=>{
+  render(<WorkspaceGuide entry="tour" initialTour={pageTours.settings} onClose={vi.fn()}/>);
+  expect(screen.getByRole('dialog',{name:'Connect a model'})).toBeInTheDocument();
+  expect(screen.getByText(/guided project outcomes/)).toBeInTheDocument();
+  expect(screen.queryByText(/Web research also needs/)).not.toBeInTheDocument();
  });
  it('rejects direct Help links to deferred features in this profile',async()=>{
   vi.resetModules();const help=await import('../components/workspaceHelpArticles');

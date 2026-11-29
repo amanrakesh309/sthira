@@ -109,6 +109,14 @@ The temporary audit reports and screenshots were removed at the owner's request.
   candidate to personal knowledge and guided outcomes; development retains the full pilot.
   The prior Ubuntu clean-install/upgrade run predates these gates. Full connected acceptance of
   the exact gated release package, actual provider quality, independent beta and distribution remain open.
+- **Personal devices and accounts:** personal automatic sync and simultaneous account profiles are
+  not implemented. Google sign-in is an optional collaboration-pilot identity, not Gmail access or
+  personal vault upload. Backup/restore transfers a snapshot into a fresh vault without merging or
+  ongoing sync. Account & devices and offline Help explain these limits; beta sign-in stays gated.
+- **Application menus:** Linux native menu routing, Settings/Help layouts, failed-save Quit refusal,
+  retry, restart and the distinct Close window shortcut have been exercised in an isolated vault.
+  The new Mac menu arrangement still needs native validation, including Command+W document tabs,
+  Command+Shift+W window close, Settings/Help and the existing menu/Dock Quit acceptance.
 - **macOS personal candidate:** native file panels, stable legacy/Application Support paths,
   Keychain feature selection, guarded menu Quit, app/DMG packaging and opt-in architecture CI are
   implemented. Native macOS 15 CI passes on Apple silicon and Intel for SDK builds, path/IPC/exit
@@ -142,3 +150,5 @@ The temporary audit reports and screenshots were removed at the owner's request.
   independently verify upstream model identity. Native GUI, LM Studio, direct upstream-provider,
   other-model and Mac outcome acceptance remain separate. The draft's `3286117` Mac assets predate
   the adapter/prompt changes and require rebuilding/revalidation before publication.
+
+- **Reference UI and application identity:** Settings now uses a contained, responsive paper dialog with the existing category structure, editorial headings, sage selection and bundled watercolor details. The development-only graph header and filter toolbar follow the same surfaces; graph availability in the personal beta is unchanged. The branded Linux window icon and launcher assets were checked in an isolated native desktop and local Debian candidate. macOS Dock/installed appearance and wider desktop-theme coverage remain unverified; these refinements do not establish whole-application visual acceptance.

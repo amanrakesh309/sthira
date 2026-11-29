@@ -699,6 +699,7 @@ See [workflow configuration](docs/features/workflow-settings.md) for its feature
 
 | Resource | Read it for |
 | --- | --- |
+| [User guide](docs/user-guide.md) / [Changelog](CHANGELOG.md) | Personal workflows, account/device limits, recovery, additions and deferred scope. Bundled in offline Help. |
 | [Permanent policies](docs/policies/README.md) | Ownership, trust, design, and verification. Start here before behavior changes. |
 | [Product contract](docs/policies/product.md) | Navigation, provenance, editing, relationships, AI, and storage. |
 | [Product understanding](docs/sthira_product_understanding.md) | Broader product context and motivation. |

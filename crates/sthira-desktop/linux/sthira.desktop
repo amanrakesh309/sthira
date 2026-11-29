@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Sthira
+GenericName=Knowledge workspace
+Comment=A local-first workspace for reusable project knowledge
+Exec=sthira-desktop
+Icon=sthira-desktop
+StartupWMClass=sthira-desktop
+Terminal=false
+Categories=Office;

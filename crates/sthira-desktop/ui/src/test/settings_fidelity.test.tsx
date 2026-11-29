@@ -115,7 +115,7 @@ describe('Model & Workspace Settings Visual Fidelity and Functionality', () => {
   it('uses one navigation for models, workflows, search, agent connections, appearance and data', async () => {
     render(<ThemeProvider><ModelSettingsModal isOpen onClose={vi.fn()} onVaultMutated={vi.fn()} /></ThemeProvider>);
     const navigation = screen.getByRole('navigation', { name: 'Settings categories' });
-    expect(navigation.querySelectorAll('button')).toHaveLength(7);
+    expect(navigation.querySelectorAll('button')).toHaveLength(9);
     expect(document.querySelector('.settings-tabs-row')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Agent connections' }));
     expect(screen.getByRole('heading', { name: 'Connect an agent' })).toBeInTheDocument();
@@ -243,9 +243,9 @@ describe('Model & Workspace Settings Visual Fidelity and Functionality', () => {
 
   it('keeps navigation available across sections and contains destructive actions', () => {
     render(<ThemeProvider><ModelSettingsModal isOpen onClose={vi.fn()} onVaultMutated={vi.fn()} /></ThemeProvider>);
-    for (const name of ['Workflows', 'Templates', 'Web Search', 'Appearance', 'Workspace & Data', 'AI & Models']) {
+    for (const name of ['Workflows', 'Templates', 'Web Search', 'Appearance', 'Account & devices', 'Help & updates', 'Workspace & Data', 'AI & Models']) {
       fireEvent.click(screen.getByRole('button', { name }));
-      expect(screen.getByRole('navigation', { name: 'Settings categories' }).querySelectorAll('button')).toHaveLength(7);
+      expect(screen.getByRole('navigation', { name: 'Settings categories' }).querySelectorAll('button')).toHaveLength(9);
     }
     fireEvent.click(screen.getByRole('button', { name: 'Workspace & Data' }));
     expect(screen.getByText('Delete workspace data').closest('details')).not.toHaveAttribute('open');

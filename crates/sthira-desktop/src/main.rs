@@ -8,8 +8,7 @@ use sthira_desktop::{
     spawn_scheduled_topic_scheduler, AppState, CloseGuardState,
 };
 use tauri::{Emitter, Manager};
-#[cfg(target_os = "macos")]
-mod macos_menu;
+mod app_menu;
 
 struct DesktopClock;
 impl Clock for DesktopClock {
@@ -98,8 +97,7 @@ fn main() {
             }
         })
         .setup(move |app| {
-            #[cfg(target_os = "macos")]
-            macos_menu::install(app.handle())?;
+            app_menu::install(app.handle())?;
             spawn_event_bridge(app.handle().clone(), engine.clone());
             if !sthira_desktop::release_profile::PUBLIC_BETA {
                 spawn_scheduled_topic_scheduler(app.handle().clone(), engine);
@@ -111,7 +109,6 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building sthira desktop application");
     app.run(|handle, event| {
-        #[cfg(target_os = "macos")]
         if let tauri::RunEvent::ExitRequested {
             api, code: Some(_), ..
         } = event
@@ -136,7 +133,5 @@ fn main() {
                 }
             }
         }
-        #[cfg(not(target_os = "macos"))]
-        let _ = (handle, event);
     });
 }

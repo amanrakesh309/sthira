@@ -1,4 +1,7 @@
-import { isPublicBeta } from '../releaseProfile';
+import { AccountDeviceSettings, HelpUpdatesSettings } from './SettingsInformation';
+import type { HelpArticleId } from './workspaceHelpArticles';
+import type { GoogleSession } from './AccountModal';
+import { isPublicBeta, betaSettings } from '../releaseProfile';
 import { AgentConnectionsSettings } from './AgentConnectionsSettings';
 import { MigrationPanel } from './MigrationPanel';
 import { PersonalBackupsPanel } from './PersonalBackupsPanel';
@@ -45,7 +48,7 @@ import type {
   WebSearchResultItem,
 } from '../types/sthira';
 
-export type SettingsSection = 'models' | 'workflows' | 'templates' | 'search' | 'agents' | 'appearance' | 'vault';
+export type SettingsSection = 'models' | 'workflows' | 'templates' | 'search' | 'agents' | 'appearance' | 'account' | 'help' | 'vault';
 
 interface ModelSettingsModalProps {
   isOpen: boolean;
@@ -54,6 +57,9 @@ interface ModelSettingsModalProps {
   onBeforeBackup?: () => Promise<boolean>;
   onCatalogChanged?: () => void;
   onOpenTour?: () => void;
+  onOpenAccount?: () => void;
+  onOpenHelp?: (article?: HelpArticleId) => void;
+  googleSession?: GoogleSession | null;
   initialTab?: SettingsSection;
   tabRequest?: number;
 }
@@ -67,6 +73,9 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
   onOpenTour,
   initialTab,
   tabRequest,
+  onOpenAccount,
+  onOpenHelp,
+  googleSession,
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -105,11 +114,11 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
   const [notice, setNotice] = useState<string | null>(null);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<SettingsSection>(() => {
-    if (initialTab && (!isPublicBeta() || ['models','workflows','appearance','vault'].includes(initialTab))) return initialTab;
+    if (initialTab && (!isPublicBeta() || betaSettings.has(initialTab))) return initialTab;
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get('tab') || params.get('settings_tab');
-      if ((!isPublicBeta() || ['models','workflows','appearance','vault'].includes(tabParam || '')) && (tabParam === 'workflows' || tabParam === 'agents' || tabParam === 'search' || tabParam === 'appearance' || tabParam === 'vault')) {
+      if ((!isPublicBeta() || betaSettings.has(tabParam || '')) && (tabParam === 'workflows' || tabParam === 'agents' || tabParam === 'search' || tabParam === 'appearance' || tabParam === 'vault' || tabParam === 'account' || tabParam === 'help')) {
         return tabParam;
       }
     }
@@ -129,7 +138,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
   const [testErrorMap, setTestErrorMap] = useState<Record<string, string | null>>({});
   const testRequestSeqRef = useRef<Record<string, number>>({});
 
-  useEffect(() => { if (isOpen && initialTab) setActiveTab(isPublicBeta() && !['models','workflows','appearance','vault'].includes(initialTab) ? 'models' : initialTab); }, [initialTab, isOpen, tabRequest]);
+  useEffect(() => { if (isOpen && initialTab) setActiveTab(isPublicBeta() && !betaSettings.has(initialTab) ? 'models' : initialTab); }, [initialTab, isOpen, tabRequest]);
   useEffect(() => {
     if (!isOpen) {
       setSearchKeyInputs({});
@@ -356,13 +365,14 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
             </button>
             <div className="settings-brand-badge">
               <div className="settings-brand-icon">
-                <Sprout className="w-4 h-4" />
+                <Sprout className="w-5 h-5" strokeWidth={1.6} />
               </div>
               <span className="settings-brand-name">Sthira</span>
             </div>
             <div className="settings-title-section">
               <div className="settings-amber-rule" />
               <h2 id="workspace-settings-title" className="settings-title">Settings</h2>
+              <p className="settings-subtitle">Models, preferences and your local knowledge.</p>
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -419,14 +429,25 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
         )}
         <div className="settings-body-grid">
           <nav className="settings-navigation" aria-label="Settings categories">
-            <p className="settings-navigation-label">Workspace</p>
-            {([
-              ['models', 'AI & Models', Server], ['workflows', 'Workflows', Sparkles],
-              ['templates', 'Templates', LibraryBig], ['search', 'Web Search', Globe], ['agents', 'Agent connections', Cable], ['appearance', 'Appearance', Sun], ['vault', 'Workspace & Data', Layers],
-            ] as const).filter(([id]) => !isPublicBeta() || ['models','workflows','appearance','vault'].includes(id)).map(([id, label, Icon]) => <button key={id} type="button" data-settings-section={id} data-guide-target={`${id}-settings`} aria-current={activeTab === id ? 'page' : undefined} className={activeTab === id ? 'active' : ''} onClick={() => setActiveTab(id)}><Icon size={17} /><span>{label}</span></button>)}
+            {[
+              { label: 'Your workspace', items: [
+                ['models', 'AI & Models', Server], ['workflows', 'Workflows', Sparkles],
+                ['templates', 'Templates', LibraryBig], ['search', 'Web Search', Globe], ['agents', 'Agent connections', Cable],
+              ] },
+              { label: 'App & data', items: [
+                ['appearance', 'Appearance', Sun], ['account', 'Account & devices', ShieldCheck],
+                ['vault', 'Workspace & Data', Layers], ['help', 'Help & updates', Compass],
+              ] },
+            ].map(group => <div className="settings-navigation-group" key={group.label}>
+              <p className="settings-navigation-label">{group.label}</p>
+              {(group.items as [SettingsSection, string, typeof Server][]).filter(([id]) => !isPublicBeta() || betaSettings.has(id)).map(([id, label, Icon]) =>
+                <button key={id} type="button" data-settings-section={id} data-guide-target={`${id}-settings`} aria-current={activeTab === id ? 'page' : undefined} className={activeTab === id ? 'active' : ''} onClick={() => setActiveTab(id)}><Icon size={17} aria-hidden="true" /><span>{label}</span></button>)}
+            </div>)}
           </nav>
 
-          <div className="settings-content-col">
+          <div className="settings-content-col" key={activeTab}>
+            {activeTab === 'account' && <AccountDeviceSettings session={googleSession} onOpenAccount={onOpenAccount} onOpenHelp={onOpenHelp} onOpenBackups={() => setActiveTab('vault')} />}
+            {activeTab === 'help' && <HelpUpdatesSettings onOpenHelp={onOpenHelp} />}
             {activeTab === 'workflows' && <WorkflowSettingsPanel providers={providers} onNavigateTab={(tab) => setActiveTab(tab as SettingsSection)} />}
             {activeTab === 'templates' && <TemplateLibraryManager />}
             {activeTab === 'agents' && <AgentConnectionsSettings />}
@@ -746,8 +767,8 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
       </div>
     </div>
 
-        <footer className={activeTab === 'agents' ? 'settings-footer settings-footer-actions-only' : 'settings-footer'}>
-          {activeTab !== 'agents' && <p>Workflow preferences save automatically. Connection changes use their Save button.</p>}
+        <footer className={['agents', 'account', 'help'].includes(activeTab) ? 'settings-footer settings-footer-actions-only' : 'settings-footer'}>
+          {!['agents', 'account', 'help'].includes(activeTab) && <p>Workflow preferences save automatically. Connection changes use their Save button.</p>}
           <button type="button" onClick={onClose} className="settings-btn-primary" data-testid="btn-save-settings">Done</button>
         </footer>
       </div>

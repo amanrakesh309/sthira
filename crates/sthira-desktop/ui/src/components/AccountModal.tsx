@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { isTauri } from '../api/ipc';
-import { User, X, Shield, Lock, HardDrive, Laptop, RefreshCw } from 'lucide-react';
+import { User, X, Laptop, RefreshCw } from 'lucide-react';
 
 interface AccountModalProps {
   isOpen: boolean;
@@ -258,8 +258,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, onS
               <User className="w-4 h-4" />
             </div>
             <div>
-              <h3 id={titleId} className="text-base font-bold text-[#1E201C] dark:text-[#EDEAE2]">Local Account &amp; Integrity</h3>
-              <p className="text-xs text-[#6E6D66] dark:text-[#9E9C93]">Authorship provenance &amp; security guarantees</p>
+              <h3 id={titleId} className="text-base font-bold text-[#1E201C] dark:text-[#EDEAE2]">Account &amp; devices</h3>
+              <p className="text-xs text-[#6E6D66] dark:text-[#9E9C93]">Optional sign-in for shared work</p>
             </div>
           </div>
           <button
@@ -277,14 +277,19 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, onS
           {/* Identity Card */}
           <div className="bg-[#FAF8F3] dark:bg-[#161714] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-xl p-4 flex items-center gap-3.5">
             <div className="w-10 h-10 rounded-full bg-[#282C25] dark:bg-[#EDEAE2] text-white dark:text-[#121310] flex items-center justify-center font-bold text-base">
-              A
+              <User className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
-              <h4 className="font-bold text-sm text-[#1E201C] dark:text-[#EDEAE2]">Local Architect</h4>
-              <p className="text-xs text-[#6E6D66] dark:text-[#9E9C93]">Full sovereignty · Local Vault User</p>
+              <h4 className="font-bold text-sm text-[#1E201C] dark:text-[#EDEAE2]">Personal workspace</h4>
+              <p className="text-xs text-[#6E6D66] dark:text-[#9E9C93]">Stored on this device; no sign-in required</p>
             </div>
           </div>
 
+          <div className="space-y-2 text-sthira-text-muted leading-relaxed">
+            <p>Google sign-in is for the development collaboration pilot. It does not connect Gmail, read your inbox or upload your personal vault.</p>
+            <p>Personal automatic sync is not available. Signing in on another device does not bring personal pages or keys. Transfer a backup to copy a snapshot; later edits stay separate.</p>
+            <p>Only Google sign-in is implemented, with one active account on this installation. Sign out to switch accounts; your personal pages stay on this device.</p>
+          </div>
           {isTauri && (
             <section className="rounded-xl border border-sthira-border p-4 text-sthira-text space-y-3">
               <h4 className="font-semibold">Google account</h4>
@@ -295,7 +300,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, onS
 
               {session?.status === 'unavailable' && (
                 <p className="text-sthira-text-muted">
-                  Configure a Firebase test project and Sthira session service to try sign-in on Linux.
+                  Team sign-in is unavailable in this build. Personal work remains available offline without an account.
                 </p>
               )}
 
@@ -511,48 +516,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, onS
             </section>
           )}
 
-          {/* Guarantees */}
-          <div className="space-y-3 pt-2">
-            <h5 className="font-bold text-xs uppercase tracking-wider text-[#6E6D66] dark:text-[#9E9C93]">
-              Architectural Guarantees
-            </h5>
-
-            <div className="flex items-start gap-3 p-3 rounded-xl bg-[#FAF8F3] dark:bg-[#161714] border border-[#E8E5DC] dark:border-[#2C2E27]">
-              <Shield className="w-4 h-4 text-[#2D5A27] dark:text-[#88D080] shrink-0 mt-0.5" />
-              <div>
-                <strong className="text-[#1E201C] dark:text-[#EDEAE2] font-semibold block mb-0.5">
-                  Anti-Laundering Trigger
-                </strong>
-                <span className="text-[#6E6D66] dark:text-[#9E9C93] leading-relaxed">
-                  Database trigger <code className="bg-[#EFECE4] dark:bg-[#252820] text-[#1E201C] dark:text-[#EDEAE2] px-1 py-0.5 rounded text-[11px]">nodes_origin_matches_authorship</code> strictly prohibits AI from forging human decisions.
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3 p-3 rounded-xl bg-[#FAF8F3] dark:bg-[#161714] border border-[#E8E5DC] dark:border-[#2C2E27]">
-              <Lock className="w-4 h-4 text-[#2B4C6F] dark:text-[#82B1FF] shrink-0 mt-0.5" />
-              <div>
-                <strong className="text-[#1E201C] dark:text-[#EDEAE2] font-semibold block mb-0.5">
-                  Verbatim Quote Anchoring
-                </strong>
-                <span className="text-[#6E6D66] dark:text-[#9E9C93] leading-relaxed">
-                  Claims survive only if verified directly against original text with exact boundary preservation.
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3 p-3 rounded-xl bg-[#FAF8F3] dark:bg-[#161714] border border-[#E8E5DC] dark:border-[#2C2E27]">
-              <HardDrive className="w-4 h-4 text-[#8C6D1F] dark:text-[#F3BA59] shrink-0 mt-0.5" />
-              <div>
-                <strong className="text-[#1E201C] dark:text-[#EDEAE2] font-semibold block mb-0.5">
-                  100% Local-First Storage
-                </strong>
-                <span className="text-[#6E6D66] dark:text-[#9E9C93] leading-relaxed">
-                  All knowledge resides in your local SQLite WAL database and human-readable Markdown files. Zero telemetry.
-                </span>
-              </div>
-            </div>
-          </div>
+          <section className="border-t border-sthira-border pt-4 space-y-2 text-sthira-text-muted leading-relaxed">
+            <h4 className="font-semibold text-sthira-text">Your data and AI</h4>
+            <p>Personal pages stay in your local vault. Explicit model requests send selected context to the configured provider, which may process it remotely. Review generated claims and citations before saving.</p>
+            <p>Personal backups exclude provider keys and account sessions. Keep a separate backup before moving to another device.</p>
+          </section>
         </div>
 
         {/* Footer */}

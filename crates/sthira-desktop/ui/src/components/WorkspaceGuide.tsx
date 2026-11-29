@@ -61,7 +61,8 @@ export function WorkspaceGuide({ entry, initialArticle, initialTour, onClose, on
   const headingId = useId();
   const bodyId = useId();
   const originalTopic = guideTopics[tour.topics[step]];
-  const topic = isPublicBeta() && tour.topics[step] === 'workflowSetup' ? {...originalTopic,text:'Enable Draft explicitly in Settings to create reviewed project outcomes. Capture and editing remain available offline.'} : originalTopic;
+  const topic = isPublicBeta() && tour.topics[step] === 'workflowSetup' ? {...originalTopic,text:'Enable Draft explicitly in Settings to create reviewed project outcomes. Capture and editing remain available offline.'}
+    : isPublicBeta() && tour.topics[step] === 'models' ? {...originalTopic,title:'Connect a model',text:'Connect and test a model for the guided project outcomes. Enable Draft explicitly to generate a case study or self-review from selected saved pages. Capture and editing work without AI setup.'} : originalTopic;
   const fallback = 'fallback' in topic ? topic.fallback : undefined;
   const title = mode === 'welcome' ? 'Welcome to Sthira' : mode === 'help' ? 'Workspace help' : mode === 'article' ? article?.title : topic.title;
   const stepDescription = mode === 'welcome' || mode === 'tour' ? bodyId : undefined;

@@ -278,8 +278,8 @@ describe('Knowledge Graph Fidelity & Interaction Tests', () => {
     expect(screen.getByText('Structured data, decisions, or custom entities')).toBeInTheDocument();
 
     // Viewport zoom toolbar
-    expect(screen.getByTitle('Zoom In')).toBeInTheDocument();
-    expect(screen.getByTitle('Zoom Out')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Zoom In' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Zoom Out' })).toBeInTheDocument();
     expect(screen.getByTitle('Fullscreen View')).toBeInTheDocument();
     expect(screen.getByTitle('Fit to View')).toBeInTheDocument();
     expect(screen.getByTitle('Reset View')).toBeInTheDocument();

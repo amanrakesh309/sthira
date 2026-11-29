@@ -13,7 +13,6 @@
 .sthira-home::before,
 .sthira-all-files::before,
 .project-overview-scroll::before,
-.settings-content-col::before,
 .focus-document-scroll::before,
 .earth-workspace::before {
   content: '';
@@ -30,7 +29,6 @@
 .sthira-home::after,
 .sthira-all-files::after,
 .project-overview-scroll::after,
-.settings-content-col::after,
 .focus-document-scroll::after,
 .focus-editor-contours,
 .earth-workspace::after {
@@ -64,9 +62,7 @@
   transform: scaleX(-1);
 }
 
-/* Keep scrolling flex children and modal layouts at their existing sizes. */
-.settings-content-col::before,
-.settings-content-col::after,
+/* Keep decorative workspace children out of flex sizing. */
 .earth-workspace::before,
 .earth-workspace::after { flex: none; }
 
@@ -90,7 +86,7 @@
 
 @media (max-width: 1000px) {
   .sthira-home::after, .sthira-all-files::after,
-  .project-overview-scroll::after, .settings-content-col::after,
+  .project-overview-scroll::after,
   .focus-document-scroll::after, .focus-editor-contours, .earth-workspace::after {
     height: 300px;
     width: min(40%, 360px);
@@ -101,7 +97,6 @@
   .sthira-home::before, .sthira-home::after,
   .sthira-all-files::before, .sthira-all-files::after,
   .project-overview-scroll::before, .project-overview-scroll::after,
-  .settings-content-col::before, .settings-content-col::after,
   .focus-document-scroll::before, .focus-document-scroll::after,
   .focus-editor-contours,
   .earth-workspace::before, .earth-workspace::after,

@@ -15,8 +15,8 @@
 /* Editorial Header Surface */
 .graph-header {
   background-color: var(--sthira-canvas);
-  border-bottom: 1px solid var(--sthira-border);
-  padding: 20px 32px 14px 32px;
+  border-bottom: 0;
+  padding: 32px 32px 20px;
   position: relative;
   z-index: 20;
   flex-shrink: 0;
@@ -61,11 +61,11 @@
 
 .graph-title {
   font-family: var(--sthira-font-editorial);
-  font-size: 30px;
-  font-weight: 700;
+  font-size: clamp(28px, 2.5vw, 38px);
+  font-weight: 600;
   line-height: 1.15;
   color: var(--sthira-text);
-  letter-spacing: -0.015em;
+  letter-spacing: -.025em;
   margin: 0;
 }
 
@@ -89,10 +89,10 @@
 }
 
 .graph-subtitle {
-  font-family: var(--sthira-font-ui);
-  font-size: 13px;
+  font-family: var(--sthira-font-editorial);
+  font-size: 17px;
   color: var(--sthira-text-muted);
-  margin-top: 4px;
+  margin-top: 8px;
   margin-bottom: 0;
 }
 
@@ -103,9 +103,13 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  padding: 10px 32px;
-  background-color: var(--sthira-canvas);
-  border-bottom: 1px solid var(--sthira-border);
+  padding: 12px 16px;
+  margin: 0 24px 16px;
+  background-color: var(--sthira-document-surface);
+  border: 1px solid var(--sthira-border);
+  border-radius: 16px;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--sthira-text) 5%, transparent);
+  flex-shrink: 0;
   position: relative;
   z-index: 19;
 }
@@ -133,9 +137,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 13px;
+  padding: 8px 14px;
+  min-height: 40px;
   border-radius: 9999px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   border: 1px solid var(--sthira-border);
   background-color: var(--sthira-surface);
@@ -191,8 +196,9 @@
 }
 
 .graph-search-input {
-  padding: 6px 34px 6px 32px;
-  font-size: 12px;
+  padding: 8px 34px 8px 32px;
+  min-height: 40px;
+  font-size: 13px;
   border-radius: 9999px;
   border: 1px solid var(--sthira-border);
   background-color: var(--sthira-surface);
@@ -300,7 +306,7 @@
   align-items: flex-start;
   gap: 12px;
   margin-bottom: 8px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .graph-legend-row:last-child {
@@ -364,7 +370,7 @@
 }
 
 .graph-zoom-text {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   font-family: var(--sthira-font-mono);
   color: var(--sthira-text);
@@ -431,4 +437,13 @@ html[data-theme="dark"] .graph-minimap {
   box-shadow: 0 12px 32px rgba(30, 32, 28, 0.12);
   padding: 16px;
   backdrop-filter: blur(8px);
+}
+
+@media (max-width: 900px) {
+  .graph-header { padding: 24px 20px 16px; }
+  .graph-toolbar { margin: 0 16px 12px; }
+  .graph-actions-group { flex-wrap: wrap; }
+  .graph-search-input:focus { width: 210px; }
+  .graph-legend-card { left: 16px; bottom: 100px; width: min(300px, calc(100% - 32px)); }
+  .graph-viewport-toolbar { right: 16px; bottom: 16px; }
 }

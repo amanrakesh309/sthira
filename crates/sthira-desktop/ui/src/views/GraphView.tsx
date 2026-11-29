@@ -1189,6 +1189,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
             <button
               type="button"
               onClick={zoomOut}
+              aria-label="Zoom Out"
               title="Zoom Out"
               className="graph-zoom-btn"
             >
@@ -1204,6 +1205,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
             <button
               type="button"
               onClick={zoomIn}
+              aria-label="Zoom In"
               title="Zoom In"
               className="graph-zoom-btn"
             >

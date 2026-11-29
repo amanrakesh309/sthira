@@ -1,0 +1,39 @@
+# Sthira changelog
+
+## 0.1.0 — Unreleased personal beta
+
+This describes the current development candidate. A public release has not been approved.
+
+### Added
+
+- Personal pages and projects, references, backlinks and search of saved knowledge.
+- Reviewed local Markdown/text import.
+- Guided technical case studies and performance self-reviews from explicitly selected saved pages.
+- First-outcome onboarding with model connection testing and explicit Draft opt-in.
+- Personal backup and restore into a new empty folder, excluding credentials.
+- Native secure storage for provider and search keys, with migration failure and retry.
+- File, View and Help menus, with standard Edit and Window menus on macOS.
+- Account and device explanations, offline documentation and this changelog in Help.
+- Branded sprout application icons and a Linux launcher entry matched to the application window.
+
+### Improved
+
+- Settings groups workspace controls separately from app and data information, in a responsive paper dialog with calmer model rows and consistent typography.
+- Outcome instructions require support for each factual clause and distinguish requirements from measured results.
+- Ollama structured requests send the JSON schema and request non-thinking output.
+- Linux packaging and macOS app/DMG candidate builds include validation and checksums.
+
+### Current limits
+
+- Personal vaults do not automatically sync between devices. Backup/restore transfers a snapshot; later changes do not merge or sync.
+- Cloud model requests need connectivity. Output accuracy and response times vary; human evidence review remains necessary.
+- macOS candidates need hands-on acceptance, Developer ID signing and notarization before public distribution. Windows is deferred.
+
+### Outside the personal beta
+
+Team sign-in, shared workspaces and co-editing, agents and external MCP connections, web Research/Plan,
+background trackers, document chat and AI editing, graph/canvas editing and custom object/template
+management remain development features. They are not public-beta promises. Personal cloud sync and
+additional sign-in providers are not available.
+
+See the [user guide](docs/user-guide.md) for using the personal beta and its device/recovery limits.

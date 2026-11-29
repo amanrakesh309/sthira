@@ -217,6 +217,8 @@
 .workspace-guide-topics + .workspace-guide-topics { margin-top: 16px; }
 .workspace-help-article { overflow-wrap: anywhere; color: var(--sthira-text); }
 .workspace-help-article > * + * { margin-top: 12px; }
+.workspace-help-article h2 { margin-top: 24px; font-size: 19px; font-weight: 600; line-height: 1.4; }
+.workspace-help-article h3 { margin-top: 20px; font-size: 15px; font-weight: 600; line-height: 1.5; }
 .workspace-help-article :is(ul, ol) { padding-inline-start: 24px; }
 .workspace-help-article ul { list-style: disc; }
 .workspace-help-article ol { list-style: decimal; }

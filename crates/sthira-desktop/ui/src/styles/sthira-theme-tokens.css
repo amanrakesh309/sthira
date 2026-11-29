@@ -36,6 +36,7 @@
   --sthira-danger: #9D3F36;
   --sthira-focus: #6E835C;
   --sthira-shadow-popover: 0 12px 36px rgba(30,32,28,.12), 0 2px 8px rgba(30,32,28,.06);
+  --sthira-shadow-dialog: 0 24px 80px rgba(30,32,28,.18), 0 4px 16px rgba(30,32,28,.08);
   --sthira-radius-sm: 8px;
   --sthira-radius-md: 12px;
   --sthira-radius-lg: 16px;
@@ -94,6 +95,7 @@ html.dark, html[data-theme="dark"] {
   --sthira-danger: #ED9C91;
   --sthira-focus: #A1BE8B;
   --sthira-shadow-popover: 0 12px 36px rgba(0,0,0,.38), 0 2px 8px rgba(0,0,0,.24);
+  --sthira-shadow-dialog: 0 24px 80px rgba(0,0,0,.5), 0 4px 16px rgba(0,0,0,.24);
 }
 
 /* Opt-in primitives, not a global reset. Adopt incrementally to avoid regressions. */

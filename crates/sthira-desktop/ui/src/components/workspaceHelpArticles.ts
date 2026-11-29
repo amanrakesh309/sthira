@@ -1,4 +1,6 @@
 import { isPublicBeta } from '../releaseProfile';
+import userGuide from '../../../../../docs/user-guide.md?raw';
+import changelogGuide from '../../../../../CHANGELOG.md?raw';
 import betaGuide from '../../../../../docs/features/public-beta.md?raw';
 import firstUseGuide from '../../../../../docs/features/first-use.md?raw';
 import teamRecoveryGuide from '../../../../../docs/features/shared-workspace-backups.md?raw';
@@ -8,7 +10,7 @@ import migrationGuide from '../../../../../docs/features/migration.md?raw';
 import proposalGuide from '../../../../../docs/features/agent-workflow-proposals.md?raw';
 import permissionsGuide from '../../../../../docs/features/shared-resource-permissions.md?raw';
 
-export type HelpDestination = 'models' | 'workflows' | 'search' | 'agents' | 'vault';
+export type HelpDestination = 'models' | 'workflows' | 'search' | 'agents' | 'vault' | 'account';
 
 export function helpSection(document: string, heading: string) {
   const lines = document.split(/\r?\n/);
@@ -23,6 +25,9 @@ function article(title: string, guide = helpGuide, location?: { destination: Hel
 }
 
 export const helpArticles = {
+  documentation: { title: 'Sthira user guide', location: undefined, markdown: userGuide.replace(/^# [^\n]+\n+/, '') },
+  accounts: article('Accounts and devices', userGuide, {destination: 'account', label: 'Open Account & devices'}, ['Accounts and devices', 'Move to another device']),
+  changelog: { title: "What's new", location: undefined, markdown: changelogGuide.replace(/^# [^\n]+\n+/, '') },
   first_outcome: article('First project outcome', firstUseGuide, undefined, ['Start and resume', 'Choose knowledge', 'Connect a model', 'Review and export', 'Persistence and scope']),
   basics: isPublicBeta() ? article('Personal public beta', betaGuide, undefined, ['Included work','Deferred features','Existing data and recovery']) : article('Workspace basics'),
   pages: article('Pages and tabs'),
@@ -45,7 +50,7 @@ export const helpArticles = {
   workspaces: article('Shared workspaces and roles'),
 };
 export type HelpArticleId = keyof typeof helpArticles;
-const betaArticleIds = new Set(['first_outcome','basics','pages','connections','models','import','backup','privacy','shortcuts']);
+const betaArticleIds = new Set(['documentation','accounts','changelog','first_outcome','basics','pages','connections','models','import','backup','privacy','shortcuts']);
 export const helpArticleIds = (Object.keys(helpArticles) as HelpArticleId[]).filter(id => !isPublicBeta() || betaArticleIds.has(id));
 
 export function isHelpArticleId(value: string): value is HelpArticleId {
@@ -63,6 +68,10 @@ const articleSources: Record<string, HelpArticleId> = {
   'migration.md': 'import',
   'cli-and-mcp.md': 'cli',
   'document-tabs.md': 'pages',
+  'docs/user-guide.md': 'documentation',
+  'user-guide.md': 'documentation',
+  '../CHANGELOG.md': 'changelog',
+  'CHANGELOG.md': 'changelog',
   'shared-workspace-backups.md': 'teamRecovery',
   'shared-resource-permissions.md': 'permissions',
 };

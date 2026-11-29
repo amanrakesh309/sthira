@@ -1,6 +1,6 @@
 import { isPublicBeta } from '../releaseProfile';
 import { useEffect, useRef, useState } from 'react';
-import { Check, Info, Plus, RefreshCw, Server } from 'lucide-react';
+import { Check, Info, Plus, RefreshCw, Server, Sprout } from 'lucide-react';
 import {
   deleteModel, deleteProvider, discoverProviderModels, saveProvider, setDefaultModel,
   toggleModel, updateModelSearchCapability, upsertModel,
@@ -32,7 +32,7 @@ function ModelRow({ model, provider, run }: { model: ProviderModelEntry; provide
         <div><dt>Structured output</dt><dd>{model.supports_structured_output ? 'Enabled in catalog' : 'Not enabled in catalog'}</dd></div>
         <div><dt>Web grounding</dt><dd>{({ native: 'Native grounding', agentic_tool_call: 'Tool calling', engine_augmented_only: 'Sources supplied by Sthira', unsupported: 'Not enabled' })[model.web_search_capability || 'engine_augmented_only']}</dd></div>
       </dl>
-      <p className="ai-helper">Context is how much text a model can work with at once. Catalog values may be estimates; the context configured in your AI app can be smaller. A local connection can forward requests to a cloud service. Search availability is configured separately in Web Search.</p>
+      <p className="ai-helper">Context is how much text a model can work with at once. Catalog values may be estimates; the context configured in your AI app can be smaller. A local connection can forward requests to a cloud service. {isPublicBeta() ? 'Web research is deferred in this personal beta.' : 'Search availability is configured separately in Web Search.'}</p>
       <details className="ai-model-controls"><summary>Model controls</summary>
 {!isPublicBeta() &&         <label>Web search support<select data-testid={`select-capability-${model.id}`} aria-label={`Web Search Support for ${model.display_name}`} value={model.web_search_capability || 'engine_augmented_only'} onChange={event => run(() => updateModelSearchCapability(model.id, event.target.value as WebSearchCapability))}>
           <option value="native">Native grounding</option><option value="agentic_tool_call">Tool calling</option><option value="engine_augmented_only">Sources supplied by Sthira</option><option value="unsupported">Not enabled</option>
@@ -86,7 +86,7 @@ function ConnectionCard({ provider, run }: { provider: ProviderEntry; run: Run }
   const available = models?.filter(item => !provider.models.some(saved => saved.model_identifier === item.model_identifier)) || [];
   const visible = provider.models.filter(model => `${model.display_name} ${model.model_identifier}`.toLowerCase().includes(query.toLowerCase()));
   return <section className="settings-provider-card ai-connection" aria-label={`${provider.display_name} connection`}>
-    <div className="ai-section-heading"><div className="ai-connection-name"><Server size={20} /><div><h4>{provider.display_name}</h4><p>{provider.models.length} {provider.models.length === 1 ? 'model' : 'models'} added{!provider.is_enabled ? ' · Connection disabled' : ''}</p></div></div>
+    <div className="ai-section-heading"><div className="ai-connection-name"><span className="ai-connection-symbol"><Server size={21} aria-hidden="true" /></span><div><h4>{provider.display_name}</h4><p>{provider.models.length} {provider.models.length === 1 ? 'model' : 'models'} added{!provider.is_enabled ? ' · Connection disabled' : ''}</p></div></div>
       <span className={`ai-connection-status ${status === 'error' ? 'ai-error' : ''}`} role="status">{({ unchecked: 'Not checked', checking: 'Checking…', reached: 'Server reached', error: 'Check failed' })[status]}</span></div>
     <details className="ai-connection-settings"><summary>Connection settings &amp; models</summary>
       <div className="ai-form-grid"><label className="ai-field-wide">Server address<input type="url" value={url} spellCheck={false} onChange={event => { invalidate(); setUrl(event.target.value); }} /></label>
@@ -129,7 +129,7 @@ export function AIModelsSettings({ providers, loading, reload, onCatalogChanged 
     {message && <p className="ai-feedback"><Check size={15} aria-hidden="true" /><span role="status">{message}</span></p>}
     {error && <p className="ai-error" role="alert">{error}</p>}
     {loading && !providers.length ? <p role="status" className="ai-helper">Loading connections…</p> : <>
-      {!providers.length && !adding && <div className="ai-empty-state"><span className="ai-empty-icon"><Server size={24} /></span><h4>Set up AI when you’re ready</h4><p>Connect Ollama, LM Studio, or another AI service.<br />Your notes work without an AI connection.</p><button type="button" className="settings-btn-primary" onClick={() => setAdding(true)}>Set up AI</button></div>}
+      {!providers.length && !adding && <div className="ai-empty-state"><span className="ai-empty-icon"><Sprout size={25} strokeWidth={1.6} aria-hidden="true" /></span><h4>Set up AI when you’re ready</h4><p>Bring a model from Ollama, LM Studio, or a cloud provider. Your notes stay useful without one.</p><button type="button" className="settings-btn-primary" onClick={() => setAdding(true)}>Set up AI</button></div>}
       {adding && <GuidedConnectionSetup providers={providers} onCancel={() => setAdding(false)} onSaved={async () => { await changed(); setAdding(false); setMessage('Connection saved.'); }} />}
       <fieldset disabled={busy} className="ai-connections" aria-label="Saved AI connections">{providers.map(provider => <ConnectionCard key={provider.id} provider={provider} run={run} />)}</fieldset>
       {providers.length > 0 && <p className="ai-helper ai-page-note">Use the information button to see model details and guidance on working with its context limit.</p>}

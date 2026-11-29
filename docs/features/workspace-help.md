@@ -2,6 +2,19 @@
 
 Sthira can open these articles without a network connection or a model. Help searches the bundled article text and tour topics.
 
+## Documentation and updates
+
+Use Help → Sthira user guide for the bundled personal-work guide and Help → What's new for the
+candidate changelog. Settings → Help & updates opens the same offline articles. Help search includes
+their full text. Settings → Account & devices explains optional Google sign-in, the collaboration
+pilot and the absence of personal automatic sync. Signing in is not Gmail access or a personal
+vault backup. Manual backup/restore transfers a snapshot without ongoing sync or merging.
+
+The native File/View/Help menus open existing UI surfaces. Menus preserve active dialogs and draft
+context; Close window and Quit use the existing save handshake. On macOS, Settings/Quit remain in
+the Sthira app menu, with standard Edit/Window menus. Ctrl/Command+Shift+W closes the window while
+Ctrl/Command+W stays available for document tabs. Platform menu acceptance remains separate.
+
 ## Workspace basics
 
 The desktop app offers its welcome once, then offers a short tour the first time you open each app screen. Use **Show page tour** in the sidebar or **Show Settings tour** in Settings to replay it. Close or skip a tour and continue where you left off.

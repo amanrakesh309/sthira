@@ -2,15 +2,25 @@
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
     "active": true,
-    "targets": ["deb"],
+    "targets": [
+      "deb"
+    ],
     "linux": {
       "deb": {
-        "depends": ["libc6 (>= 2.39)"]
+        "depends": [
+          "libc6 (>= 2.39)"
+        ],
+        "desktopTemplate": "linux/sthira.desktop"
       }
     },
     "category": "Productivity",
     "shortDescription": "A local-first workspace for reusable project knowledge",
     "longDescription": "Capture notes, connect project knowledge, and develop reviewed research, plans, and drafts in a local-first desktop workspace. AI connections are optional and configured by the user.",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"]
+    "icon": [
+      "icons/128x128.png",
+      "icons/icon.png",
+      "icons/32x32.png",
+      "icons/128x128@2x.png"
+    ]
   }
 }

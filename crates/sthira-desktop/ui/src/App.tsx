@@ -1,3 +1,4 @@
+import { useApplicationMenu } from './hooks/useApplicationMenu';
 import { confirmCloseAfterSaving } from './closeGuard';
 import { isPublicBeta } from './releaseProfile';
 import { AgentTasksProvider } from './context/AgentTasksContext';
@@ -836,6 +837,22 @@ const WorkspaceApp: React.FC = () => {
     setCurrentView('agent');setAgentRunToOpen(id);setProjectReturnId(null);setActiveArtifactId(null);setActiveProjectId(null);setActiveObjectTypeId(null);setTaskCenterOpen(false);
   }); },[navigate]);
   useEffect(()=>{if(isPublicBeta())return;const open=()=>setTaskCenterOpen(true);const run=(event:Event)=>{const id=(event as CustomEvent<string>).detail;if(typeof id==='string')openAgentRun(id);};window.addEventListener(OPEN_AGENT_TASKS,open);window.addEventListener('sthira:open-agent-run',run);return()=>{window.removeEventListener(OPEN_AGENT_TASKS,open);window.removeEventListener('sthira:open-agent-run',run);};},[openAgentRun]);
+  useApplicationMenu(action => {
+    const helpAction = ['help', 'documentation', 'shortcuts', 'changelog'].includes(action);
+    const modals = Array.from(document.querySelectorAll('[aria-modal="true"]'));
+    // Menus cannot navigate behind an active form or dismiss an unsaved dialog.
+    if (modals.some(modal => !modal.classList.contains('settings-modal-dialog') && !modal.classList.contains('workspace-guide-layer'))) return;
+    if (modals.length && !helpAction) return;
+    if (helpAction) {
+      setHelpArticle(action === 'help' ? undefined : action as HelpArticleId);
+      setGuideEntry('help');
+    } else if (action === 'search') setIsSearchOpen(true);
+    else {
+      setSettingsSection(action === 'appearance' ? 'appearance' : 'models');
+      setSettingsTabRequest(request => request + 1);
+      setIsSettingsOpen(true);
+    }
+  });
   return (
     <div className="sthira-shell flex h-screen w-screen overflow-hidden" onClickCapture={event => { newTabIntent.current = event.ctrlKey || event.metaKey; }} onKeyDownCapture={event => { if(event.key === 'Enter') newTabIntent.current = event.ctrlKey || event.metaKey; }}>
       {/* Step 2: Left Hierarchy Sidebar */}
@@ -1206,6 +1223,9 @@ const WorkspaceApp: React.FC = () => {
         tabRequest={settingsTabRequest}
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
+        googleSession={googleSession}
+        onOpenAccount={() => { if (!isPublicBeta()) { setIsSettingsOpen(false); setIsAccountOpen(true); } }}
+        onOpenHelp={article => { setHelpArticle(article); setGuideEntry('help'); }}
         onOpenTour={() => openPageTour('settings')}
         onVaultMutated={loadState}
         onBeforeBackup={() => beforeLeaveRef.current ? beforeLeaveRef.current() : Promise.resolve(true)}
