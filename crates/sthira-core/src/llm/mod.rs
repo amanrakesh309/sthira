@@ -133,7 +133,10 @@ impl ModelProvider for OllamaProvider {
             "model": self.model_name,
             "system": augmented_system,
             "prompt": user_prompt,
-            "format": "json",
+            // These calls return a validated structure, rather than a reasoning stream.
+            // Ollama maps false to the lowest level for models that cannot disable thinking.
+            "format": schema,
+            "think": false,
             "stream": false
         });
 

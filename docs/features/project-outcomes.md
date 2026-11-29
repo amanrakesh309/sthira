@@ -42,6 +42,29 @@ body and bounded structured output. Source selection is limited to current membe
 snippets; connected-only pages must be attached explicitly. The workflow initially targets personal
 Linux desktop acceptance. Live-provider output quality remains a separate release-candidate check.
 
+## Opt-in actual local-model checks
+
+With Ollama already running and the chosen model installed, run from the repository root:
+
+```sh
+qa_outcomes_dir="$(mktemp -d "${TMPDIR:-/tmp}/sthira-live-outcomes.XXXXXX")"
+STHIRA_LIVE_PROVIDER=1 STHIRA_LIVE_QA_DIR="$qa_outcomes_dir" \
+  STHIRA_LIVE_MODEL='qwen3:4b' STHIRA_LIVE_PROTOCOL=ollama \
+  cargo test -p sthira-core --test live_project_outcomes_test -- \
+  --ignored --exact local_model_generates_reviewable_case_study_and_self_review --nocapture
+```
+
+This retained synthetic fixture refuses nonempty directories, downloads nothing, uses real local
+inference, and never reads the owner's vault. It checks source-free first-use testing, both outcomes,
+explicit review/edit/save, lineage, attributed Markdown export, reopening and stale-source refusal.
+It fails if either outcome or the connection test fails. Logs/JSON/exports stay in the external QA
+directory; inspect the actual prose for evidence, metrics and ownership before accepting quality.
+The reported compiled source hashes identify adapter/outcome changes beyond the recorded Git revision.
+
+`STHIRA_LIVE_PROTOCOL=openai_compatible` uses the loopback `/v1` adapter. A passing run against
+Ollama's compatibility API would not establish actual OpenAI or LM Studio acceptance. GUI and
+native credential storage are separate checks; this harness uses an isolated in-memory key store.
+
 ## Interface direction
 
 Reuse the established Warm Stone/Forest Sage tokens: warm background `#FAF8F3`, paper `#FFFFFF`,
