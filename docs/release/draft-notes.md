@@ -30,6 +30,14 @@ Use the ARM64 candidate for an Apple silicon Mac and x86_64 for an Intel Mac. Ea
 
 Core generation tests in that run use synthetic fixtures. These results do not establish actual-model output quality, interactive WebView rendering, Finder/Gatekeeper acceptance or a clean-machine upgrade.
 
+Follow-up Linux engine checks found a local Ollama structured-generation issue. Sending the full
+schema and disabling thinking fixed the observed connection-test timeout. Full real-model acceptance
+still fails: `qwen3:4b` timed out for both outcomes; `lfm3:latest` timed out for the case study and
+returned a self-review rejected by content validation. No outcome page was saved. These checks use
+synthetic sources and actual local inference; they do not establish native GUI or cloud acceptance.
+The attached `3286117` candidates predate this adapter fix. Rebuild and revalidate the accepted
+source before replacing assets or publishing this draft.
+
 ## Deferred from this beta
 
 Team accounts/collaboration, agents and external MCP connections, web Research/Plan, background trackers, document chat and AI editing, graph/canvas editing, custom object/template management and app-managed local Resume packs remain available in development builds. Public-beta gates preserve their saved data and preferences. Windows comes later.

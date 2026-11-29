@@ -57,6 +57,45 @@ draft while any mandatory check is unresolved. Candidate CI does not create tags
 
 See [GitHub release management](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository).
 
+## Prepare a Mac mini for private acceptance
+
+On the actual Mac, confirm `uname -m` and `sw_vers` and check memory in About This Mac. An Apple
+silicon Mac uses the arm64 candidate. Record the actual OS and hardware with the tested source
+revision; one newer Mac does not establish Intel or minimum-macOS interactive support.
+
+Open this repository in Codex on the Mac. The Linux development session does not automatically
+control that machine. For native GUI testing, enable Computer Use in the Mac app's settings if
+available, grant macOS Screen Recording and Accessibility permissions, and approve Sthira for the
+test. See the [current Computer Use setup](https://learn.chatgpt.com/docs/computer-use).
+
+Use a separate macOS test account and a fresh `STHIRA_VAULT_DIR` for synthetic notes and keys.
+Run the acceptance list below against the exact downloaded candidate or locally built revision.
+An installed candidate does not need Rust or Node. Building from source requires the toolchain
+above (CI currently uses Node 22 and Rust 1.99). Private source builds can be tested before Apple
+Developer Program enrollment; downloaded ad-hoc candidates may be blocked by Gatekeeper. Do not
+disable Gatekeeper or strip quarantine to turn that into an acceptance pass.
+
+## Prepare signing and notarization
+
+Public distribution requires [Apple Developer Program enrollment](https://developer.apple.com/programs/enroll/).
+The account holder completes enrollment, payment and two-factor authentication. Then create a
+[Developer ID Application certificate](https://developer.apple.com/help/account/certificates/create-developer-id-certificates)
+and retain its private key in the Mac's Keychain. Install/select Xcode tools and check
+`xcode-select -p` and `xcrun --find notarytool` on that Mac.
+
+Only the nonsecret Team ID, certificate identity name and chosen Keychain profile name are needed
+to coordinate a signing run. Store notarization credentials interactively on the Mac with
+`xcrun notarytool store-credentials "sthira-notary"`; follow Apple's prompts there. Apple ID
+passwords, app-specific passwords, certificate private keys and API key files must stay local.
+An App Store Connect API key is an alternative local credential; do not paste its contents in chat.
+See Apple's [notarization workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow).
+
+Rebuild the accepted source with Developer ID signing, verify the identity and hardened-runtime
+configuration, submit for notarization and require an Accepted result. Staple and validate the app
+and DMG, regenerate distributable ZIPs/checksums after stapling, and repeat quarantined-download
+Gatekeeper and native acceptance before replacing draft assets. The existing ad-hoc assets do not
+become signed/notarized through enrollment alone.
+
 ## Vaults and credentials
 
 Fresh Mac installs use `~/Library/Application Support/app.sthira.desktop/vault`. An existing

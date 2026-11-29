@@ -60,6 +60,14 @@ real-provider outcome quality, locked-Keychain recovery,
 file-panel behavior, editor shortcuts/quit, signing and notarization remain open. See
 [Mac acceptance](release/macos-beta.md). Windows remains deferred.
 
+The unpublished [GitHub draft](https://github.com/amanrakesh309/sthira/releases/tag/untagged-2f5e23db0883b03dab46)
+holds the tested `3286117` Mac candidates and release notes; this does not close L07 or L09.
+Follow-up actual local Ollama checks use a synthetic Engine/SQLite journey, separate from GUI
+acceptance. An adapter schema/non-thinking correction fixes the observed connection-test timeout,
+but Qwen's full outcomes time out; LFM's case study times out and its self-review fails content
+validation. No outcome page is saved. Reliable actual-model outcomes remain a P0 gate. The draft
+assets predate that correction and need a fresh exact-source build/validation before publication.
+
 ## Outcome contract for L05
 
 1. Choose a project and explicitly select its saved pages. Show titles, scope and revisions before

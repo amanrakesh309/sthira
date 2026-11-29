@@ -119,3 +119,14 @@ The temporary audit reports and screenshots were removed at the owner's request.
   AppKit termination and forced termination cannot be certified by Linux handshake tests.
   Signing/notarization and authenticated delivery remain open. See [Mac acceptance](release/macos-beta.md).
   Windows implementation is deferred by the owner.
+- **Actual-provider guided outcomes:** the opt-in `live_project_outcomes_test` uses a fresh synthetic
+  vault and an explicitly selected installed loopback model, with real inference and no fake fallback.
+  Native Ollama structured calls now send the supplied JSON schema and request non-thinking output.
+  This fixes the observed Qwen connection-test timeout, but `qwen3:4b` still timed out at 180 seconds
+  for both full outcomes on this Linux host. `lfm3:latest` passed its connection test but its case
+  study timed out at 180 seconds and its self-review was rejected for unsupported paragraph content.
+  Neither model saved an outcome page. A healthy connection does not certify outcome speed or
+  quality. Do not recommend either tested model for this journey based on these checks. Native GUI,
+  LM Studio and actual cloud-provider outcome
+  acceptance remain separate and unverified. The draft's `3286117` Mac assets predate this adapter
+  change and require rebuilding/revalidation before publication.
