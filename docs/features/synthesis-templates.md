@@ -4,7 +4,9 @@ Synthesis templates are reusable starting structures for Research, Plan, and opt
 
 ## Managing templates
 
-Open **Settings → Templates**. The manager can:
+In a development build, open **Settings → Templates**. Template management stays deferred in the personal public beta. The library is a table of names, workflows, built-in/custom types, active/default/archived states, saved update dates and revisions. Dates are local to the device; missing dates display a dash. Preview opens the rendered structure below the table, with focus returned to its row when closed. Row actions open a keyboard-accessible menu; Escape closes that menu before Settings. A narrow window scrolls the table horizontally inside its own region.
+
+The manager can:
 
 - filter by Research, Plan, Capture, or All and show archived entries;
 - preview the rendered Markdown with an example title;

@@ -18,6 +18,7 @@ This describes the current development candidate. A public release has not been 
 
 ### Improved
 
+- Development Settings templates use a table with status, saved update dates, row actions and on-demand previews.
 - Settings groups workspace controls separately from app and data information, in a responsive paper dialog with calmer model rows and consistent typography.
 - Outcome instructions require support for each factual clause and distinguish requirements from measured results.
 - Ollama structured requests send the JSON schema and request non-thinking output.

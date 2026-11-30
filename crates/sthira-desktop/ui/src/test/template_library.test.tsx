@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../api/ipc', async (importOriginal) => {
   const original = await importOriginal<typeof import('../api/ipc')>();
@@ -8,6 +8,7 @@ vi.mock('../api/ipc', async (importOriginal) => {
 });
 
 import { TemplateLibraryManager } from '../components/TemplateLibraryManager';
+import { ModelSettingsModal } from '../components/ModelSettingsModal';
 import { CaptureTemplateDialog } from '../components/CaptureTemplateDialog';
 import {
   createSynthesisTemplate, deleteSynthesisTemplate, listSynthesisTemplates,
@@ -15,6 +16,7 @@ import {
 } from '../api/synthesisTemplates';
 
 beforeEach(() => localStorage.clear());
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 describe('template library (browser fixture)', () => {
   it('lists built-ins, filters by workflow, and previews rendered structure', async () => {
@@ -29,6 +31,10 @@ describe('template library (browser fixture)', () => {
     const preview = await screen.findByTestId('template-preview-body');
     expect(preview.textContent).toContain('Example page title');
     expect(preview.textContent).toContain('MVP scope');
+    expect(screen.getByTestId('template-preview')).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Close preview' }));
+    expect(screen.queryByTestId('template-preview')).not.toBeInTheDocument();
+    expect(screen.getByTestId('template-preview-plan-mvp-roadmap')).toHaveFocus();
   });
 
   it('creates, edits, duplicates, defaults, archives, and deletes a custom template', async () => {
@@ -49,6 +55,7 @@ describe('template library (browser fixture)', () => {
     expect(created.is_builtin).toBe(false);
     expect(created.version).toBe(1);
 
+    await user.click(screen.getByTestId(`template-actions-${created.id}`));
     await user.click(screen.getByTestId(`template-edit-${created.id}`));
     const name = screen.getByTestId('template-name');
     await user.clear(name);
@@ -58,17 +65,20 @@ describe('template library (browser fixture)', () => {
     expect(edited.name).toBe('Roots and Reason v2');
     expect(edited.version).toBe(2);
 
+    await user.click(screen.getByTestId(`template-actions-${created.id}`));
     await user.click(screen.getByTestId(`template-default-${created.id}`));
     await waitFor(async () => {
       const rows = await listSynthesisTemplates('research');
       expect(rows.filter(t => t.is_default)).toHaveLength(1);
     });
 
+    await user.click(screen.getByTestId(`template-actions-${created.id}`));
     await user.click(screen.getByTestId(`template-duplicate-${created.id}`));
     const copy = (await listSynthesisTemplates('research')).find(t => t.name === 'Roots and Reason v2 (copy)')!;
     expect(await screen.findByTestId(`template-list-item-${copy.id}`)).toHaveTextContent('Roots and Reason v2 (copy)');
 
     vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await user.click(screen.getByTestId(`template-actions-${created.id}`));
     await user.click(screen.getByTestId(`template-archive-${created.id}`));
     await waitFor(async () => {
       const rows = await listSynthesisTemplates('research');
@@ -76,11 +86,45 @@ describe('template library (browser fixture)', () => {
     });
     await user.click(screen.getByLabelText(/Show archived/i));
     expect(await screen.findByText('Archived')).toBeInTheDocument();
+    await user.click(screen.getByTestId(`template-actions-${created.id}`));
     await user.click(screen.getByTestId(`template-delete-${created.id}`));
     await waitFor(async () => {
       const rows = await listSynthesisTemplates('research', { includeArchived: true });
       expect(rows.some(t => t.id === created.id)).toBe(false);
     });
+  });
+
+  it('shows a semantic table with saved dates and no invented date for unknown timestamps', async () => {
+    const created = await createSynthesisTemplate({ name: 'Saved structure', target_mode: 'plan', description: 'A custom project plan.', template_skeleton_md: '# {{title}}', guidance: '' });
+    render(<TemplateLibraryManager />);
+    const row = await screen.findByTestId(`template-list-item-${created.id}`);
+    const table = screen.getByRole('table', { name: 'Templates' });
+    expect(within(table).getAllByRole('columnheader').map(header => header.textContent)).toEqual(['Template', 'Workflow', 'Type', 'Status', 'Updated', 'Actions']);
+    expect(within(row).getByRole('rowheader')).toHaveTextContent('Saved structure');
+    expect(within(row).getByText('Custom')).toBeInTheDocument();
+    expect(within(row).getByText('Active')).toBeInTheDocument();
+    expect(row.querySelector('time')).toHaveAttribute('datetime', new Date(created.updated_at).toISOString());
+    const builtin = screen.getByTestId('template-list-item-research-deep-dive');
+    expect(builtin.querySelector('time')).toBeNull();
+    expect(within(builtin).getByLabelText('Update date unavailable')).toHaveTextContent('—');
+    expect(screen.queryByTestId('template-preview')).not.toBeInTheDocument();
+  });
+
+  it('closes a row action menu with Escape while keeping Settings open and restoring focus', async () => {
+    vi.stubEnv('VITE_STHIRA_PUBLIC_BETA', '');
+    const user = userEvent.setup(), close = vi.fn();
+    render(<ModelSettingsModal isOpen initialTab="templates" onClose={close} onVaultMutated={vi.fn()} />);
+    const trigger = await screen.findByRole('button', { name: 'Actions for Research: Deep Dive' });
+    trigger.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(await screen.findByRole('menu')).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Duplicate' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(close).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    expect(close).toHaveBeenCalledOnce();
   });
 
   it('rejects stale edits, blank names, and oversized skeletons in the domain layer', async () => {

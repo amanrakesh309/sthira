@@ -1,7 +1,8 @@
 import { ContextInfo } from './ContextInfo';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { DirectoryMenu, type DirectoryMenuItem } from './DirectoryMenu';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Archive, Copy, Eye, FileText, LibraryBig, Pencil, Plus, RotateCcw, Star, Trash2, X, CheckCircle2, AlertTriangle,
+  Archive, Copy, Eye, FileText, MoreHorizontal, Pencil, Plus, RotateCcw, Star, Trash2, X, CheckCircle2, AlertTriangle,
 } from 'lucide-react';
 import { FormattedMarkdownView } from './FormattedMarkdownView';
 import {
@@ -38,6 +39,7 @@ export function TemplateLibraryManager() {
   const [notice, setNotice] = useState('');
   const [pending, setPending] = useState(false);
   const [editor, setEditor] = useState<Editor>(null);
+  const previewRef = useRef<HTMLElement>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [pageSize, setPageSize] = useState(50);
 
@@ -81,6 +83,12 @@ export function TemplateLibraryManager() {
     [templates, filter]
   );
   const preview = templates.find(template => template.id === previewId) || null;
+  useEffect(() => {
+    if (!preview) return;
+    previewRef.current?.focus({ preventScroll: true });
+    previewRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+  }, [preview?.id]);
+
   const defaults = useMemo(() => ({
     research: templates.find(template => template.target_mode === 'research' && template.is_default && template.archived_at === null) || null,
     plan: templates.find(template => template.target_mode === 'plan' && template.is_default && template.archived_at === null) || null,
@@ -141,7 +149,7 @@ export function TemplateLibraryManager() {
     <section className="template-library" data-testid="template-library">
       <div className="settings-section-header template-library-header">
         <div className="context-info-heading">
-          <h3 className="settings-section-title">Research &amp; Plan templates</h3>
+          <h3 className="settings-section-title">Templates</h3>
           <ContextInfo title="templates">Reuse a structure for Research, Plan, or Capture. Templates guide structure and leave source access and approvals under your control.</ContextInfo>
         </div>
         <button type="button" className="template-primary" data-testid="template-new" disabled={pending}
@@ -186,72 +194,64 @@ export function TemplateLibraryManager() {
 
       <div className="template-library-grid">
         <div className="template-list" aria-busy={loading} data-testid="template-list">
-          {loading && <p className="template-empty">Loading templates…</p>}
+          {loading && <p className="template-empty" role="status">Loading templates…</p>}
           {!loading && visible.length === 0 && (
             <p className="template-empty" data-testid="template-empty">
               No {filter === 'all' ? '' : label(filter).toLowerCase() + ' '}templates yet. Create one, or duplicate a built-in structure.
             </p>
           )}
-          {visible.map(template => (
-            <article key={template.id} data-testid={`template-list-item-${template.id}`}
-              className={`template-card${previewId === template.id ? ' selected' : ''}${template.archived_at ? ' archived' : ''}`}>
-              <div className="template-card-head">
-                <div>
-                  <h4 title={template.name}>{template.name}</h4>
-                  {template.description && <p>{template.description}</p>}
-                </div>
-                <span className={`template-kind ${template.is_builtin ? 'builtin' : 'custom'}`}>{badge(template)}</span>
-              </div>
-              <div className="template-meta">
-                <span>{label(template.target_mode)}</span>
-                <span>Revision {template.version}</span>
-                {template.is_default && <span className="template-default-badge"><Star size={11} /> Default</span>}
-                {template.archived_at && <span className="template-archived-badge">Archived</span>}
-              </div>
-              <div className="template-card-actions">
-                <button type="button" data-testid={`template-preview-${template.id}`} onClick={() => setPreviewId(template.id)}><Eye size={14} /> Preview</button>
-                {!template.is_builtin && !template.archived_at && (
-                  <button type="button" data-testid={`template-edit-${template.id}`} disabled={pending}
-                    onClick={() => setEditor({ mode: 'edit', draft: {
-                      id: template.id, name: template.name, target_mode: template.target_mode,
-                      description: template.description, template_skeleton_md: template.template_skeleton_md,
-                      guidance: template.guidance, expected_version: template.version,
-                    } })}><Pencil size={14} /> Edit</button>
-                )}
-                <button type="button" data-testid={`template-duplicate-${template.id}`} disabled={pending} onClick={() => duplicate(template)}><Copy size={14} /> Duplicate</button>
-                {template.target_mode !== 'capture' && !template.archived_at && !template.is_default && (
-                  <button type="button" data-testid={`template-default-${template.id}`} disabled={pending}
-                    onClick={() => void run(() => setSynthesisTemplateDefault(template.target_mode, template.id), label(template.target_mode) + ' default updated.')}>
-                    <Star size={14} /> Set default
-                  </button>
-                )}
-                {!template.archived_at ? (
-                  <button type="button" data-testid={`template-archive-${template.id}`} disabled={pending} onClick={() => archive(template)}><Archive size={14} /> Archive</button>
-                ) : (
-                  <button type="button" data-testid={`template-restore-${template.id}`} disabled={pending}
-                    onClick={() => void run(async () => { await restoreSynthesisTemplate(template.id); }, 'Template restored.')}><RotateCcw size={14} /> Restore</button>
-                )}
-                {!template.is_builtin && (
-                  <button type="button" className="danger" data-testid={`template-delete-${template.id}`} disabled={pending} onClick={() => remove(template)}><Trash2 size={14} /> Delete</button>
-                )}
-              </div>
-            </article>
-          ))}
+          {visible.length > 0 && <div className="template-table-scroll" role="region" aria-label="Template library table" tabIndex={0}>
+            <table className="template-table" aria-label="Templates">
+              <caption className="sr-only">Saved template structures. Preview a template or open its actions to manage it.</caption>
+              <colgroup><col /><col className="template-col-workflow" /><col className="template-col-kind" /><col className="template-col-status" /><col className="template-col-updated" /><col className="template-col-actions" /></colgroup>
+              <thead><tr><th scope="col">Template</th><th scope="col">Workflow</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Updated</th><th scope="col">Actions</th></tr></thead>
+              <tbody>{visible.map(template => {
+                const updated = template.updated_at > 0 ? new Date(template.updated_at) : null;
+                const actions: DirectoryMenuItem[] = [];
+                if (!template.is_builtin && template.archived_at === null) actions.push({
+                  id: 'edit', label: 'Edit', icon: <Pencil size={14} />, testId: `template-edit-${template.id}`,
+                  onSelect: () => setEditor({ mode: 'edit', draft: {
+                    id: template.id, name: template.name, target_mode: template.target_mode,
+                    description: template.description, template_skeleton_md: template.template_skeleton_md,
+                    guidance: template.guidance, expected_version: template.version,
+                  } }),
+                });
+                actions.push({ id: 'duplicate', label: 'Duplicate', icon: <Copy size={14} />, testId: `template-duplicate-${template.id}`, onSelect: () => duplicate(template) });
+                if (template.target_mode !== 'capture' && template.archived_at === null && !template.is_default) actions.push({
+                  id: 'default', label: 'Set default', icon: <Star size={14} />, testId: `template-default-${template.id}`,
+                  onSelect: () => void run(() => setSynthesisTemplateDefault(template.target_mode, template.id), label(template.target_mode) + ' default updated.'),
+                });
+                actions.push(template.archived_at === null ? {
+                  id: 'archive', label: 'Archive', icon: <Archive size={14} />, testId: `template-archive-${template.id}`, onSelect: () => archive(template),
+                } : {
+                  id: 'restore', label: 'Restore', icon: <RotateCcw size={14} />, testId: `template-restore-${template.id}`,
+                  onSelect: () => void run(async () => { await restoreSynthesisTemplate(template.id); }, 'Template restored.'),
+                });
+                if (!template.is_builtin) actions.push({ id: 'delete', label: 'Delete', icon: <Trash2 size={14} />, danger: true, testId: `template-delete-${template.id}`, onSelect: () => remove(template) });
+                return <tr key={template.id} data-testid={`template-list-item-${template.id}`} className={previewId === template.id ? 'selected' : undefined}>
+                  <th scope="row"><span className="template-name" title={template.name}>{template.name}</span>{template.description && <span className="template-description" title={template.description}>{template.description}</span>}</th>
+                  <td>{label(template.target_mode)}</td>
+                  <td><span className={`template-kind ${template.is_builtin ? 'builtin' : 'custom'}`}>{badge(template)}</span></td>
+                  <td>{template.archived_at !== null ? <span className="template-archived-badge">Archived</span> : template.is_default ? <span className="template-default-badge"><Star size={12} aria-hidden="true" />Default</span> : <span>Active</span>}</td>
+                  <td>{updated && Number.isFinite(updated.getTime()) ? <time dateTime={updated.toISOString()} title={updated.toLocaleString()}>{updated.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</time> : <span aria-label="Update date unavailable">—</span>}<span className="template-revision">Revision {template.version}</span></td>
+                  <td><div className="template-row-actions"><button type="button" className="template-secondary" id={`template-preview-trigger-${template.id}`} data-testid={`template-preview-${template.id}`} aria-label={`Preview ${template.name}`} aria-expanded={previewId === template.id} aria-controls={previewId === template.id ? 'template-preview' : undefined} onClick={() => setPreviewId(template.id)}><Eye size={14} aria-hidden="true" />Preview</button><DirectoryMenu label={`Actions for ${template.name}`} testId={`template-actions-${template.id}`} icon={<MoreHorizontal size={18} />} items={actions} disabled={pending} /></div></td>
+                </tr>;
+              })}</tbody>
+            </table>
+          </div>}
           {templates.length >= pageSize && (
-            <button type="button" className="template-secondary" data-testid="template-load-more" disabled={pending}
+            <button type="button" className="template-secondary" data-testid="template-load-more" disabled={pending || loading}
               onClick={() => setPageSize(size => size + 50)}>Load more templates</button>
           )}
         </div>
 
-        <aside className="template-preview-pane" data-testid="template-preview">
-          {preview ? (
-            <>
+        {preview && <aside ref={previewRef} tabIndex={-1} className="template-preview-pane" id="template-preview" aria-label={`Preview of ${preview.name}`} data-testid="template-preview">
               <div className="template-preview-head">
                 <div>
                   <p className="template-preview-kicker">{label(preview.target_mode)} · {badge(preview)} · Revision {preview.version}</p>
                   <h4>{preview.name}</h4>
                 </div>
-                <button type="button" aria-label="Close preview" className="template-icon" onClick={() => setPreviewId(null)}><X size={15} /></button>
+                <button type="button" aria-label="Close preview" className="template-icon" onClick={() => { setPreviewId(null); document.getElementById(`template-preview-trigger-${preview.id}`)?.focus(); }}><X size={15} /></button>
               </div>
               {preview.description && <p className="template-preview-description">{preview.description}</p>}
               {preview.guidance && (
@@ -261,14 +261,7 @@ export function TemplateLibraryManager() {
                 <FormattedMarkdownView content={renderTemplateSkeleton(preview.template_skeleton_md, 'Example page title')} />
               </div>
               <p className="template-preview-note">Preview shows the structure with an example title. Unknown placeholders stay visible; templates cannot execute code, read files, fetch URLs, or grant tools.</p>
-            </>
-          ) : (
-            <div className="template-empty preview">
-              <LibraryBig size={20} />
-              <p>Choose a template to preview.</p>
-            </div>
-          )}
-        </aside>
+        </aside>}
       </div>
 
       {editor && (

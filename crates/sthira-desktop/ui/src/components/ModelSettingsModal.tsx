@@ -297,7 +297,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialogRef.current?.querySelector<HTMLButtonElement>('.settings-close-btn')?.focus();
     const keyboard = (event: KeyboardEvent) => {
-      if (document.activeElement?.closest('dialog[open]')) return;
+      if (document.activeElement?.closest('dialog[open], [role="menu"]')) return;
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeRef.current(); return; }
       if (event.key !== 'Tab') return;
       const controls = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex="0"]') || []).filter(element => {
