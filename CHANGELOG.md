@@ -7,7 +7,7 @@ This describes the current development candidate. A public release has not been 
 ### Added
 
 - Local image and audio blocks on personal pages, including project pages, with media included in personal backups.
-- Development-only recording, local Whisper dictation setup/review, and native read-aloud controls.
+- Development-only recording and local Whisper speech-to-text with transcript review and explicit insertion.
 - Personal pages and projects, references, backlinks and search of saved knowledge.
 - Reviewed local Markdown/text import.
 - Guided technical case studies and performance self-reviews from explicitly selected saved pages.
@@ -20,6 +20,8 @@ This describes the current development candidate. A public release has not been 
 
 ### Improved
 
+- Image and Audio insertion live in the editor slash/Insert Block menu instead of separate toolbar buttons.
+- Removed Read aloud/text-to-speech; focused voice support on reusable speech input.
 - Spatial canvas is hidden while its use case is deferred; its implementation and saved data remain.
 - Development Settings templates use a table with status, saved update dates, row actions and on-demand previews.
 - Settings groups workspace controls separately from app and data information, in a responsive paper dialog with calmer model rows and consistent typography.

@@ -110,7 +110,6 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
             speech::cmd_speech_status,
             speech::cmd_choose_speech_model,
             speech::cmd_transcribe,
-            speech::cmd_read_aloud,
             speech::cmd_cancel_speech,
             speech::cmd_arm_microphone,
             personal_backups::cmd_personal_backup_info,

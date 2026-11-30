@@ -25,3 +25,4 @@
 .voice-transcript textarea { width:100%;resize:vertical;min-height:120px;padding:12px;background:var(--sthira-surface);color:var(--sthira-text);border:1px solid var(--sthira-border-strong);border-radius:var(--sthira-radius-sm);font:400 14px/1.5 var(--sthira-font-ui); }
 .voice-dialog footer { display:flex;justify-content:flex-end;gap:8px;padding:16px 24px;border-top:1px solid var(--sthira-border); }
 .voice-dialog :is(button,input,textarea,summary):focus-visible { outline:2px solid var(--sthira-focus);outline-offset:2px; }
+.voice-file:has(input:focus-visible) { outline:2px solid var(--sthira-focus);outline-offset:2px; }

@@ -21,12 +21,14 @@ import {
   FolderPlus,
   Shapes,
   Minus,
+  ImagePlus,
+  FileAudio,
 } from 'lucide-react';
 
 import type { ObjectType } from '../types/sthira';
 
-export type SlashCategory = 'formatting' | 'workspace' | 'epistemic' | 'objects' | 'ai';
-const CATEGORIES: SlashCategory[] = ['formatting', 'workspace', 'epistemic', 'objects', 'ai'];
+export type SlashCategory = 'formatting' | 'media' | 'workspace' | 'epistemic' | 'objects' | 'ai';
+const CATEGORIES: SlashCategory[] = ['formatting', 'media', 'workspace', 'epistemic', 'objects', 'ai'];
 
 export interface SlashCommandItem {
   id: string;
@@ -40,10 +42,21 @@ export interface SlashCommandItem {
   aiMode?: 'plan' | 'research' | 'expand';
   isObjectAction?: boolean;
   objectType?: ObjectType;
+  mediaAction?: 'image' | 'audio';
   workspaceAction?: 'page' | 'project' | 'object-type';
 }
 
 export const SLASH_COMMANDS: SlashCommandItem[] = [
+  {
+    id: 'image', title: 'Image', description: 'Choose a local image, up to 10 MiB',
+    category: 'media', icon: <ImagePlus className="w-4 h-4" />,
+    keywords: ['image', 'photo', 'picture', 'attachment', 'upload'], template: '', mediaAction: 'image',
+  },
+  {
+    id: 'audio', title: 'Audio', description: 'Choose local audio, up to 20 MiB',
+    category: 'media', icon: <FileAudio className="w-4 h-4" />,
+    keywords: ['audio', 'sound', 'recording', 'attachment', 'upload'], template: '', mediaAction: 'audio',
+  },
   // Formatting Blocks
   {
     id: 'h1',
@@ -222,6 +235,7 @@ interface SlashCommandMenuProps {
   position?: { top: number; left: number } | null;
   activeModelName?: string;
   customObjectTypes?: ObjectType[];
+  mediaEnabled?: boolean;
 }
 
 export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
@@ -232,6 +246,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
   position,
   activeModelName = 'Active Model',
   customObjectTypes = [],
+  mediaEnabled = true,
 }) => {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const workflows = useWorkflowSettings();
@@ -272,7 +287,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
   // Keyboard navigation follows the same category order as the rendered menu.
   const allCommands = CATEGORIES.flatMap(category => [...SLASH_COMMANDS, ...dynamicObjectCommands].filter(item => item.category === category));
 
-  const filteredCommands = allCommands.filter(cmd => !isPublicBeta() || (!cmd.isAiAction && !cmd.isObjectAction && cmd.workspaceAction !== 'object-type')).filter((cmd) => {
+  const filteredCommands = allCommands.filter(cmd => !cmd.mediaAction || mediaEnabled).filter(cmd => !isPublicBeta() || (!cmd.isAiAction && !cmd.isObjectAction && cmd.workspaceAction !== 'object-type')).filter((cmd) => {
     if (!cleanQuery) return true;
     return (
       cmd.id.toLowerCase().includes(cleanQuery) ||
@@ -349,6 +364,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
 
   const categoryLabels: Record<SlashCategory, string> = {
     formatting: 'Formatting Blocks',
+    media: 'Media',
     workspace: 'Create in Workspace',
     epistemic: 'Sthira Epistemic & Invariants',
     objects: 'Custom & Typed Objects',

@@ -359,7 +359,12 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, Props>(function D
           if (editor.state.selection.$from.parent.type.spec.code) editor.chain().focus().exitCode().run();
           const { $from } = editor.state.selection;
           const before = $from.parent.textBetween(0, $from.parentOffset);
-          editor.chain().focus().insertContent(before && !/\s$/.test(before) ? ' /' : '/').run();
+          if (SLASH_QUERY_PATTERN.test(before)) {
+            editor.commands.focus();
+            notifySlash(editor, 'selection');
+          } else {
+            editor.chain().focus().insertContent(before && !/\s$/.test(before) ? ' /' : '/').run();
+          }
           break;
         }
       }

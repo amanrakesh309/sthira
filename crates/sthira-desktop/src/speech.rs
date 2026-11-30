@@ -1,4 +1,4 @@
-//! Local speech only: Whisper CLI dictation and platform text-to-speech.
+//! Local speech input: reusable Whisper CLI dictation and microphone permission state.
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::Serialize;
 use std::{
@@ -24,17 +24,45 @@ pub struct SpeechState {
 pub struct SpeechStatus {
     pub dictation_runtime: bool,
     pub dictation_model: bool,
-    pub read_aloud: bool,
+}
+fn is_runnable_cli(path: &Path) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() || meta.len() == 0 {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        meta.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+fn find_cli_in(candidates: &[PathBuf]) -> Option<PathBuf> {
+    candidates.iter().find(|p| is_runnable_cli(p)).cloned()
 }
 fn cli() -> Option<PathBuf> {
-    [
-        "/usr/bin/whisper-cli",
-        "/usr/local/bin/whisper-cli",
-        "/opt/homebrew/bin/whisper-cli",
-    ]
-    .iter()
-    .map(PathBuf::from)
-    .find(|p| p.is_file())
+    let mut candidates = vec![
+        PathBuf::from("/usr/bin/whisper-cli"),
+        PathBuf::from("/usr/local/bin/whisper-cli"),
+        PathBuf::from("/opt/homebrew/bin/whisper-cli"),
+    ];
+    #[cfg(target_os = "linux")]
+    if let Some(dir) = dirs::executable_dir() {
+        candidates.push(dir.join("whisper-cli"));
+    }
+    #[cfg(unix)]
+    if let Some(home) = dirs::home_dir() {
+        let local_bin = home.join(".local/bin/whisper-cli");
+        if !candidates.contains(&local_bin) {
+            candidates.push(local_bin);
+        }
+    }
+    find_cli_in(&candidates)
 }
 fn root<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     app.path()
@@ -115,7 +143,6 @@ pub fn cmd_speech_status<R: Runtime>(app: AppHandle<R>) -> SpeechStatus {
     SpeechStatus {
         dictation_runtime: cli().is_some(),
         dictation_model: model(&app).is_ok(),
-        read_aloud: cfg!(target_os = "linux") || cfg!(target_os = "macos"),
     }
 }
 #[tauri::command]
@@ -253,6 +280,50 @@ pub fn validate_wav(bytes: &[u8]) -> Result<(), String> {
     }
     Ok(())
 }
+/// Reject digital silence or near-silent floor so Whisper does not hallucinate words on empty captures.
+pub fn has_audible_pcm(bytes: &[u8]) -> bool {
+    let pcm = bytes.get(44..).unwrap_or(&[]);
+    if pcm.len() < 2 {
+        return false;
+    }
+    let mut peak: i32 = 0;
+    let mut sum_sq: f64 = 0.0;
+    let mut count = 0usize;
+    for chunk in pcm.as_chunks::<2>().0 {
+        let sample = i16::from_le_bytes(*chunk) as i32;
+        let abs = sample.saturating_abs();
+        if abs > peak {
+            peak = abs;
+        }
+        sum_sq += (sample as f64) * (sample as f64);
+        count += 1;
+    }
+    if count == 0 {
+        return false;
+    }
+    let rms = (sum_sq / count as f64).sqrt();
+    peak >= 32 || rms >= 8.0
+}
+fn is_non_speech_placeholder(trimmed: &str) -> bool {
+    let normalized = trimmed.trim().to_ascii_lowercase();
+    if normalized.is_empty() {
+        return true;
+    }
+    normalized.split_whitespace().all(|token| {
+        matches!(
+            token,
+            "[blank_audio]"
+                | "[silence]"
+                | "[no_speech]"
+                | "(blank_audio)"
+                | "(silence)"
+                | "[blank"
+                | "audio]"
+                | "(blank"
+                | "audio)"
+        )
+    })
+}
 #[tauri::command]
 pub async fn cmd_transcribe<R: Runtime>(
     app: AppHandle<R>,
@@ -269,7 +340,10 @@ pub async fn cmd_transcribe<R: Runtime>(
         .decode(data_base64)
         .map_err(|_| "Invalid audio encoding.")?;
     validate_wav(&bytes)?;
-    let executable=cli().ok_or("Offline dictation needs a local whisper-cli installation. See the voice setup instructions.")?;
+    if !has_audible_pcm(&bytes) {
+        return Err("No speech detected in the recording. Record again closer to the microphone.".into());
+    }
+    let executable=cli().ok_or("Offline dictation needs an executable local whisper-cli binary. See the voice setup instructions.")?;
     let model = model(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         transcribe_with(&executable, &model, &bytes, &token)
@@ -311,161 +385,14 @@ fn transcribe_with(
     file.take(65_537)
         .read_to_string(&mut text)
         .map_err(|_| "The transcript was not valid text.")?;
-    if text.trim().is_empty() || text.len() > 65_536 {
+    let trimmed = text.trim();
+    if trimmed.is_empty() || text.len() > 65_536 {
         return Err("The model did not return a usable transcript. Your document was kept.".into());
     }
-    Ok(text.trim().into())
-}
-#[tauri::command]
-pub async fn cmd_read_aloud(
-    state: tauri::State<'_, SpeechState>,
-    request_id: String,
-    text: String,
-) -> Result<(), String> {
-    if text.trim().is_empty() || text.len() > 24_000 || text.contains('\0') {
-        return Err("Select nonempty text up to 24,000 bytes to read aloud.".into());
+    if is_non_speech_placeholder(trimmed) {
+        return Err("No speech detected in the recording. Your document was kept.".into());
     }
-    let token = state.begin(&request_id)?;
-    let result = tauri::async_runtime::spawn_blocking(move || read_aloud(&text, &token))
-        .await
-        .map_err(|_| "Read aloud stopped unexpectedly.".to_owned())
-        .and_then(|v| v);
-    state.finish(&request_id);
-    result
-}
-#[cfg(target_os = "macos")]
-fn read_aloud(text: &str, token: &AtomicBool) -> Result<(), String> {
-    let mut child = Command::new("/usr/bin/say")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "The system voice is unavailable.")?;
-    child
-        .stdin
-        .take()
-        .ok_or("The system voice is unavailable.")?
-        .write_all(text.as_bytes())
-        .map_err(|_| "Could not send text to the system voice.")?;
-    wait_child(&mut child, token)
-}
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn read_aloud(_: &str, _: &AtomicBool) -> Result<(), String> {
-    Err("Read aloud is not available on this platform.".into())
-}
-#[cfg(target_os = "linux")]
-fn read_aloud(text: &str, token: &AtomicBool) -> Result<(), String> {
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .ok_or("The system speech service is unavailable.")?;
-    let path = runtime.join("speech-dispatcher/speechd.sock");
-    if !path.exists() {
-        let _ = Command::new("/usr/bin/speech-dispatcher")
-            .arg("--spawn")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn();
-        for _ in 0..20 {
-            if path.exists() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-    }
-    read_aloud_at(&path, text, token)
-}
-#[cfg(target_os = "linux")]
-fn read_aloud_at(path: &Path, text: &str, token: &AtomicBool) -> Result<(), String> {
-    use std::{io::BufReader, os::unix::net::UnixStream};
-    let mut socket = UnixStream::connect(path)
-        .map_err(|_| "Start or install Speech Dispatcher to use the system voice.")?;
-    socket
-        .set_read_timeout(Some(Duration::from_millis(200)))
-        .map_err(|_| "The system voice is unavailable.")?;
-    socket
-        .set_write_timeout(Some(Duration::from_secs(2)))
-        .map_err(|_| "The system voice is unavailable.")?;
-    let mut reader = BufReader::new(
-        socket
-            .try_clone()
-            .map_err(|_| "The system voice is unavailable.")?,
-    );
-    let start = Instant::now();
-    let line = |reader: &mut BufReader<UnixStream>| -> Result<String, String> {
-        let mut out = Vec::new();
-        loop {
-            if token.load(Ordering::SeqCst) || start.elapsed() > Duration::from_secs(180) {
-                return Err("Read aloud stopped.".into());
-            }
-            let mut b = [0];
-            match reader.read(&mut b) {
-                Ok(0) => return Err("The system voice disconnected.".into()),
-                Ok(_) => {
-                    out.push(b[0]);
-                    if b[0] == b'\n' {
-                        return String::from_utf8(out)
-                            .map_err(|_| "Invalid system voice response.".into());
-                    }
-                    if out.len() > 8192 {
-                        return Err("Invalid system voice response.".into());
-                    }
-                }
-                Err(e)
-                    if matches!(
-                        e.kind(),
-                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                    ) => {}
-                Err(_) => return Err("The system voice disconnected.".into()),
-            }
-        }
-    };
-    let reply = |reader: &mut BufReader<UnixStream>| -> Result<String, String> {
-        loop {
-            let v = line(reader)?;
-            if v.as_bytes().get(3) == Some(&b' ') {
-                if v.starts_with('2') {
-                    return Ok(v);
-                }
-                return Err("The system voice rejected the request.".into());
-            }
-        }
-    };
-    let operation = (|| {
-        for command in [
-            "SET SELF CLIENT_NAME \"sthira:read-aloud:main\"",
-            "SET SELF SSML_MODE off",
-            "SET SELF PRIORITY TEXT",
-            "SET SELF NOTIFICATION END on",
-            "SPEAK",
-        ] {
-            write!(socket, "{command}\r\n").map_err(|_| "The system voice disconnected.")?;
-            reply(&mut reader)?;
-        }
-        // Dot-stuff every data line: document text cannot become an SSIP command.
-        for part in text.replace('\r', "").split('\n') {
-            if part.starts_with('.') {
-                socket
-                    .write_all(b".")
-                    .map_err(|_| "The system voice disconnected.")?;
-            }
-            writeln!(socket, "{part}\r").map_err(|_| "The system voice disconnected.")?;
-        }
-        socket
-            .write_all(b".\r\n")
-            .map_err(|_| "The system voice disconnected.")?;
-        reply(&mut reader)?;
-        loop {
-            let response = line(&mut reader)?;
-            if response.starts_with("701 ") {
-                return Ok(());
-            }
-        }
-    })();
-    if operation.is_err() {
-        let _ = socket.write_all(b"CANCEL SELF\r\n");
-    }
-    operation
+    Ok(trimmed.into())
 }
 #[cfg(test)]
 mod tests {
@@ -484,93 +411,6 @@ mod tests {
         assert!(token.load(Ordering::SeqCst));
         state.finish("one");
         assert!(state.begin("two").is_ok());
-    }
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn system_voice_uses_plain_text_and_dot_stuffs_protocol_commands() {
-        use std::{
-            io::{BufRead, BufReader},
-            os::unix::net::UnixListener,
-        };
-        let temp = tempfile::tempdir().unwrap();
-        let socket = temp.path().join("voice.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        let server = std::thread::spawn(move || {
-            let (mut connection, _) = listener.accept().unwrap();
-            connection
-                .set_read_timeout(Some(Duration::from_secs(3)))
-                .unwrap();
-            let mut reader = BufReader::new(connection.try_clone().unwrap());
-            for expected in [
-                "SET SELF CLIENT_NAME \"sthira:read-aloud:main\"",
-                "SET SELF SSML_MODE off",
-                "SET SELF PRIORITY TEXT",
-                "SET SELF NOTIFICATION END on",
-                "SPEAK",
-            ] {
-                let mut line = String::new();
-                reader.read_line(&mut line).unwrap();
-                assert_eq!(line.trim_end(), expected);
-                connection.write_all(b"200 OK\r\n").unwrap();
-            }
-            let mut data = Vec::new();
-            loop {
-                let mut line = String::new();
-                reader.read_line(&mut line).unwrap();
-                if line == ".\r\n" {
-                    break;
-                }
-                data.push(line);
-            }
-            assert_eq!(data, ["Hello\r\n", "..\r\n", "CANCEL ALL\r\n", "..end\r\n"]);
-            connection.write_all(b"225 OK\r\n701 END\r\n").unwrap();
-        });
-        read_aloud_at(
-            &socket,
-            "Hello\n.\nCANCEL ALL\n.end",
-            &AtomicBool::new(false),
-        )
-        .unwrap();
-        server.join().unwrap();
-    }
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn stopping_system_voice_cancels_only_this_client() {
-        use std::{
-            io::{BufRead, BufReader},
-            os::unix::net::UnixListener,
-        };
-        let temp = tempfile::tempdir().unwrap();
-        let socket = temp.path().join("voice.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        let token = Arc::new(AtomicBool::new(false));
-        let cancel = token.clone();
-        let server = std::thread::spawn(move || {
-            let (mut connection, _) = listener.accept().unwrap();
-            connection
-                .set_read_timeout(Some(Duration::from_secs(3)))
-                .unwrap();
-            let mut reader = BufReader::new(connection.try_clone().unwrap());
-            for _ in 0..5 {
-                let mut line = String::new();
-                reader.read_line(&mut line).unwrap();
-                connection.write_all(b"200 OK\r\n").unwrap();
-            }
-            loop {
-                let mut line = String::new();
-                reader.read_line(&mut line).unwrap();
-                if line == ".\r\n" {
-                    break;
-                }
-            }
-            connection.write_all(b"225 OK\r\n").unwrap();
-            cancel.store(true, Ordering::SeqCst);
-            let mut line = String::new();
-            reader.read_line(&mut line).unwrap();
-            assert_eq!(line, "CANCEL SELF\r\n");
-        });
-        assert!(read_aloud_at(&socket, "Synthetic QA text", &token).is_err());
-        server.join().unwrap();
     }
     #[cfg(unix)]
     #[test]
@@ -608,5 +448,47 @@ mod tests {
             &AtomicBool::new(true)
         )
         .is_err());
+        fs::write(
+            &executable,
+            b"#!/bin/sh\nwhile [ \"$#\" -gt 0 ]; do if [ \"$1\" = -of ]; then shift; output=$1; fi; shift; done\nprintf '[BLANK_AUDIO]\n' > \"${output}.txt\"\n",
+        )
+        .unwrap();
+        let blank_err = transcribe_with(
+            &executable,
+            &model,
+            b"audio fixture",
+            &AtomicBool::new(false),
+        )
+        .unwrap_err();
+        assert!(blank_err.contains("No speech detected"));
+    }
+    #[cfg(unix)]
+    #[test]
+    fn cli_discovery_requires_executable_nonempty_binary() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let non_exec = root.path().join("whisper-nonexec");
+        let empty_exec = root.path().join("whisper-empty");
+        let valid_exec = root.path().join("whisper-valid");
+        fs::write(&non_exec, b"#!/bin/sh\nexit 0\n").unwrap();
+        fs::set_permissions(&non_exec, fs::Permissions::from_mode(0o644)).unwrap();
+        fs::write(&empty_exec, b"").unwrap();
+        fs::set_permissions(&empty_exec, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(&valid_exec, b"#!/bin/sh\nexit 0\n").unwrap();
+        fs::set_permissions(&valid_exec, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(
+            find_cli_in(&[non_exec, empty_exec, valid_exec.clone()]),
+            Some(valid_exec)
+        );
+    }
+    #[test]
+    fn digital_silence_pcm_is_rejected_before_inference() {
+        let mut silence = vec![0u8; 44 + 3200];
+        silence[..4].copy_from_slice(b"RIFF");
+        silence[8..12].copy_from_slice(b"WAVE");
+        assert!(!has_audible_pcm(&silence));
+        let mut speech = silence.clone();
+        speech[44..46].copy_from_slice(&1200i16.to_le_bytes());
+        assert!(has_audible_pcm(&speech));
     }
 }

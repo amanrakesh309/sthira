@@ -1,4 +1,4 @@
-import { PageMediaTools } from './PageMediaTools';
+import { PageMediaTools, type PageMediaToolsHandle } from './PageMediaTools';
 import { isPublicBeta } from '../releaseProfile';
 import { applyDocumentTitle } from '../api/naming';
 import { TitleSuggestionsPanel, type TitleBasis } from './TitleSuggestionsPanel';
@@ -151,6 +151,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
   onDismissDocumentRun,
 }) => {
   const pageMediaActive = useRef(false);
+  const pageMediaRef = useRef<PageMediaToolsHandle>(null);
   const mediaReviewChanged = useCallback((active: boolean) => { pageMediaActive.current=active; }, []);
   const [context, setContext] = useState<ArtifactContext | null>(null);
   const workflows = useWorkflowSettings();
@@ -1186,6 +1187,11 @@ export const FocusView: React.FC<FocusViewProps> = ({
   const handleSelectSlashCommand = async (item: SlashCommandItem) => {
     setSlashMenu((prev) => ({ ...prev, isOpen: false }));
 
+    if (item.mediaAction) {
+      pageMediaRef.current?.openAttachment(item.mediaAction);
+      return;
+    }
+
     if (item.workspaceAction === 'object-type') {
       setIsTypeBuilderOpen(true);
       return;
@@ -2027,7 +2033,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                 </button>}
               </div>
 
-              {context?.artifact?.id && <PageMediaTools key={context.artifact.id} artifactId={context.artifact.id} getEditor={()=>documentEditorRef.current} disabled={isLoadingDocument||isAiStreaming||chatApplying||isSavingConflict} onReviewActive={mediaReviewChanged} isCurrent={()=>isMountedRef.current&&!vaultResetRef.current}/>}
+              {context?.artifact?.id && <PageMediaTools ref={pageMediaRef} key={context.artifact.id} artifactId={context.artifact.id} getEditor={()=>documentEditorRef.current} disabled={isLoadingDocument||isAiStreaming||chatApplying||isSavingConflict} onReviewActive={mediaReviewChanged} isCurrent={()=>isMountedRef.current&&!vaultResetRef.current}/>}
               {/* Right: Clean Binary Mode Switcher & Page Action Menu */}
               <div className="focus-document-actions">
                 {!isPublicBeta() && <>
@@ -2198,7 +2204,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                   } catch { setActionError('Couldn’t record this decision. Your page is still saved.'); }
                 }}
               />
-              {slashMenu.isOpen && <SlashCommandMenu anchorElement={editorBodyRef.current} filterQuery={slashMenu.filterQuery} customObjectTypes={objectTypes} onSelect={handleSelectSlashCommand} onClose={() => setSlashMenu((prev) => ({ ...prev, isOpen: false }))} position={slashMenu.position} activeModelName={activeModelName} />}
+              {slashMenu.isOpen && <SlashCommandMenu mediaEnabled={!!context?.artifact?.id && !isLoadingDocument && !isAiStreaming && !chatApplying && !isSavingConflict} anchorElement={editorBodyRef.current} filterQuery={slashMenu.filterQuery} customObjectTypes={objectTypes} onSelect={handleSelectSlashCommand} onClose={() => setSlashMenu((prev) => ({ ...prev, isOpen: false }))} position={slashMenu.position} activeModelName={activeModelName} />}
               {captureStructureOpen && <CaptureTemplateDialog hasContent={editorContent.trim().length > 0} suggestedTitle={title} onClose={() => setCaptureStructureOpen(false)} onInsert={(markdown) => { documentEditorRef.current?.insertMarkdown(markdown); setCaptureStructureOpen(false); }} />}
               {templateSelector?.isOpen && <TemplateSelectorPopover objectType={templateSelector.objectType} position={templateSelector.position} onSelect={(templateId) => {
                 setPendingTemplateId(templateId);
