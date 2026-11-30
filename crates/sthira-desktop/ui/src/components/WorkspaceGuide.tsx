@@ -1,4 +1,4 @@
-import { isPublicBeta, betaTopics } from '../releaseProfile';
+import { isPublicBeta, betaTopics, spatialCanvasEnabled } from '../releaseProfile';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, Compass, Search, X } from 'lucide-react';
@@ -45,8 +45,9 @@ export function WorkspaceGuide({ entry, initialArticle, initialTour, onClose, on
   onOpenSettings?: (destination: HelpDestination) => void;
   onStartFirstUse?: () => void;
 }) {
-  const visibleTours = guideTours.map(guide => isPublicBeta() ? {...guide,topics:guide.topics.filter(id => betaTopics.has(id))} : guide).filter(guide => guide.topics.length);
-  const safeInitialTour = initialTour && isPublicBeta() ? {...initialTour,topics:initialTour.topics.filter(id => betaTopics.has(id))} : initialTour;
+  const availableTour = (guide: GuideTour): GuideTour => ({...guide, topics:guide.topics.filter(id => (spatialCanvasEnabled() || id !== 'canvas') && (!isPublicBeta() || betaTopics.has(id)))});
+  const visibleTours = guideTours.map(availableTour).filter(guide => guide.topics.length);
+  const safeInitialTour = initialTour ? availableTour(initialTour) : undefined;
   const [mode, setMode] = useState<GuideMode>(initialArticle ? 'article' : entry);
   const [articleId, setArticleId] = useState<HelpArticleId | undefined>(initialArticle);
   const article = articleId ? helpArticles[articleId] : undefined;
@@ -153,7 +154,7 @@ export function WorkspaceGuide({ entry, initialArticle, initialTour, onClose, on
     const index = `${title} ${markdown}`.toLowerCase();
     return terms.every(term => index.includes(term));
   });
-  const filtered = guideTopicIds.filter(id => !isPublicBeta() || betaTopics.has(id)).filter(id => {
+  const filtered = guideTopicIds.filter(id => spatialCanvasEnabled() || id !== 'canvas').filter(id => !isPublicBeta() || betaTopics.has(id)).filter(id => {
     const { title, location, text } = guideTopics[id];
     const haystack = `${title} ${location} ${text}`.toLowerCase();
     return terms.every(term => haystack.includes(term));

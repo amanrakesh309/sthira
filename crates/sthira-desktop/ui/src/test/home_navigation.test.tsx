@@ -47,14 +47,13 @@ describe('Home navigation and input accessibility', () => {
     expect(screen.queryByText(/Review evidence and continue active drafting/)).not.toBeInTheDocument();
   });
 
-  it('opens the actual saved canvas', async () => {
-    const user = userEvent.setup();
+  it('defers saved canvas entries without opening them', async () => {
     const handlers = callbacks();
     render(<HomeView {...handlers} homeState={{ ...empty, recent_items: [
       { id: 'recent', title: 'Concept map', subtitle: '', item_type: 'Canvas', canvas_id: 'canvas-1', timestamp: 0 },
     ] }} />);
-    await user.click(screen.getByRole('button', { name: /Concept map/ }));
-    expect(handlers.onOpenCanvas).toHaveBeenCalledWith('canvas-1');
+    expect(screen.queryByRole('button', { name: /Concept map/ })).not.toBeInTheDocument();
+    expect(handlers.onOpenCanvas).not.toHaveBeenCalled();
   });
 
   it('exposes loading and retry without claiming an empty vault on failure', async () => {

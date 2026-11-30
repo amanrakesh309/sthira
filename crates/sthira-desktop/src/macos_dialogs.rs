@@ -48,7 +48,14 @@ pub async fn choose<R: Runtime>(
             .save_file(selected),
         Panel::Open { title, extension } => builder
             .set_title(title)
-            .add_filter("Sthira backup", &[extension])
+            .add_filter(
+                if extension == "bin" {
+                    "Whisper model"
+                } else {
+                    "Sthira backup"
+                },
+                &[extension],
+            )
             .pick_file(selected),
         Panel::Folder { title } => builder.set_title(title).pick_folder(selected),
     }

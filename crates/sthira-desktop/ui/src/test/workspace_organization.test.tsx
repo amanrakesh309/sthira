@@ -204,8 +204,8 @@ describe('Workspace Organization Refactor', () => {
     // Verify recent items capped to 3
     expect(screen.getByText('Recent Doc 1')).toBeInTheDocument();
     expect(screen.getByText('Recent Doc 2')).toBeInTheDocument();
-    expect(screen.getByText('Recent Canvas 3')).toBeInTheDocument();
-    expect(screen.queryByText('Recent Doc 4 (Should be capped out)')).toBeNull();
+    expect(screen.queryByText('Recent Canvas 3')).not.toBeInTheDocument();
+    expect(screen.getByText('Recent Doc 4 (Should be capped out)')).toBeInTheDocument();
 
     // Verify "Unfiled Thoughts" section is completely removed
     expect(screen.queryByText(/Unfiled Thoughts/i)).toBeNull();

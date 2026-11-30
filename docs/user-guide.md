@@ -95,3 +95,9 @@ custom object/template management are deferred. Personal cloud sync is not imple
 remain candidates pending native acceptance and signing/notarization; Windows comes later.
 
 Read [What's new](../CHANGELOG.md) for the current candidate's additions, improvements and limits.
+
+## Images, audio and voice
+
+In a saved personal page, use **Image** or **Audio** beside formatting. The selected file is copied into the vault; the original stays untouched. Images support PNG, JPEG, WebP and GIF up to 10 MiB. Audio supports WAV, MP3, Ogg, WebM and M4A up to 20 MiB; playback codecs depend on the device. Project pages use the same controls. Personal backups include managed media, including files retained for revisions/Undo, up to 64 MiB total. A standalone Markdown export contains media references; transfer the personal backup to carry the files.
+
+Development builds also expose **Dictate** and **Read aloud**. Dictate records only after Start recording, stops after one minute, and can insert the recorded WAV. Local transcription requires `whisper-cli` installed in a standard system location and a Whisper GGML `.bin` model chosen through the native picker. Transcription supports mono input prepared by Sthira, up to two minutes; review the words before inserting them. Download/install details are in the [media and voice guide](features/page-media-and-voice.md). Models stay on this device and are not included in backups. No cloud transcription fallback is enabled. Reading uses a system voice and the selected text, or the page text if nothing is selected. Voice features remain outside the public beta pending actual runtime and platform acceptance.

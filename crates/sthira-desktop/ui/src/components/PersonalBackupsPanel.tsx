@@ -70,7 +70,7 @@ export function PersonalBackupsPanel({ beforeBackup }: { beforeBackup?: () => Pr
   const supported = isTauri && info?.supported;
   return <section className="personal-backups" aria-labelledby="personal-backups-title">
     <header><h3 id="personal-backups-title"><Archive size={18} aria-hidden="true" />Personal backup &amp; restore</h3>
-      <p>Keep a portable copy of saved documents, relationships, history, templates and supported Markdown files.</p></header>
+      <p>Keep a portable copy of saved documents, relationships, history, templates, Markdown files and supported image/audio attachments.</p></header>
     {info?.vaultPath && <p className="personal-backups-path"><span>Current vault</span><code>{info.vaultPath}</code></p>}
     <p>Provider keys, account sessions and active agent credentials are excluded. Backups contain private content and are unencrypted. Keep them somewhere you trust.</p>
     <div className="personal-backups-actions">
@@ -79,8 +79,8 @@ export function PersonalBackupsPanel({ beforeBackup }: { beforeBackup?: () => Pr
     </div>
     {!isTauri && <p>This recovery flow is available in the desktop app.</p>}
     {isTauri && info && !info.supported && <p>Native personal backup and restore is currently available on Linux and macOS.</p>}
-    <details><summary>What is included?</summary><p>Saved personal content and its database history, including archived documents, project links, objects, canvases, conversations and memories. UTF-8 Markdown files outside private metadata folders are included.</p>
-      <p>Unsaved editor text, team workspace data, attachments, downloaded models and browser preferences are excluded. The active editor is saved before backup. Initial limits: 128 MiB, 250,000 records, 10,000 Markdown files, 16 MiB per file. Restore requires a compatible Sthira database version.</p></details>
+    <details><summary>What is included?</summary><p>Saved personal content and its database history, including archived documents, project links, objects, canvases, conversations and memories. UTF-8 Markdown files outside private metadata folders and imported page media are included.</p>
+      <p>Unsaved editor text, team workspace data, unsupported external attachments, downloaded models and browser preferences are excluded. The active editor is saved before backup. Initial limits: 128 MiB, 250,000 records, 10,000 Markdown files, 16 MiB per Markdown file, plus up to 64 MiB of imported media. Restore requires a compatible Sthira database version.</p></details>
     {working && <div className="personal-backups-actions"><p role="status">{busy || 'Personal recovery is running…'}</p><button type="button" className="settings-btn-secondary" onClick={() => {
       void cancelPersonalRecovery().then(cancelled => {
         if (alive.current) setNotice(cancelled ? 'Cancellation requested. Waiting for recovery to stop safely.' : 'Publication may already be finishing. Check the final result.');
@@ -94,7 +94,7 @@ export function PersonalBackupsPanel({ beforeBackup }: { beforeBackup?: () => Pr
         <div><dt>Saved documents</dt><dd>{preview.summary.counts.artifacts ?? 0}</dd></div>
         <div><dt>Projects</dt><dd>{preview.summary.counts.projects ?? 0}</dd></div>
         <div><dt>Document revisions</dt><dd>{preview.summary.counts.artifact_revisions ?? 0}</dd></div>
-        <div><dt>Markdown files</dt><dd>{preview.summary.markdownFiles}</dd></div></dl>
+        <div><dt>Markdown files</dt><dd>{preview.summary.markdownFiles}</dd></div><div><dt>Media files</dt><dd>{preview.summary.mediaFiles ?? 0}</dd></div></dl>
       <p className="personal-backups-path"><span>New vault folder</span><code>{preview.destination}</code></p>
       <details><summary>Checksum and record counts</summary><code className="personal-backups-checksum">{preview.summary.checksumSha256}</code><p>A checksum detects corruption; it does not verify who made the backup.</p><dl>{Object.entries(preview.summary.counts).filter(([, count]) => count > 0).map(([table, count]) => <div key={table}><dt>{table.replace(/_/g, ' ')}</dt><dd>{count}</dd></div>)}</dl></details>
       <p>The current vault stays unchanged. Scheduled topics will be paused and unfinished work interrupted. Re-enter provider keys and reconnect agents after restore.</p>

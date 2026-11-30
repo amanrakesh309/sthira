@@ -74,6 +74,27 @@ fn main() {
     let app_state = AppState::new(Arc::clone(&engine));
 
     let builder = tauri::Builder::default()
+        .on_permission_request(|webview, kind| {
+            use tauri::webview::{PermissionKind, PermissionResponse};
+            if kind == PermissionKind::Microphone {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as u64;
+                let state = webview.state::<sthira_desktop::speech::SpeechState>();
+                if state
+                    .microphone_until
+                    .swap(0, std::sync::atomic::Ordering::SeqCst)
+                    > now
+                {
+                    PermissionResponse::Allow
+                } else {
+                    PermissionResponse::Deny
+                }
+            } else {
+                PermissionResponse::Default
+            }
+        })
         .manage(app_state)
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -109,6 +130,11 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building sthira desktop application");
     app.run(|handle, event| {
+        if matches!(event, tauri::RunEvent::Exit) {
+            handle
+                .state::<sthira_desktop::speech::SpeechState>()
+                .stop_before_exit();
+        }
         if let tauri::RunEvent::ExitRequested {
             api, code: Some(_), ..
         } = event

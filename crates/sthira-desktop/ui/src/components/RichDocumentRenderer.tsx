@@ -1,3 +1,5 @@
+import { MediaAsset } from './MediaAsset';
+import { mediaId, parseAudioBlock } from '../api/pageMedia';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -407,8 +409,9 @@ export const RichDocumentRenderer: React.FC<RichDocumentRendererProps> = ({
     >
       <ReactMarkdown
         remarkPlugins={[remarkGfm,remarkInternalReferences]}
-        urlTransform={url => {const entity=parseEntityHref(url);return entity?entityHref(entity):defaultUrlTransform(url);}}
+        urlTransform={url => {const entity=parseEntityHref(url);return entity?entityHref(entity):mediaId(url)?url:defaultUrlTransform(url);}}
         components={{
+          img: ({src,alt}) => { const id=typeof src==='string' ? mediaId(src) : null;return id ? <MediaAsset id={id} label={alt||'Image'} kind="image" inline/> : <img src={src} alt={alt||''}/>; },
           // -----------------------------------------------------------------
           // 1. Table override -> Interactive Comparison Table
           // -----------------------------------------------------------------
@@ -593,6 +596,7 @@ export const RichDocumentRenderer: React.FC<RichDocumentRendererProps> = ({
             const lang = match ? match[1] : (codeClass || '').replace(/^language-/, '');
             const rawCode = String(children).replace(/\n$/, '');
 
+            if (lang === 'sthira-audio') { const audio=parseAudioBlock(rawCode);if(audio)return <MediaAsset id={audio.id} label={audio.label} kind="audio"/>; }
             // Embedded Custom Object Card Directive: ```sthira-object ... ```
             if (lang === 'sthira-object' || codeClass?.includes('sthira-object')) {
               try {

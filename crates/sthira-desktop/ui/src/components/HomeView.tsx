@@ -1,4 +1,4 @@
-import { isPublicBeta } from '../releaseProfile';
+import { isPublicBeta, spatialCanvasEnabled } from '../releaseProfile';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight, ArrowUpRight, BookOpen, ChevronDown, FileText, Folder,
@@ -61,7 +61,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // actual destinations, rather than excluding the notes most recently captured.
   const seen = new Set<string>();
   const recentItems = (homeState.recent_items || []).filter((item) => {
-    if (isPublicBeta() && item.item_type === 'Canvas') return false;
+    if (!spatialCanvasEnabled() && item.item_type === 'Canvas') return false;
     const key = item.artifact_id || item.canvas_id || item.id;
     if (seen.has(key)) return false;
     seen.add(key);
@@ -191,7 +191,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               })}
             </div>
           ) : loadStatus === 'ready' && (
-            <div className="home-empty-resume"><FileText size={20} /><p>{isPublicBeta() ? 'Your recent documents will appear here.' : 'Your recent documents and canvases will appear here.'}</p></div>
+            <div className="home-empty-resume"><FileText size={20} /><p>Your recent documents will appear here.</p></div>
           )}
         </section>
 

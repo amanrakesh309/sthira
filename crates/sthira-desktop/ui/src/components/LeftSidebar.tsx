@@ -1,4 +1,4 @@
-import { isPublicBeta } from '../releaseProfile';
+import { isPublicBeta, spatialCanvasEnabled } from '../releaseProfile';
 import { useAgentTasks } from '../context/AgentTasksContext';
 import { openAgentTasks, isAgentActive } from '../api/workspaceAgent';
 import React, { useState, useEffect, useRef } from 'react';
@@ -725,7 +725,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </button>
 
           {/* 5. Canvas Trigger */}
-          <button
+          {spatialCanvasEnabled() && (<button
             type="button"
             data-guide-target="canvas"
             data-testid="nav-canvas-collapsed"
@@ -739,7 +739,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             }`}
           >
             <LayoutGrid className="w-4 h-4" />
-          </button>
+          </button>)}
           <span
             data-testid="nav-scheduled-feeds-collapsed"
             className="hidden"
@@ -1091,7 +1091,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         </button>
 
         {/* 5. Canvas */}
-        <button
+        {spatialCanvasEnabled() && (<button
           type="button"
           data-guide-target="canvas"
           data-testid="nav-canvas"
@@ -1105,7 +1105,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         >
           <LayoutGrid className="w-4 h-4" />
           <span>Spatial canvas</span>
-        </button>
+        </button>)}
         {/* Backward-compatibility alias for tests referencing nav-scheduled-feeds */}
         <span
           data-testid="nav-scheduled-feeds"
@@ -1375,7 +1375,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     {/* Expanded Project Children: Canvases & Pages */}
                     {isExpanded && treeProj && (
                       <div className="ml-5 pl-1.5 border-l border-sthira-border py-0.5 space-y-0.5">
-                        {(isPublicBeta() ? [] : treeProj.canvases).map((canvas) => {
+                        {(spatialCanvasEnabled() ? treeProj.canvases : []).map((canvas) => {
                           const isActiveCanvas =
                             currentView === 'canvas' && activeCanvasId === canvas.id;
                           return (

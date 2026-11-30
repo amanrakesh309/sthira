@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 export interface PersonalBackupInfo { vaultPath: string; supported: boolean; maxBytes: number; running?: boolean; outcome?: { kind: string; path: string | null; warning: string | null; error: string | null } | null }
-export interface BackupSummary { capturedAtMs: number; checksumSha256: string; counts: Record<string, number>; markdownFiles: number; bytes: number }
+export interface BackupSummary { capturedAtMs: number; checksumSha256: string; counts: Record<string, number>; markdownFiles: number; mediaFiles?: number; bytes: number }
 export interface PersonalRestorePreview { ticketId: string; destination: string; expiresAtMs: number; summary: BackupSummary }
 export interface RecoveryReceipt { path: string; warning: string | null }
 export const personalBackupInfo = () => invoke<PersonalBackupInfo>('cmd_personal_backup_info');

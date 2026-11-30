@@ -6,6 +6,8 @@ This describes the current development candidate. A public release has not been 
 
 ### Added
 
+- Local image and audio blocks on personal pages, including project pages, with media included in personal backups.
+- Development-only recording, local Whisper dictation setup/review, and native read-aloud controls.
 - Personal pages and projects, references, backlinks and search of saved knowledge.
 - Reviewed local Markdown/text import.
 - Guided technical case studies and performance self-reviews from explicitly selected saved pages.
@@ -18,6 +20,7 @@ This describes the current development candidate. A public release has not been 
 
 ### Improved
 
+- Spatial canvas is hidden while its use case is deferred; its implementation and saved data remain.
 - Development Settings templates use a table with status, saved update dates, row actions and on-demand previews.
 - Settings groups workspace controls separately from app and data information, in a responsive paper dialog with calmer model rows and consistent typography.
 - Outcome instructions require support for each factual clause and distinguish requirements from measured results.

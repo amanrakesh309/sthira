@@ -48,7 +48,7 @@ describe('personal public-beta presentation with mocked native API',()=>{
  });
  it('keeps development pilot navigation available',async()=>{
   vi.stubEnv('VITE_STHIRA_PUBLIC_BETA','');render(<LeftSidebar {...sidebar}/>);
-  expect(await screen.findByTestId('nav-agent')).toBeInTheDocument();expect(screen.getByTestId('nav-memory')).toBeInTheDocument();expect(screen.getByTestId('nav-canvas')).toBeInTheDocument();
+  expect(await screen.findByTestId('nav-agent')).toBeInTheDocument();expect(screen.getByTestId('nav-memory')).toBeInTheDocument();expect(screen.queryByTestId('nav-canvas')).not.toBeInTheDocument();
  });
  it('keeps Capture available and keyboard cycling cannot select a hidden generation mode',async()=>{
   const open=vi.fn();render(<UniversalInputBar onOpenArtifact={open}/>);

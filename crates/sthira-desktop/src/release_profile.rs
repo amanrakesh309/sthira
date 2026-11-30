@@ -8,6 +8,8 @@ pub fn command_available(public_beta: bool, command: &str) -> bool {
 
 // An allowlist makes new commands opt in to release review, rather than exposing them by default.
 const PERSONAL_COMMANDS: &[&str] = &[
+    "cmd_import_page_media",
+    "cmd_read_page_media",
     "cmd_register_close_guard",
     "cmd_confirm_window_close",
     "cmd_cancel_window_close",

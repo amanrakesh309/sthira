@@ -1,6 +1,6 @@
 import { useApplicationMenu } from './hooks/useApplicationMenu';
 import { confirmCloseAfterSaving } from './closeGuard';
-import { isPublicBeta } from './releaseProfile';
+import { isPublicBeta, spatialCanvasEnabled } from './releaseProfile';
 import { AgentTasksProvider } from './context/AgentTasksContext';
 import { AgentTaskCenter } from './components/AgentTaskCenter';
 import { FirstUseDialog } from './components/FirstUseDialog';
@@ -565,6 +565,7 @@ const WorkspaceApp: React.FC = () => {
   };
 
   const handleOpenCanvas = (canvasId?: string, projectId?: string, returnProjectId: string | null = null) => {
+    if (!spatialCanvasEnabled()) return;
     if (isPublicBeta()) {setWorkspaceNotice('This feature is deferred from the personal beta. Your saved data is kept.');return;}
     void navigate(() => {
     setProjectReturnId(returnProjectId);
@@ -1132,7 +1133,7 @@ const WorkspaceApp: React.FC = () => {
           />
         )}
 
-        {currentView === 'canvas' && (
+        {spatialCanvasEnabled() && currentView === 'canvas' && (
           <CanvasView
             key={activeCanvasId ?? activeProjectId ?? 'default'}
             canvasId={activeCanvasId || undefined}

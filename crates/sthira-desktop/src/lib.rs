@@ -12,6 +12,7 @@ mod live_collab;
 mod macos_dialogs;
 pub mod migration;
 pub mod naming;
+pub mod page_media;
 pub mod personal_backups;
 pub mod project_outcomes;
 pub mod projects;
@@ -23,6 +24,7 @@ pub mod seed;
 mod shared_agents;
 pub mod shared_drafts;
 pub mod shared_memory;
+pub mod speech;
 pub mod state;
 pub mod vault_location;
 pub mod workflow_settings;
@@ -61,9 +63,12 @@ fn cmd_register_close_guard(ready: bool, guard: tauri::State<'_, CloseGuardState
 fn cmd_confirm_window_close<R: tauri::Runtime>(
     window: tauri::WebviewWindow<R>,
     guard: tauri::State<'_, CloseGuardState>,
+    speech: tauri::State<'_, speech::SpeechState>,
     request_id: Option<u64>,
 ) -> Result<(), String> {
-    match guard.requests.confirm(request_id)? {
+    let action = guard.requests.confirm(request_id)?;
+    speech.stop_before_exit();
+    match action {
         close_requests::CloseAction::Quit => {
             guard
                 .allowing_exit
@@ -95,10 +100,19 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
     let builder = builder
         .manage(account_sign_in::SignInAttempt::default())
         .manage(CloseGuardState::default())
+        .manage(speech::SpeechState::default())
         .manage(personal_backups::PersonalRecoveryState::default())
         .manage(live_collab::LiveCollabManager::default());
     let handler: Box<dyn Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync> =
         Box::new(tauri::generate_handler![
+            page_media::cmd_import_page_media,
+            page_media::cmd_read_page_media,
+            speech::cmd_speech_status,
+            speech::cmd_choose_speech_model,
+            speech::cmd_transcribe,
+            speech::cmd_read_aloud,
+            speech::cmd_cancel_speech,
+            speech::cmd_arm_microphone,
             personal_backups::cmd_personal_backup_info,
             personal_backups::cmd_create_personal_backup,
             personal_backups::cmd_preview_personal_restore,

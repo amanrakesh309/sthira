@@ -1,5 +1,6 @@
 //! Bounded logical personal recovery. Untrusted archives never supply schema or SQL.
 use crate::{db, llm::lifecycle::CancellationToken, CoreError, Engine};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use rusqlite::{types::Value, Connection};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -123,11 +124,19 @@ struct MarkdownFile {
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct MediaFile {
+    id: String,
+    data_base64: String,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Payload {
     schema_version: i64,
     captured_at_ms: i64,
     tables: Vec<Table>,
     files: Vec<MarkdownFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    media: Vec<MediaFile>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -144,6 +153,7 @@ pub struct BackupSummary {
     pub checksum_sha256: String,
     pub counts: BTreeMap<String, usize>,
     pub markdown_files: usize,
+    pub media_files: usize,
     pub bytes: usize,
 }
 #[derive(Debug, Serialize)]
@@ -266,6 +276,7 @@ impl PersonalBackup {
                 .map(|t| (t.name.clone(), t.rows.len()))
                 .collect(),
             markdown_files: self.payload.files.len(),
+            media_files: self.payload.media.len(),
             bytes: self.bytes()?.len(),
         })
     }
@@ -299,7 +310,10 @@ impl PersonalBackup {
         Ok(bundle)
     }
     fn validate(&self) -> Result<(), CoreError> {
-        if self.format != FORMAT || self.version != VERSION {
+        if self.format != FORMAT
+            || ![VERSION, 2].contains(&self.version)
+            || (self.version == VERSION && !self.payload.media.is_empty())
+        {
             return Err(invalid("Unsupported personal backup version."));
         }
         if self.checksum_sha256 != Self::checksum(&self.payload)? {
@@ -343,6 +357,38 @@ impl PersonalBackup {
                     "Duplicate or oversized Markdown file in personal backup.",
                 ));
             }
+        }
+        let mut media_ids = BTreeSet::new();
+        let mut media_bytes = 0usize;
+        for file in &self.payload.media {
+            if file.data_base64.len() > crate::media::MAX_MEDIA_BYTES.div_ceil(3) * 4
+                || !media_ids.insert(&file.id)
+            {
+                return Err(invalid("Duplicate or oversized media in personal backup."));
+            }
+            let bytes = STANDARD
+                .decode(&file.data_base64)
+                .map_err(|_| invalid("Invalid media encoding in personal backup."))?;
+            media_bytes = media_bytes.saturating_add(bytes.len());
+            if media_bytes > crate::media::MAX_BACKUP_MEDIA_BYTES
+                || media_ids.len() > MAX_FILES
+                || crate::media::inspect(&bytes)?.id != file.id
+            {
+                return Err(invalid(
+                    "Media is corrupt or exceeds supported backup limits.",
+                ));
+            }
+        }
+        if !self.payload.media.is_empty()
+            && self
+                .payload
+                .files
+                .iter()
+                .any(|file| file.path.starts_with("media/"))
+        {
+            return Err(invalid(
+                "Markdown files conflict with the reserved media folder.",
+            ));
         }
         // No file may also be an ancestor directory of another file.
         for path in &paths {
@@ -454,6 +500,16 @@ impl PersonalBackup {
                 output.write_all(chunk)?;
             }
             output.sync_all()?;
+        }
+        for file in &self.payload.media {
+            check_cancel(token)?;
+            let bytes = STANDARD
+                .decode(&file.data_base64)
+                .map_err(|_| invalid("Invalid media encoding."))?;
+            let info = crate::media::store(stage.path(), &bytes)?;
+            if info.id != file.id {
+                return Err(invalid("Media changed during restore."));
+            }
         }
         // Sync every staging directory before atomically publishing the vault.
         let mut directories = walkdir::WalkDir::new(stage.path())
@@ -748,16 +804,25 @@ impl Engine {
             files.push(MarkdownFile { path, content });
         }
         files.sort_by(|a, b| a.path.cmp(&b.path));
+        let mut media = Vec::new();
+        for (info, bytes) in crate::media::inventory(self.vault_dir())? {
+            check_cancel(token)?;
+            media.push(MediaFile {
+                id: info.id,
+                data_base64: STANDARD.encode(bytes),
+            });
+        }
         tx.commit()?;
         let payload = Payload {
             schema_version: version,
             captured_at_ms,
             tables,
             files,
+            media,
         };
         let bundle = PersonalBackup {
             format: FORMAT.into(),
-            version: VERSION,
+            version: if payload.media.is_empty() { VERSION } else { 2 },
             checksum_sha256: PersonalBackup::checksum(&payload)?,
             payload,
         };
@@ -833,6 +898,68 @@ mod tests {
             .to_string_lossy()
             .starts_with(".sthira-restore-")));
     }
+    #[test]
+    #[ignore = "requires an explicitly selected synthetic native media export"]
+    fn native_media_export_restores_into_a_fresh_vault() {
+        let input = std::env::var_os("STHIRA_QA_MEDIA_BACKUP")
+            .expect("Set STHIRA_QA_MEDIA_BACKUP to a synthetic native export");
+        let bundle = PersonalBackup::read(Path::new(&input)).unwrap();
+        assert!(!bundle.payload.media.is_empty());
+        let temporary = tempfile::tempdir().unwrap();
+        let destination = std::env::var_os("STHIRA_QA_MEDIA_RESTORE")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| temporary.path().join("restored"));
+        assert!(
+            !destination.exists(),
+            "QA restore must use a fresh destination"
+        );
+        bundle.restore(&destination, None).unwrap();
+        for file in &bundle.payload.media {
+            assert_eq!(
+                crate::media::read(&destination, &file.id).unwrap().1,
+                STANDARD.decode(&file.data_base64).unwrap()
+            );
+        }
+        let restored = engine(&destination);
+        let followup = restored.create_personal_backup(None).unwrap();
+        assert_eq!(followup.payload.media.len(), bundle.payload.media.len());
+    }
+
+    #[test]
+    fn media_backups_roundtrip_and_legacy_archives_stay_readable() {
+        let root = tempfile::tempdir().unwrap();
+        let e = engine(&root.path().join("source"));
+        let legacy = e.create_personal_backup(None).unwrap();
+        assert_eq!(legacy.version, 1);
+        assert!(!String::from_utf8(legacy.bytes().unwrap())
+            .unwrap()
+            .contains("data_base64"));
+        PersonalBackup::parse(&legacy.bytes().unwrap()).unwrap();
+        let mut wav = vec![0u8; 48];
+        wav[..4].copy_from_slice(b"RIFF");
+        wav[4..8].copy_from_slice(&40u32.to_le_bytes());
+        wav[8..12].copy_from_slice(b"WAVE");
+        let info = crate::media::store(e.vault_dir(), &wav).unwrap();
+        let backup = e.create_personal_backup(None).unwrap();
+        assert_eq!(backup.version, 2);
+        assert_eq!(backup.summary().unwrap().media_files, 1);
+        let destination = root.path().join("restored");
+        PersonalBackup::parse(&backup.bytes().unwrap())
+            .unwrap()
+            .restore(&destination, None)
+            .unwrap();
+        assert_eq!(crate::media::read(&destination, &info.id).unwrap().1, wav);
+        let mut bad = backup.clone();
+        bad.payload.media[0].id = "../escape.wav".into();
+        resign(&mut bad);
+        assert!(bad.restore(&root.path().join("bad"), None).is_err());
+        assert!(!root.path().join("bad").exists());
+        let mut bad = backup;
+        bad.payload.media[0].data_base64 = STANDARD.encode(b"corrupt");
+        resign(&mut bad);
+        assert!(bad.validate().is_err());
+    }
+
     #[test]
     fn schema_30_personal_backups_restore_into_schema_31_with_empty_outcome_history() {
         let root = tempfile::tempdir().unwrap();

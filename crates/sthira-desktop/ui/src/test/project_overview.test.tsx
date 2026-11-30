@@ -43,14 +43,15 @@ beforeEach(() => {
 });
 
 describe('Project overview', () => {
-  it('opens the project brief and all saved entity types without auto-opening any note', async () => {
+  it('opens the project brief while deferring saved canvases without deleting them', async () => {
     const handlers = props(); render(<ProjectOverviewView {...handlers} />);
     expect(await screen.findByRole('heading', { name: 'Knowledge platform' })).toBeInTheDocument();
     expect(screen.getByText('Build a connected, local knowledge workspace.')).toBeInTheDocument();
-    expect(names()).toHaveLength(6);
+    expect(names()).toHaveLength(5);
     expect(handlers.onOpenArtifact).not.toHaveBeenCalled(); expect(handlers.onOpenCanvas).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Open Backend decision' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Open Concept map' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open Concept map' })).not.toBeInTheDocument();
+    expect(data.items.some(item => item.kind === 'canvas')).toBe(true);
   });
 
   it('combines search, object type, relationship filters and explicit sorting', async () => {
@@ -69,15 +70,15 @@ describe('Project overview', () => {
     await user.selectOptions(screen.getByLabelText('Filter project relationship'), 'backlink');
     expect(names()).toEqual(['Open Remote reference']);
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(names()).toHaveLength(6);
+    expect(names()).toHaveLength(5);
   });
 
-  it('opens selected artifacts with their actual project context, and routes canvases and projects separately', async () => {
+  it('opens selected artifacts with their actual project context, and keeps project navigation with canvas navigation deferred', async () => {
     const user = userEvent.setup(); const handlers = props(); render(<ProjectOverviewView {...handlers} />);
     await user.click(await screen.findByRole('button', { name: 'Open Remote reference' }));
     expect(handlers.onOpenArtifact).toHaveBeenCalledWith('f', 'other-project');
-    await user.click(screen.getByRole('button', { name: 'Open Concept map' }));
-    expect(handlers.onOpenCanvas).toHaveBeenCalledWith('c', 'p');
+    expect(screen.queryByRole('button', { name: 'Open Concept map' })).not.toBeInTheDocument();
+    expect(handlers.onOpenCanvas).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Open Related research' }));
     expect(handlers.onOpenProject).toHaveBeenCalledWith('e');
     await user.click(screen.getByRole('button', { name: 'Grid view' }));

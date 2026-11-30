@@ -34,9 +34,11 @@ separate from team workspace recovery and document export. Tests use disposable 
   unfinished work; it never resumes models, reconnects agents or signs into an account.
 - Database state is consistent; Markdown files are captured individually and may reflect external
   edits. Pending unsaved editor text is outside a backup unless the editor flush succeeds. Unsupported
-  attachments, local model/runtime downloads, UI browser storage and team data are outside this format.
+  attachments outside the managed media folder, local model/runtime downloads, UI browser storage and team data are outside this format.
+
+Imported image/audio files in the managed media folder are included, with content and identifier validation before restore. Archives containing media use format version 2; text-only archives retain version 1, and older text-only backups remain readable.
 
 Initial limits: 128 MiB encoded archive, 250,000 database rows, 10,000 Markdown files and 16 MiB per
-file. This format requires a compatible database schema: schema 30 personal backups also restore into
+Markdown file, plus up to 64 MiB of managed media (10 MiB per image, 20 MiB per audio file). This format requires a compatible database schema: schema 30 personal backups also restore into
 schema 31, which adds empty outcome history. Other newer/incompatible versions are rejected. Native file selection and atomic directory publication are initially verified on Linux.
 Limits and unexecuted platforms remain in [known limitations](../known-limitations.md).

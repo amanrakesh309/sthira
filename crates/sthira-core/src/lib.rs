@@ -8,6 +8,7 @@ pub mod first_use;
 pub mod history;
 pub mod llm;
 pub mod materiality;
+pub mod media;
 pub mod memory;
 pub mod migration;
 pub mod models;

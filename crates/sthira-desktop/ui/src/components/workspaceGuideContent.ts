@@ -22,13 +22,13 @@ const overview = {
   projects: {
     title: 'Organize a project',
     location: 'Home → Your projects',
-    text: 'Open a project for its brief and contents. Add a new page or attach an existing one. A project can hold pages, objects, and canvases.',
+    text: 'Open a project for its brief and contents. Add a new page or attach an existing one. A project can hold pages and objects.',
     target: 'projects', fallback: 'files',
   },
   resume: {
     title: 'Return to work',
     location: 'Home → Pick up where you left off',
-    text: 'Open a recent page or canvas from Home. For a factual recap, use Resume from a project or page.',
+    text: 'Open a recent page from Home. For a factual recap, use Resume from a project or page.',
     target: 'resume', fallback: 'home',
   },
   search: {

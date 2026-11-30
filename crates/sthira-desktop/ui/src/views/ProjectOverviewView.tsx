@@ -1,4 +1,4 @@
-import { isPublicBeta } from '../releaseProfile';
+import { isPublicBeta, spatialCanvasEnabled } from '../releaseProfile';
 import { ProjectOutcomesDialog } from '../components/ProjectOutcomesDialog';
 import { ProjectResume } from '../components/ProjectResume';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -111,7 +111,7 @@ export function ProjectOverviewView({ projectId, onBack, onOpenArtifact, onOpenC
   const load = useCallback(async () => {
     const sequence = ++request.current;
     setLoading(true); setError(null);
-    try { const value = await getProjectOverview(projectId); if (sequence === request.current) setData(value); }
+    try { const value = await getProjectOverview(projectId); if (sequence === request.current) setData({ ...value, items: value.items.filter(item => spatialCanvasEnabled() || item.kind !== 'canvas') }); }
     catch { if (sequence === request.current) setError('Couldn’t load this project. It may have been removed, or the vault may be unavailable.'); }
     finally { if (sequence === request.current) setLoading(false); }
   }, [projectId]);
@@ -185,7 +185,7 @@ export function ProjectOverviewView({ projectId, onBack, onOpenArtifact, onOpenC
         {error && <div className="project-error"><p role="alert">{error}</p><button type="button" onClick={() => { void load(); }}>Try again</button></div>}
         {actionError && <div className="project-error"><p role="alert">{actionError}</p><button type="button" onClick={() => setActionError(null)}>Dismiss</button></div>}
         <section className="project-contents" aria-labelledby="project-contents-title">
-          <div className="project-contents-heading"><div><h2 id="project-contents-title">Project contents <span>{data.items.length}</span></h2><p>Pages, objects, canvases, and directly linked items.</p></div><div className="project-layout-control" role="group" aria-label="Project contents layout"><button type="button" aria-label="List view" aria-pressed={browse.layout === 'list'} onClick={() => change({ layout: 'list', page })}><List size={17} /></button><button type="button" aria-label="Grid view" aria-pressed={browse.layout === 'grid'} onClick={() => change({ layout: 'grid', page })}><LayoutGrid size={17} /></button></div></div>
+          <div className="project-contents-heading"><div><h2 id="project-contents-title">Project contents <span>{data.items.length}</span></h2><p>Pages, objects and directly linked items.</p></div><div className="project-layout-control" role="group" aria-label="Project contents layout"><button type="button" aria-label="List view" aria-pressed={browse.layout === 'list'} onClick={() => change({ layout: 'list', page })}><List size={17} /></button><button type="button" aria-label="Grid view" aria-pressed={browse.layout === 'grid'} onClick={() => change({ layout: 'grid', page })}><LayoutGrid size={17} /></button></div></div>
           <div className="project-toolbar">
             <div className="project-toolbar-search">
               <label className="project-search">
@@ -205,7 +205,7 @@ export function ProjectOverviewView({ projectId, onBack, onOpenArtifact, onOpenC
                     {types.map(([id, name]) => <option key={id} value={`object:${id}`}>Object · {name}</option>)}
                     <option value="source">Sources</option>
                     <option value="snippet">Snippets</option>
-                    <option value="canvas">Canvases</option>
+                    {spatialCanvasEnabled() && <option value="canvas">Canvases</option>}
                     <option value="project">Projects</option>
                   </select>
                 </div>

@@ -1,3 +1,6 @@
+import { LocalAudio } from '../editor/localAudio';
+import { MediaAsset } from './MediaAsset';
+import { mediaId } from '../api/pageMedia';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { EditorContent, NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type NodeViewProps } from '@tiptap/react';
 import { Node, type Editor } from '@tiptap/core';
@@ -22,6 +25,12 @@ import { CollaborativeCodeBlock, CollaborativeImage, CollaborativeLink } from '.
 import type { EntityRef, ObjectType } from '../types/sthira';
 import type { EmbeddedObjectData } from './objects/EmbeddedObjectCard';
 
+const PersonalImage = Image.extend({
+  addNodeView() { return ReactNodeViewRenderer(({node}:NodeViewProps) => {
+    const src=String(node.attrs.src||''), id=mediaId(src), label=String(node.attrs.alt||'Image');
+    return <NodeViewWrapper contentEditable={false}>{id ? <MediaAsset id={id} label={label} kind="image"/> : <img src={src} alt={label}/>}</NodeViewWrapper>;
+  }); },
+});
 const documentLinkOptions = {
   openOnClick: false,
   protocols: ['sthira'],
@@ -154,8 +163,8 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, Props>(function D
           link: props.collab ? false : documentLinkOptions,
           trailingNode: false,
         }),
-        Markdown, InternalReference, TableKit, TaskList, TaskItem.configure({ nested: true }),
-        props.collab ? CollaborativeImage : Image, RawHtml, RawInlineHtml,
+        Markdown, InternalReference, ...(props.collab ? [] : [LocalAudio]), TableKit, TaskList, TaskItem.configure({ nested: true }),
+        props.collab ? CollaborativeImage : PersonalImage, RawHtml, RawInlineHtml,
         ...(props.collab ? [CollaborativeLink.configure(documentLinkOptions)] : []),
         Blockquote.extend({
           addNodeView() {

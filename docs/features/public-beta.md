@@ -3,7 +3,7 @@
 ## Included work
 
 Capture and edit your own pages, organize personal projects, search saved knowledge, and keep
-references and backlinks. Import local Markdown/text through review. Create a personal backup and
+references and backlinks. Attach supported local images and audio to personal pages; personal backups carry the managed media. Import local Markdown/text through review. Create a personal backup and
 restore into a fresh folder. Use the first outcome guide to connect and test a model, explicitly
 enable Draft, select saved sources, and review/save/export a technical case study or performance
 self-review. Capture and saved knowledge work offline without sign-in or a model.
@@ -18,7 +18,7 @@ numbers, and individual ownership before saving or exporting.
 
 ## Deferred features
 
-Team accounts, shared workspaces and co-editing; native agents and external CLI/MCP connections;
+Native dictation/read-aloud pilots and shared media uploads; team accounts, shared workspaces and co-editing; native agents and external CLI/MCP connections;
 Research/Plan and web search; background trackers/digests; document chat, title suggestions,
 Refine/Derive; AI import guidance; app-managed local Resume packs and model Resume; graph/canvas
 editing; custom object collection/template management and synthesis-template controls are deferred

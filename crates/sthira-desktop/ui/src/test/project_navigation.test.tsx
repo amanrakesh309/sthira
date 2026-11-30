@@ -89,14 +89,12 @@ describe('Project overview routing', () => {
     expect(help).toHaveFocus();
   });
 
-  it('opens the selected project canvas in the center and returns to project contents', async () => {
+  it('keeps project navigation while saved canvas entry points are deferred', async () => {
     const user = userEvent.setup(); render(<App />);
     await user.click(await screen.findByRole('button', { name: 'Open project: Knowledge platform' }));
-    await user.click(await screen.findByRole('button', { name: 'Open Concept board' }));
-    const canvas = await screen.findByTestId('selected-project-canvas');
-    expect(canvas).toHaveAttribute('data-canvas-id', 'canvas'); expect(canvas).toHaveAttribute('data-project-id', 'p');
-    await user.click(screen.getByRole('button', { name: 'Back from canvas' }));
-    expect(await screen.findByRole('button', { name: 'Open Concept board' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Knowledge platform' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open Concept board' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('selected-project-canvas')).not.toBeInTheDocument();
     expect(ipc.getArtifactContext).not.toHaveBeenCalled();
   });
 

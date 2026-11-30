@@ -1,3 +1,4 @@
+import { PageMediaTools } from './PageMediaTools';
 import { isPublicBeta } from '../releaseProfile';
 import { applyDocumentTitle } from '../api/naming';
 import { TitleSuggestionsPanel, type TitleBasis } from './TitleSuggestionsPanel';
@@ -149,6 +150,8 @@ export const FocusView: React.FC<FocusViewProps> = ({
   documentRun,
   onDismissDocumentRun,
 }) => {
+  const pageMediaActive = useRef(false);
+  const mediaReviewChanged = useCallback((active: boolean) => { pageMediaActive.current=active; }, []);
   const [context, setContext] = useState<ArtifactContext | null>(null);
   const workflows = useWorkflowSettings();
   const [breadcrumbProject, setBreadcrumbProject] = useState<{ id: string; name: string } | null>(null);
@@ -961,6 +964,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
 
   useEffect(() => {
     registerBeforeLeave?.(async () => {
+      if (pageMediaActive.current) { setActionError('Finish or close media and dictation before leaving. Your page is still open.'); return false; }
       if (chatApplyingRef.current || isAiStreamingRef.current || isDerivingRef.current || isSavingConflictRef.current) {
         setActionError('Wait for the current page change to finish before switching.');
         return false;
@@ -2023,6 +2027,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                 </button>}
               </div>
 
+              {context?.artifact?.id && <PageMediaTools key={context.artifact.id} artifactId={context.artifact.id} getEditor={()=>documentEditorRef.current} disabled={isLoadingDocument||isAiStreaming||chatApplying||isSavingConflict} onReviewActive={mediaReviewChanged} isCurrent={()=>isMountedRef.current&&!vaultResetRef.current}/>}
               {/* Right: Clean Binary Mode Switcher & Page Action Menu */}
               <div className="focus-document-actions">
                 {!isPublicBeta() && <>

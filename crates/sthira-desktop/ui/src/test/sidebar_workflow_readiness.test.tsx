@@ -425,7 +425,7 @@ describe('Sidebar workflow availability and readiness checks', () => {
     window.removeEventListener('sthira:open-settings', settingsListener);
   });
 
-  it('renders top navigation buttons in the required order: Home, All Files, Explore & Plan, Knowledge Graph, Canvas', async () => {
+  it('renders top navigation buttons in the required order: Home, All Files, Explore & Plan, Knowledge Graph with canvas deferred', async () => {
     render(
       <LeftSidebar
         currentView="home"
@@ -449,9 +449,9 @@ describe('Sidebar workflow availability and readiness checks', () => {
       screen.getByTestId('nav-workspace-index'),
       screen.getByTestId('nav-explore-plan'),
       screen.getByTestId('nav-knowledge-graph'),
-      screen.getByTestId('nav-canvas'),
     ];
 
+    expect(screen.queryByTestId('nav-canvas')).not.toBeInTheDocument();
     // Assert DOM ordering: each item follows the previous item
     for (let i = 0; i < navButtons.length - 1; i++) {
       expect(
