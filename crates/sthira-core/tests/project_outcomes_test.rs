@@ -85,6 +85,10 @@ async fn server() -> Server {
                     "bad_number" => p["text"] = json!("Latency improved to 999 ms."),
                     "bad_source" => p["evidence"][0]["source_id"] = json!("unselected"),
                     "no_evidence" => p["evidence"] = json!([]),
+                    "too_many_excerpts" => {
+                        let excerpt = p["evidence"][0].clone();
+                        p["evidence"] = json!([excerpt, excerpt, excerpt]);
+                    }
                     "upper_url" => {
                         p["text"] = json!("See HTTPS://unselected.example for the result.")
                     }
@@ -281,6 +285,22 @@ async fn both_outcomes_use_only_selected_snapshots_and_save_once_with_all_lineag
         assert!(raw.contains(QUOTE));
         assert!(!raw.contains("PRIVATE_UNSELECTED_SENTINEL"));
         assert_eq!(req["model"], "fixture");
+        let system = req["messages"][0]["content"].as_str().unwrap();
+        let schema: Value =
+            serde_json::from_str(system.split("schema:\n").nth(1).unwrap()).unwrap();
+        assert_eq!(
+            schema["definitions"]["OutcomeParagraph"]["properties"]["evidence"]["maxItems"],
+            2
+        );
+        assert_eq!(
+            schema["definitions"]["OutcomeSection"]["properties"]["paragraphs"]["minItems"],
+            1
+        );
+        assert_eq!(
+            schema["definitions"]["OutcomeSection"]["properties"]["paragraphs"]["maxItems"],
+            3
+        );
+        assert_eq!(schema["properties"]["gaps"]["maxItems"], 12);
     }
 }
 #[tokio::test]
@@ -293,6 +313,7 @@ async fn malformed_or_unsupported_evidence_is_rejected_without_publishing_and_ca
         "bad_number",
         "bad_source",
         "no_evidence",
+        "too_many_excerpts",
         "bad_structure",
         "upper_url",
         "malformed",

@@ -121,12 +121,14 @@ pub struct OutcomeParagraph {
     pub text: String,
     pub kind: ParagraphKind,
     pub ownership: Ownership,
+    #[schemars(length(max = 2))]
     pub evidence: Vec<OutcomeEvidence>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct OutcomeSection {
     pub key: String,
+    #[schemars(length(min = 1, max = 3))]
     pub paragraphs: Vec<OutcomeParagraph>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -134,6 +136,7 @@ pub struct OutcomeSection {
 pub struct OutcomeDraft {
     pub title: String,
     pub sections: Vec<OutcomeSection>,
+    #[schemars(length(max = 12))]
     pub gaps: Vec<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -107,8 +107,14 @@ The temporary audit reports and screenshots were removed at the owner's request.
 
 - **Personal public-beta profile:** native command allowlisting and renderer gates now narrow the
   candidate to personal knowledge and guided outcomes; development retains the full pilot.
-  The prior Ubuntu clean-install/upgrade run predates these gates. Full connected acceptance of
-  the exact gated release package, actual provider quality, independent beta and distribution remain open.
+  The gated Linux package now has native host and Ubuntu VM acceptance: offline capture/restart,
+  a versioned internal-candidate upgrade, retained vault hashes after purge, and private-keyring
+  migration/persistence. Connected host checks cover reviewed import, both outcomes, failed-save
+  recovery, search/Help, and backup/restore with Home layouts and media. The VM uses software
+  emulation and a prepared Ubuntu image with fresh app state; this is not broad hardware/distro
+  certification. Provider reliability, independent beta and authenticated distribution remain open.
+  Native Stop & close also rejects late completion without publishing a page in a delayed HTTP
+  fixture; this does not certify that every upstream provider stops its own computation.
 - **Personal devices and accounts:** personal automatic sync and simultaneous account profiles are
   not implemented. Google sign-in is an optional collaboration-pilot identity, not Gmail access or
   personal vault upload. Backup/restore transfers a snapshot into a fresh vault without merging or
@@ -145,15 +151,32 @@ The temporary audit reports and screenshots were removed at the owner's request.
   180 seconds without saving a page. A targeted retry with the corrected prompt completed the
   self-review, including the missing result citation, save/export and reopening. This separate retry
   does not erase the timeout or establish that both corrected outcomes completed in one run.
-  Reliability is not signed off. Prompt guidance and exact quotes
-  do not establish semantic entailment; owner review remains necessary. Gateway aliases do not
-  independently verify upstream model identity. Native GUI, LM Studio, direct upstream-provider,
-  other-model and Mac outcome acceptance remain separate. The draft's `3286117` Mac assets predate
-  the adapter/prompt changes and require rebuilding/revalidation before publication.
+  Subsequent real-model runs also rejected mismatched quotes, excess excerpts and unsupported
+  individual ownership without publishing pages. The requested JSON schema now includes the
+  existing excerpt/paragraph/gap limits; validation remains strict. Both outcomes subsequently
+  passed in the same final Linux package through the native GUI with source inspection, save,
+  Markdown copy and failed-save recovery at 125% text scaling. Native file export also passes
+  separately at standard text scale. Earlier failed model responses and
+  retries remain reliability findings. An expired QA bridge also produced visible connection
+  failures; the connected retest passed after restoring that test service.
+  Reliability is not signed off. Prompt guidance and exact quotes do not establish semantic
+  entailment; owner review remains necessary. Gateway aliases do not independently verify upstream
+  model identity. LM Studio, direct upstream-provider, other-model and Mac outcome acceptance
+  remain separate. The draft's `3286117` Mac assets predate the adapter/prompt and UI changes and
+  require rebuilding/revalidation before publication.
 
 - **Reference UI and application identity:** Settings now uses a contained, responsive paper dialog with the existing category structure, editorial headings, sage selection and bundled watercolor details. The development-only graph header and filter toolbar follow the same surfaces; graph availability in the personal beta is unchanged. The branded Linux window icon and launcher assets were checked in an isolated native desktop and local Debian candidate. macOS Dock/installed appearance and wider desktop-theme coverage remain unverified; these refinements do not establish whole-application visual acceptance.
 
 - **Page media and voice:** Personal images/audio use vault-local content references and are included in bounded personal backups. Media archives use format 2 unless a saved Home layout requires format 3; old text-only archives remain readable. Files retained for Undo/history count toward the 64 MiB media backup limit. Standalone Markdown export does not copy attachments. Shared uploads/sync, cover customization and automatic media cleanup remain deferred. Dictation remains development-only: transcription requires local whisper-cli and a chosen GGML model, and real microphone/model quality plus macOS interactive acceptance remain open. This host could not resolve download servers while preparing the speech runtime; process fixtures must not be described as real transcription. Read aloud/text-to-speech has been removed; reusable speech input is the chosen direction, with the page editor as its current host. Spatial canvas UI is deferred in all builds; saved canvas data and implementation are retained.
+
+- **Linux image accessibility workaround:** Unicode caret movement around editable images reproduced
+  a WebKitGTK renderer abort resembling [WebKit issue 279313](https://bugs.webkit.org/show_bug.cgi?id=279313).
+  Linux editor images now use proportional background rendering exposed as labelled attachment
+  groups, avoiding both HTML images and their image role in the editable accessibility tree.
+  Markdown, alt labels, references and backups stay unchanged; read-only views and other platforms
+  retain normal image elements. The exact failing native caret sequence passes with this workaround.
+  Linux screen-reader graphic navigation differs because these editor blocks are groups; broader
+  assistive-technology acceptance remains open. Accessibility is not disabled.
 
 - **Personal Home customization:** The initial Home stays unchanged until edited. Saved row layouts support built-in sections, compact links to existing pages/projects/objects, and short object-type lists arranged in single or two-column rows. Wallpapers, custom uploaded covers, custom icons, arbitrary multi-column dashboards, embedded query widgets, and using any page as Home are outside scope. Object-type lists and individual custom-object links stay deferred in public beta. Layouts are personal-vault preferences stored using format-3 backups (legacy v1 layouts migrate cleanly); older apps cannot restore format-3 archives. Native macOS interactive acceptance remains open.
 
