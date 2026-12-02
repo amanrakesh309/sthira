@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -160,4 +161,49 @@ describe('capture structure dialog', () => {
     expect(markdown).toContain('# My reading');
     expect(markdown).toContain('## Citation');
   });
+});
+
+it('keeps Structure outside clipping ancestors, traps focus, and restores its opener on Escape', async () => {
+  const user = userEvent.setup();
+  const insert = vi.fn();
+  function Harness() {
+    const [open, setOpen] = useState(false);
+    return <div data-testid="clipping-parent" style={{overflow: 'hidden', transform: 'translateX(1px)'}}>
+      <button onClick={() => setOpen(true)}>Structure</button>
+      {open && <CaptureTemplateDialog hasContent suggestedTitle="Existing page" onClose={() => setOpen(false)} onInsert={insert} />}
+    </div>;
+  }
+  render(<Harness />);
+  const opener = screen.getByRole('button', {name: 'Structure'});
+  await user.click(opener);
+  const dialog = screen.getByRole('dialog', {name: 'Insert an optional structure'});
+  expect(screen.getByTestId('clipping-parent')).not.toContainElement(dialog);
+  expect(dialog.parentElement?.parentElement).toBe(document.body);
+  const close = screen.getByRole('button', {name: 'Close structure picker'});
+  expect(close).toHaveFocus();
+  await screen.findByText('Capture: Reading Note');
+  expect(close).toHaveFocus();
+  await user.tab({shift: true});
+  expect(screen.getByRole('button', {name: 'Insert structure'})).toHaveFocus();
+  await user.tab();expect(close).toHaveFocus();
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(opener).toHaveFocus();expect(insert).not.toHaveBeenCalled();
+});
+
+it('leaves focus in the document after a Structure insertion', async () => {
+  const user = userEvent.setup();
+  function Harness() {
+    const [open, setOpen] = useState(false);
+    const editor = useRef<HTMLTextAreaElement>(null);
+    return <><textarea ref={editor} aria-label="Document" defaultValue="Keep this text" />
+      <button onClick={() => setOpen(true)}>Structure</button>
+      {open && <CaptureTemplateDialog hasContent suggestedTitle="Existing page" onClose={() => setOpen(false)}
+        onInsert={() => { editor.current?.focus(); setOpen(false); }} />}</>;
+  }
+  render(<Harness />);await user.click(screen.getByRole('button', {name: 'Structure'}));
+  await screen.findByText('Capture: Reading Note');
+  await user.click(screen.getByRole('button', {name: 'Insert structure'}));
+  expect(screen.getByRole('textbox', {name: 'Document'})).toHaveFocus();
+  expect(screen.getByRole('textbox', {name: 'Document'})).toHaveValue('Keep this text');
 });

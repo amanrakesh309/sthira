@@ -1,7 +1,9 @@
 import { useWorkflowSettings } from '../hooks/useWorkflowSettings';
 import { openWorkflowSettings } from '../api/workflowSettings';
+import { createPortal } from 'react-dom';
+import '../styles/page-dialogs.css';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { X, RefreshCw, Globe, Loader2, Sparkles } from 'lucide-react';
+import { X, RefreshCw, Loader2, History } from 'lucide-react';
 import { ModelSelector } from './ModelSelector';
 import { getProviderCatalog, refineArtifact, cancelRequest } from '../api/ipc';
 import { useDialogFocus } from '../hooks/useDialogFocus';
@@ -73,6 +75,8 @@ export const RefineArtifactModal: React.FC<RefineArtifactModalProps> = ({
   const [catalog, setCatalog] = useState<ProviderEntry[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [catalogError, setCatalogError] = useState('');
+  const [catalogLoading, setCatalogLoading] = useState(false);
 
   // Invalidate and cancel any in-flight request when the active artifact changes or modal unmounts
   useEffect(() => {
@@ -96,33 +100,24 @@ export const RefineArtifactModal: React.FC<RefineArtifactModalProps> = ({
       return;
     }
 
-    if (propModels && propModels.length > 0) {
+    let current = true;
+    setCatalogError('');
+    if (propModels?.length) {
       setAvailableModels(propModels);
-      const def = propModels.find((m) => m.is_default);
-      if (def && !selectedModelId) {
-        setSelectedModelId(def.id);
-      }
+      setCatalogLoading(false);
     } else {
-      getProviderCatalog()
-        .then((cat) => {
-          setCatalog(cat);
-          const list: ProviderModelEntry[] = [];
-          for (const p of cat) {
-            if (p.is_enabled && p.models) {
-              for (const m of p.models) {
-                if (m.is_enabled) list.push(m);
-              }
-            }
-          }
-          setAvailableModels(list);
-          const def = list.find((m) => m.is_default);
-          if (def && !selectedModelId) {
-            setSelectedModelId(def.id);
-          }
-        })
-        .catch(() => {});
+      setCatalogLoading(true);
+      getProviderCatalog().then(cat => {
+        if (!current) return;
+        setCatalog(cat);
+        setAvailableModels(cat.filter(provider => provider.is_enabled).flatMap(provider =>
+          provider.models.filter(model => model.is_enabled)));
+      }).catch(() => {
+        if (current) { setCatalog([]); setAvailableModels([]); setCatalogError('Couldn’t load your models. Close this dialog and try again.'); }
+      }).finally(() => { if (current) setCatalogLoading(false); });
     }
-  }, [isOpen, propModels, selectedModelId]);
+    return () => { current = false; };
+  }, [isOpen, propModels]);
 
   useEffect(() => {
     if (!isOpen) { explicitModel.current = false; return; }
@@ -193,152 +188,60 @@ export const RefineArtifactModal: React.FC<RefineArtifactModalProps> = ({
       (m) => m.model_identifier === selectedModelId || m.id === selectedModelId
     ) || null;
 
-  return (
-    <div
-      role="presentation"
-      onMouseDown={(e) => { if (e.target === e.currentTarget) handleCancel(); }}
-      className="sthira-motion-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs"
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="refine-modal-title"
-        data-testid="refine-artifact-modal"
-        className="sthira-motion-dialog w-full max-w-lg max-h-[90vh] overflow-y-auto bg-[#FAF8F5] dark:bg-[#1C1E18] border border-[#E8E5DC] dark:border-[#2D3027] rounded-xl shadow-xl flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[#E8E5DC] dark:border-[#2D3027] bg-[#F4F1EA] dark:bg-[#23261F] rounded-t-xl">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 flex items-center justify-center">
-              <RefreshCw className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 id="refine-modal-title" className="text-sm font-semibold text-[#282C25] dark:text-[#EDEAE2]">
-                Refine / Re-Research Note
-              </h2>
-              <p className="text-xs text-[#7D7A70] dark:text-[#9E9C93] truncate max-w-xs">
-                {artifactTitle || 'Untitled Note'}
-              </p>
-            </div>
+  return createPortal(
+    <div role="presentation" className="page-dialog-layer sthira-motion-backdrop"
+      onMouseDown={event => { if (event.target === event.currentTarget) handleCancel(); }}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="refine-modal-title"
+        data-testid="refine-artifact-modal" className="refine-dialog sthira-motion-dialog">
+        <header className="refine-heading">
+          <div><h2 id="refine-modal-title">Refine page</h2>
+            <p className="refine-document-title" title={artifactTitle}>{artifactTitle || 'Untitled page'}</p>
           </div>
-          <button
-            type="button"
-            aria-label="Close refine modal"
-            data-testid="btn-close-refine-modal"
-            onClick={handleCancel}
-            className="p-1 rounded-md text-[#7D7A70] dark:text-[#9E9C93] hover:text-[#282C25] dark:hover:text-[#EDEAE2] hover:bg-[#E8E5DC] dark:hover:bg-[#2D3027] transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4">
-          {!draftEnabled && <p className="workflow-setup-notice">Enable Draft to refine this document. <button type="button" onClick={openWorkflowSettings}>Open Settings</button></p>}
-          {error && (
-            <div className="p-3 text-xs bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-900 rounded-lg">
-              {error}
+          <button type="button" aria-label="Close refine modal" data-testid="btn-close-refine-modal"
+            className="page-dialog-icon" onClick={handleCancel}><X size={18} /></button>
+        </header>
+        <form onSubmit={handleSubmit} className="refine-form">
+          <div className="refine-body">
+            {workflows.loading ? <p role="status">Loading workflow settings…</p> : workflows.error ?
+              <p role="alert" className="page-dialog-error">Couldn’t load workflow settings. Close this dialog and try again.</p> :
+              !draftEnabled && <p className="workflow-setup-notice">Enable Draft to refine this page. <button type="button" onClick={() => { handleCancel(); openWorkflowSettings(); }}>Open Settings</button></p>}
+            {(error || catalogError) && <p role="alert" className="page-dialog-error">{error || catalogError}</p>}
+            <div className="refine-field">
+              <label htmlFor="critique-prompt">What would you like to change?</label>
+              <textarea ref={critiqueRef} id="critique-prompt" data-testid="textarea-critique-prompt" rows={5}
+                value={critique} onChange={event => setCritique(event.target.value)} disabled={isLoading}
+                placeholder="Make the explanation clearer, expand an example, or check a specific claim…" />
             </div>
-          )}
-
-          {/* Critique Input */}
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="critique-prompt"
-              className="text-xs font-medium text-[#484B42] dark:text-[#C5C2B8]"
-            >
-              Critique & Angle Adjustments
+            <div className="refine-field">
+              <span id="refine-model-label">Model</span>
+              <div className="refine-model-picker" role="group" aria-labelledby="refine-model-label">
+                <ModelSelector selectedModel={selectedModel} selectedModelId={selectedModelId}
+                  onSelectModel={model => { explicitModel.current = true; setSelectedModelId(model.id); }}
+                  models={availableModels} catalog={catalog} size="md" variant="quiet"
+                  disabled={isLoading || catalogLoading || !!catalogError} dataTestId="refine-model-selector" />
+              </div>
+              {catalogLoading && <p className="refine-hint" role="status">Loading models…</p>}
+              {!catalogLoading && !catalogError && !availableModels.length && <p className="refine-hint">Connect a model in Settings → AI &amp; Models.</p>}
+            </div>
+            <label className="refine-web-option">
+              <input type="checkbox" data-testid="checkbox-web-search-refine" checked={webSearch}
+                disabled={isLoading} onChange={event => setWebSearch(event.target.checked)} />
+              <span><strong>Search the web</strong><small>Look for new evidence while refining this page.</small></span>
             </label>
-            <textarea
-              ref={critiqueRef}
-              id="critique-prompt"
-              data-testid="textarea-critique-prompt"
-              rows={4}
-              value={critique}
-              onChange={(e) => setCritique(e.target.value)}
-              placeholder="What changes or angles should be refined? (e.g., Focus more on benchmark data, add latency comparisons, address security trade-offs)"
-              className="w-full text-xs p-3 rounded-lg border border-[#D5D1C7] dark:border-[#383B32] bg-white dark:bg-[#141511] text-[#282C25] dark:text-[#EDEAE2] placeholder-[#9E9C93] focus:outline-none focus:ring-1 focus:ring-emerald-600 dark:focus:ring-emerald-500 resize-none transition-colors leading-relaxed"
-              autoFocus
-            />
+            <p className="refine-recovery-note"><History size={16} aria-hidden="true" />
+              <span>The result updates this page. You can undo the refinement after it is applied.</span></p>
           </div>
-
-          {/* Model Selector & Web Search Toggle Row */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-            <div className="flex flex-col gap-1">
-              <span className="text-[11px] font-medium text-[#7D7A70] dark:text-[#9E9C93]">
-                Synthesizing Model
-              </span>
-              <ModelSelector
-                selectedModel={selectedModel}
-                selectedModelId={selectedModelId}
-                onSelectModel={(m) => { explicitModel.current = true; setSelectedModelId(m.id); }}
-                models={availableModels}
-                catalog={catalog}
-                size="sm"
-                dataTestId="refine-model-selector"
-              />
-            </div>
-
-            {/* Web Search Toggle */}
-            <label className="flex items-center gap-2 cursor-pointer mt-1 sm:mt-4 text-xs font-medium text-[#484B42] dark:text-[#C5C2B8]">
-              <input
-                type="checkbox"
-                data-testid="checkbox-web-search-refine"
-                checked={webSearch}
-                onChange={(e) => setWebSearch(e.target.checked)}
-                className="w-4 h-4 rounded text-emerald-600 border-[#D5D1C7] dark:border-[#383B32] focus:ring-emerald-500 cursor-pointer"
-              />
-              <span className="inline-flex items-center gap-1.5">
-                <Globe className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                <span>Search Web for New Evidence</span>
-              </span>
-            </label>
-          </div>
-
-          <div className="text-[11px] text-[#7D7A70] dark:text-[#9E9C93] bg-[#F4F1EA] dark:bg-[#23261F] p-2.5 rounded-lg border border-[#E8E5DC] dark:border-[#2D3027] flex items-center gap-2">
-            <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-            <span>
-              A snapshot ChangeSet is captured before saving. You can undo anytime with 1-click.
-            </span>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E8E5DC] dark:border-[#2D3027]">
-            <button
-              type="button"
-              data-testid="btn-cancel-refine-modal"
-              onClick={handleCancel}
-              className="px-3 py-1.5 text-xs font-medium rounded-lg text-[#6E6D66] dark:text-[#9E9C93] hover:text-[#282C25] dark:hover:text-[#EDEAE2] hover:bg-[#E8E5DC] dark:hover:bg-[#2D3027] transition-colors cursor-pointer"
-            >
-              Cancel
+          <footer className="refine-footer">
+            <button type="button" data-testid="btn-cancel-refine-modal" onClick={handleCancel}
+              className="sthira-button-secondary">{isLoading ? 'Stop refinement' : 'Cancel'}</button>
+            <button type="submit" data-testid="btn-run-refinement" className="sthira-button-primary"
+              disabled={!draftEnabled || catalogLoading || !availableModels.some(model => model.id === selectedModelId) || !critique.trim() || isLoading}>
+              {isLoading ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
+              {isLoading ? 'Refining…' : 'Refine page'}
             </button>
-            <button
-              type="submit"
-              data-testid="btn-run-refinement"
-              disabled={!draftEnabled || !availableModels.some(model => model.id === selectedModelId) || !critique.trim() || isLoading}
-              className={`inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg text-white shadow-xs transition-[background-color,opacity,transform] duration-100 cursor-pointer ${
-                !critique.trim() || isLoading
-                  ? 'bg-emerald-600/50 cursor-not-allowed opacity-60'
-                  : 'bg-emerald-700 hover:bg-emerald-800 active:scale-98'
-              }`}
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Refining Note...</span>
-                </>
-              ) : (
-                <>
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Run Refinement</span>
-                </>
-              )}
-            </button>
-          </div>
+          </footer>
         </form>
       </div>
-    </div>
+    </div>, document.body,
   );
 };

@@ -87,9 +87,12 @@
 .focus-title-header input::placeholder { color: var(--sthira-text-subtle); }
 .focus-lineage { max-width: 100%; min-height: 40px; flex-wrap: wrap; overflow-wrap: anywhere; }
 .focus-format-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; padding: 8px 0 12px; margin-bottom: 20px; border-bottom: 1px solid var(--sthira-border); color: var(--sthira-text-muted); font-size: 12px; }
-.focus-format-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0; }
-.focus-format-actions > button { min-height: 40px; min-width: 40px; display: inline-flex; align-items: center; justify-content: center; }
-.focus-format-actions > div { margin-inline: 4px; background: var(--sthira-border); }
+.focus-format-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-width: 0; }
+.focus-format-buttons, .focus-insert-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.focus-insert-actions { gap: 8px; }
+.focus-secondary-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
+.focus-format-actions button { min-height: 40px; min-width: 40px; display: inline-flex; align-items: center; justify-content: center; }
+.focus-format-buttons > div { margin-inline: 4px; background: var(--sthira-border); }
 .focus-document-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .focus-ai-actions { display: flex; align-items: center; gap: 8px; }
 .focus-ai-actions > button, .focus-ai-actions > div > button { min-height: 40px; padding: 0 12px; font-size: 12px; border-radius: var(--sthira-radius-sm); }

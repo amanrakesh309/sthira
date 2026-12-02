@@ -42,7 +42,7 @@
 .connection-picker h3 { font-weight: 600; }
 .connection-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--sthira-border-strong); border-radius: 8px; background: var(--sthira-canvas); color: var(--sthira-text-muted); }
 .connection-search input { width: 100%; min-width: 0; min-height: 42px; background: transparent; color: var(--sthira-text); font-size: 12px; }
-.connection-search:focus-within { outline: 2px solid var(--sthira-primary); outline-offset: 2px; }
+.connection-search:focus-within { outline: 2px solid var(--sthira-focus); outline-offset: 2px; }
 .connection-search input:focus-visible { outline: none; }
 .connection-picker > p { margin-top: 10px; }
 .connection-results { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; margin-top: 12px; }
@@ -90,3 +90,5 @@
 @container focus (min-width: 1001px) {
   .focus-workspace[data-connections-open="true"] .focus-document-sheet { padding-inline: 24px; }
 }
+
+.sthira-shell .connection-search input:focus-visible { outline: none; box-shadow: none; }

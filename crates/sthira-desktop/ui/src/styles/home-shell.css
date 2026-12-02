@@ -39,8 +39,8 @@
 .sidebar-tree [role="button"]:is(:hover, :focus-within) > [data-project-actions] { display: flex; }
 .sidebar-tree button[title^="Pin"], .sidebar-tree button[title^="Unpin"] { min-height: 40px; min-width: 40px; }
 .sidebar-footer { padding: 8px 12px; border-top: 1px solid var(--sthira-border); display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.sidebar-footer > div:first-child { display: flex; align-items: center; gap: 0; }
-.sidebar-footer button { min-height: 40px; padding: 0 6px; font-size: 12px; }
+.sidebar-footer > div:first-child { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.sidebar-footer button { min-width: 40px; min-height: 40px; padding: 0 6px; font-size: 12px; }
 .sidebar-footer > div:last-child { padding: 0; font-size: 11px; white-space: nowrap; }
 .sidebar-collapsed button { min-width: 40px; min-height: 40px; }
 
@@ -209,3 +209,11 @@
 .workflow-setup-notice { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 16px; padding: 12px 16px; margin: 12px 0; border: 1px solid var(--sthira-border); border-radius: var(--sthira-radius-sm); background: var(--sthira-surface-muted); color: var(--sthira-text-muted); font-size: 13px; line-height: 1.6; }
 .workflow-setup-notice button { min-height: 40px; color: var(--sthira-primary); text-decoration: underline; text-underline-offset: 3px; }
 .universal-mode[data-unavailable="true"]:not([aria-pressed="true"]) { color: var(--sthira-text-muted); opacity: .65; }
+
+.sidebar-footer .sidebar-help-button { flex: 0 0 40px; width: 40px; height: 40px; padding: 0; }
+.sidebar-footer .sidebar-help-labelled { flex-basis: auto; width: auto; gap: 6px; padding-inline: 8px; }
+@container sidebar (max-width: 300px) { .sidebar-footer .sidebar-account-label, .sidebar-footer .sidebar-vault-status { display: none; } }
+@container sidebar (max-width: 240px) { .sidebar-footer .sidebar-settings-label { display: none; } }
+
+.sidebar-vault-status { min-width: 0; overflow: hidden; }
+.sidebar-vault-status .sidebar-local-label { overflow: hidden; text-overflow: ellipsis; }

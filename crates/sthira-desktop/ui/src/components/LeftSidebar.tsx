@@ -764,7 +764,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           {onOpenTour && <button type="button" className="context-info-button sidebar-help-button" aria-label="Show page tour" title="Show page tour" onClick={onOpenTour}>
             <Compass size={16} aria-hidden="true" />
           </button>}
-          {onOpenHelp && <button type="button" className="context-info-button sidebar-help-button" aria-label="Help" title="Help" onClick={onOpenHelp}>
+          {onOpenHelp && <button type="button" className="context-info-button sidebar-help-button" aria-label="Help" title="Workspace help" onClick={onOpenHelp}>
             <CircleHelp size={16} aria-hidden="true" />
           </button>}
           <button
@@ -1814,32 +1814,32 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            data-guide-target="settings"
+            data-guide-target="settings" aria-label="Settings"
             onClick={onOpenSettings}
             className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs text-sthira-text-muted hover:text-sthira-text hover:bg-sthira-surface-muted transition-colors cursor-pointer"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>Settings</span>
+            <span className="sidebar-settings-label">Settings</span>
           </button>
 
 {!isPublicBeta() &&           <button
             type="button"
-            data-beta-account="deferred"
+            data-beta-account="deferred" aria-label="Account"
             onClick={onOpenAccount}
             className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs text-sthira-text-muted hover:text-sthira-text hover:bg-sthira-surface-muted transition-colors cursor-pointer"
           >
             <User className="w-3.5 h-3.5" />
-            <span>Account</span>
+            <span className="sidebar-account-label">Account</span>
           </button>}
           {onOpenTour && <button type="button" className="context-info-button sidebar-help-button" aria-label="Show page tour" title="Show page tour" onClick={onOpenTour}>
             <Compass size={16} aria-hidden="true" />
           </button>}
-          {onOpenHelp && <button type="button" className="context-info-button sidebar-help-button" aria-label="Help" title="Help" onClick={onOpenHelp}>
-            <CircleHelp size={16} aria-hidden="true" />
+          {onOpenHelp && <button type="button" className="context-info-button sidebar-help-button sidebar-help-labelled" aria-label="Help" title="Workspace help" onClick={onOpenHelp}>
+            <CircleHelp size={16} aria-hidden="true" /><span>Help</span>
           </button>}
         </div>
 
-        <div className="flex items-center gap-1.5 px-2 py-1 text-[11px] text-sthira-text-muted font-medium select-none" title={activeWorkspace ? 'Team workspace metadata' : 'Knowledge is stored in the local vault'}>
+        <div className="sidebar-vault-status flex items-center gap-1.5 px-2 py-1 text-[11px] text-sthira-text-muted font-medium select-none" title={activeWorkspace ? 'Team workspace metadata' : 'Knowledge is stored in the local vault'}>
           {activeWorkspace ? <Users size={14} /> : <HardDrive size={14} />}
           <span className="sidebar-local-label">
             {activeWorkspace ? activeWorkspace.name : 'Local vault'}

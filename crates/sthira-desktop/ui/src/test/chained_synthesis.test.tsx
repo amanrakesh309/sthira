@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FocusView } from '../components/FocusView';
+import { RefineArtifactModal } from '../components/RefineArtifactModal';
 import * as ipc from '../api/ipc';
 import { setEditorMarkdown, editorMarkdown } from './editor-helpers';
 
@@ -395,7 +396,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     await user.click(runBtn);
 
     // Verify modal is in loading state
-    expect(screen.getByText('Refining Note...')).toBeInTheDocument();
+    expect(screen.getByText('Refining…')).toBeInTheDocument();
 
     // Click Cancel while in flight
     const cancelBtn = screen.getByTestId('btn-cancel-refine-modal');
@@ -455,7 +456,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     await user.type(critiqueInput, 'First critique');
     await user.click(screen.getByTestId('btn-run-refinement'));
 
-    expect(screen.getByText('Refining Note...')).toBeInTheDocument();
+    expect(screen.getByText('Refining…')).toBeInTheDocument();
     const firstRequestId = vi.mocked(ipc.refineArtifact).mock.calls[0][4];
     expect(firstRequestId).toBeTruthy();
 
@@ -469,7 +470,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     expect(await screen.findByTestId('refine-artifact-modal')).toBeInTheDocument();
     await user.click(screen.getByTestId('btn-run-refinement'));
 
-    expect(screen.getByText('Refining Note...')).toBeInTheDocument();
+    expect(screen.getByText('Refining…')).toBeInTheDocument();
     const secondRequestId = vi.mocked(ipc.refineArtifact).mock.calls[1][4];
     expect(secondRequestId).toBeTruthy();
     expect(secondRequestId).not.toBe(firstRequestId);
@@ -479,7 +480,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     await flushMicrotasks();
 
     // Modal is still open and loading for the second request
-    expect(screen.getByText('Refining Note...')).toBeInTheDocument();
+    expect(screen.getByText('Refining…')).toBeInTheDocument();
 
     // 5. Resolve second request
     resolveSecondRefine!('# Second Request Content Successfully Applied');
@@ -618,20 +619,20 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     await user.click(await screen.findByTestId('btn-refine-artifact'));
     await user.type(screen.getByTestId('textarea-critique-prompt'), 'Initial critique');
     await user.click(screen.getByTestId('btn-run-refinement'));
-    expect(screen.getByText('Refining Note...')).toBeInTheDocument();
+    expect(screen.getByText('Refining…')).toBeInTheDocument();
 
     // 2. Cancel first refinement and immediately start second
     await user.click(screen.getByTestId('btn-cancel-refine-modal'));
     await user.click(await screen.findByTestId('btn-refine-artifact'));
     await user.click(screen.getByTestId('btn-run-refinement'));
-    expect(screen.getByText('Refining Note...')).toBeInTheDocument();
+    expect(screen.getByText('Refining…')).toBeInTheDocument();
 
     // 3. First request rejects late with error
     rejectFirst(new Error('Late network disconnect'));
     await flushMicrotasks();
 
     // Second request must still be loading without being aborted by first request's finally block
-    expect(screen.getByText('Refining Note...')).toBeInTheDocument();
+    expect(screen.getByText('Refining…')).toBeInTheDocument();
 
     // 4. Resolve second request successfully
     resolveSecond('# Clean Second Request');
@@ -1532,8 +1533,8 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     expect(modal).toHaveAttribute('role', 'dialog');
     expect(modal).toHaveAttribute('aria-modal', 'true');
     expect(modal).toHaveAttribute('aria-labelledby', 'refine-modal-title');
-    expect(modal.className).not.toContain('overflow-hidden');
-    expect(modal.className).toContain('overflow-y-auto');
+    expect(modal.parentElement?.parentElement).toBe(document.body);
+    expect(modal).toHaveAccessibleName('Refine page');
 
     const closeBtn = screen.getByTestId('btn-close-refine-modal');
     expect(closeBtn).toHaveAccessibleName('Close refine modal');
@@ -1722,4 +1723,20 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
       'Refined with BFT and throughput data.'
     );
   });
+  it('clears stale models after a catalog failure while retaining the unsent refinement instructions', async () => {
+    const user = userEvent.setup();
+    const props = {onClose: vi.fn(), onRefined: vi.fn(), artifactId: 'test-art-1', artifactTitle: 'Existing page'};
+    const view = render(<RefineArtifactModal {...props} isOpen />);
+    await waitFor(() => expect(screen.getByTestId('refine-model-selector')).toHaveTextContent('Llama 3.2'));
+    await user.type(screen.getByTestId('textarea-critique-prompt'), 'Keep these instructions');
+    view.rerender(<RefineArtifactModal {...props} isOpen={false} />);
+    vi.mocked(ipc.getProviderCatalog).mockRejectedValueOnce(new Error('Database busy'));
+    view.rerender(<RefineArtifactModal {...props} isOpen />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load your models');
+    expect(screen.getByTestId('refine-model-selector')).toBeDisabled();
+    expect(screen.getByTestId('refine-model-selector')).not.toHaveTextContent('Llama 3.2');
+    expect(screen.getByTestId('textarea-critique-prompt')).toHaveValue('Keep these instructions');
+    expect(screen.getByTestId('btn-run-refinement')).toBeDisabled();
+  });
+
 });

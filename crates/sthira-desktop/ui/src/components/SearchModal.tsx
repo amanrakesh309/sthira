@@ -1,3 +1,5 @@
+import { createPortal } from 'react-dom';
+import '../styles/page-dialogs.css';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Search, X, Folder, FileText, ArrowRight } from 'lucide-react';
 import { searchAll } from '../api/ipc';
@@ -23,6 +25,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResultItem[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [selectedIndex, setSelectedIndex] = useState<number>(-1);
   const openerRef = useRef<HTMLElement | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -85,7 +89,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     if (!isOpen) return;
 
     let cancelled = false;
-    setResults([]); setSelectedIndex(-1);
+    setResults([]); setSelectedIndex(-1); setSearchError(false);
     setIsSearching(!!query.trim());
     const timer = setTimeout(async () => {
       if (query.trim()) {
@@ -97,7 +101,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           setSelectedIndex(res.length > 0 ? 0 : -1);
         } catch (err) {
           if(cancelled)return;
-          console.error('Search failed', err);
+          setSearchError(true);
           setResults([]);
           setSelectedIndex(-1);
         } finally {
@@ -110,10 +114,11 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     }, 150);
 
     return () => { cancelled=true; clearTimeout(timer); };
-  }, [query, isOpen]);
+  }, [query, isOpen, retry]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      if (e.nativeEvent.isComposing) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
@@ -136,11 +141,17 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     [handleClose, results, selectedIndex, openSelectedItem]
   );
 
+  useEffect(() => {
+    if (isOpen && selectedIndex >= 0 && results[selectedIndex]) {
+      document.getElementById(`search-item-${results[selectedIndex].id}`)?.scrollIntoView?.({block: 'nearest'});
+    }
+  }, [selectedIndex, results, isOpen]);
+
   if (!isOpen) return null;
 
-  return (
+  return createPortal(
     <div
-      className="sthira-motion-backdrop fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-black/40 backdrop-blur-sm"
+      className="workspace-search-layer sthira-motion-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
@@ -152,10 +163,10 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         aria-modal="true"
         aria-label="Search workspace"
         data-testid="search-workspace-dialog"
-        className="sthira-motion-dialog w-full max-w-xl bg-[var(--sthira-surface-raised)] border border-[var(--sthira-border)] rounded-2xl shadow-2xl overflow-hidden flex flex-col text-[var(--sthira-text)]"
+        className="workspace-search-dialog sthira-motion-dialog"
       >
         {/* Search Input Row */}
-        <div className="flex items-center px-4 py-3.5 border-b border-[var(--sthira-border)]">
+        <div className="workspace-search-input-row">
           <Search className="w-4 h-4 text-[var(--sthira-text-muted)] mr-3 shrink-0" />
           <input
             ref={inputRef}
@@ -169,8 +180,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Search projects, documents, and notes..."
-            className="w-full text-sm text-[var(--sthira-text)] placeholder-[var(--sthira-text-muted)] bg-transparent outline-none"
+            placeholder="Search projects and pages…"
+            className="workspace-search-input"
           />
           {query && (
             <button
@@ -180,7 +191,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                 setQuery('');
                 inputRef.current?.focus();
               }}
-              className="text-[var(--sthira-text-muted)] hover:text-[var(--sthira-text)] p-1 mr-1 cursor-pointer"
+              className="workspace-search-clear"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -189,9 +200,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             type="button"
             aria-label="Close search"
             onClick={handleClose}
-            className="text-xs px-2 py-1 rounded bg-[var(--sthira-surface-muted)] text-[var(--sthira-text-muted)] hover:text-[var(--sthira-text)] font-medium cursor-pointer"
+            className="workspace-search-close"
           >
-            Esc
+            <kbd>Esc</kbd>
           </button>
         </div>
 
@@ -199,26 +210,30 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         <div
           role="listbox"
           aria-label="Search results"
-          className="max-h-96 overflow-y-auto p-3 space-y-1"
+          className="workspace-search-results"
         >
           {showSearchPending && (
             <div className="sthira-pending-bar mb-2" aria-hidden="true" />
           )}
           {isSearching && (
-            <div className="text-xs text-[var(--sthira-text-muted)] py-6 text-center" role="status">
-              Searching vault...
+            <div className="workspace-search-empty" role="status">
+              Searching your workspace…
             </div>
           )}
 
-          {!isSearching && query.trim() && results.length === 0 && (
-            <div className="text-xs text-[var(--sthira-text-muted)] py-6 text-center">
-              No matching projects or notes found for &ldquo;{query}&rdquo;.
+          {searchError && <div className="workspace-search-empty" role="alert">
+            <p>Couldn’t search your workspace.</p>
+            <button type="button" className="sthira-button-secondary" onClick={() => { setRetry(value => value + 1); inputRef.current?.focus(); }}>Retry search</button>
+          </div>}
+          {!isSearching && !searchError && query.trim() && results.length === 0 && (
+            <div className="workspace-search-empty">
+              No matching projects or pages found for &ldquo;{query}&rdquo;.
             </div>
           )}
 
           {!isSearching && !query.trim() && (
-            <div className="text-xs text-[var(--sthira-text-muted)] py-6 text-center">
-              Type to search across projects, documents, and epistemic claims.
+            <div className="workspace-search-empty">
+              Find projects and saved pages in your workspace.
             </div>
           )}
 
@@ -252,17 +267,17 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                   }
                 }}
                 onClick={() => openSelectedItem(item)}
-                className={`p-3 rounded-xl border transition-[background-color,border-color] duration-75 cursor-pointer flex items-center justify-between group ${
+                className={`workspace-search-result p-3 rounded-xl border transition-[background-color,border-color] duration-75 cursor-pointer flex items-center justify-between group ${
                   isSelected
                     ? 'bg-[var(--sthira-surface-muted)] border-[var(--sthira-primary)] shadow-2xs'
                     : 'border-transparent hover:bg-[var(--sthira-canvas)] hover:border-[var(--sthira-border)]'
                 }`}
               >
-                <div className="flex items-start gap-3">
+                <div className="workspace-search-result-main">
                   <div
                     className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
                       isSelected
-                        ? 'bg-[var(--sthira-primary)] text-white'
+                        ? 'bg-[var(--sthira-primary)] text-[var(--sthira-on-primary)]'
                         : 'bg-[var(--sthira-surface-muted)] text-[var(--sthira-text)]'
                     }`}
                   >
@@ -273,7 +288,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                     )}
                   </div>
                   <div>
-                    <h4 className="text-sm font-semibold text-[var(--sthira-text)]">
+                    <h4 className="workspace-search-result-title">
                       {item.title}
                     </h4>
                     {item.excerpt && (
@@ -294,7 +309,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             );
           })}
         </div>
+        <footer className="workspace-search-footer"><span><kbd>↑</kbd><kbd>↓</kbd> Move through results</span><span><kbd>Enter</kbd> Open</span></footer>
       </div>
-    </div>
+    </div>, document.body,
   );
 };

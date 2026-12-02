@@ -22,6 +22,8 @@ This describes the current development candidate. A public release has not been 
 
 ### Improved
 
+- Page tools use consistent paper dialogs: Structure stays above the full workspace, Refine has clearer fields and model selection, and Search has aligned controls with truthful failure/retry feedback. Editor toolbar groups and labelled sidebar Help controls keep their spacing in narrow layouts.
+
 - Short, consistent transitions for controls, menus, dialogs, drawers, tabs and Home rearrangement; delayed busy indicators reduce flicker, and saved changes get a quiet acknowledgment.
 - Closing dialogs no longer flashes an empty panel, and Settings has a stable dark backdrop on Linux. Agent notices combine simultaneous results, queue later results, and defer behind dialogs without replacing focused actions; notice actions remain legible in both themes.
 - Image and Audio insertion live in the editor slash/Insert Block menu instead of separate toolbar buttons.

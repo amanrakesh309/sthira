@@ -173,7 +173,7 @@ describe('SearchModal Global Search (NAV-05)', () => {
     await user.type(input, 'NonExistent');
 
     await waitFor(() => {
-      expect(screen.getByText(/No matching projects or notes found for/)).toBeInTheDocument();
+      expect(screen.getByText(/No matching projects or pages found for/)).toBeInTheDocument();
     });
   });
 
@@ -236,4 +236,20 @@ describe('SearchModal Global Search (NAV-05)', () => {
     fireEvent.keyDown(secondOption, { key: 'Enter' });
     expect(handleOpenArtifact).toHaveBeenCalledWith('art-1');
   });
+});
+
+it('reports a failed search separately from no matches and retries the same query', async () => {
+  const user = userEvent.setup();
+  vi.mocked(ipc.searchAll).mockRejectedValueOnce(new Error('Database busy')).mockResolvedValueOnce([
+    {id: 'recovered', kind: 'artifact', title: 'Recovered page', excerpt: ''},
+  ]);
+  render(<SearchModal isOpen onClose={vi.fn()} onOpenProject={vi.fn()} onOpenArtifact={vi.fn()} />);
+  await user.type(screen.getByRole('textbox', {name: 'Search workspace entities'}), 'architecture');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t search your workspace.');
+  expect(screen.queryByText(/No matching projects or pages/)).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', {name: 'Retry search'}));
+  expect(await screen.findByRole('option', {name: 'Open Recovered page'})).toBeInTheDocument();
+  expect(ipc.searchAll).toHaveBeenLastCalledWith('architecture');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByRole('textbox', {name: 'Search workspace entities'})).toHaveFocus();
 });

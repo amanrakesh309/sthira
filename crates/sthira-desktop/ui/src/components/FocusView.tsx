@@ -1954,6 +1954,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
             <div className="focus-format-toolbar">
               {/* Left: Quick Formatting Actions */}
               <div className="focus-format-actions" role="group" aria-label="Document formatting">
+                <div className="focus-format-buttons">
                 <button
                   type="button"
                   onClick={() => handleApplyFormat('bold')}
@@ -2014,6 +2015,8 @@ export const FocusView: React.FC<FocusViewProps> = ({
 
                 <div className="w-px h-4 bg-sthira-border-strong mx-1" />
 
+                </div>
+                <div className="focus-insert-actions">
                 <button
                   type="button"
                   onClick={() => handleApplyFormat('slash')}
@@ -2033,8 +2036,10 @@ export const FocusView: React.FC<FocusViewProps> = ({
                   <LibraryBig className="w-3.5 h-3.5" />
                   <span>Structure</span>
                 </button>}
+                </div>
               </div>
 
+              <div className="focus-secondary-tools">
               {context?.artifact?.id && <PageMediaTools ref={pageMediaRef} key={context.artifact.id} artifactId={context.artifact.id} getEditor={()=>documentEditorRef.current} disabled={isLoadingDocument||isAiStreaming||chatApplying||isSavingConflict} onReviewActive={mediaReviewChanged} isCurrent={()=>isMountedRef.current&&!vaultResetRef.current}/>}
               {/* Right: Clean Binary Mode Switcher & Page Action Menu */}
               <div className="focus-document-actions">
@@ -2172,6 +2177,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                     }}
                   />
                 )}
+              </div>
               </div>
             </div>
 

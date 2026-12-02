@@ -67,6 +67,7 @@ export interface ModelSelectorProps {
   onOpenSettings?: () => void;
   className?: string;
   size?: 'sm' | 'md';
+  variant?: 'default' | 'quiet';
   disabled?: boolean;
   dataTestId?: string;
 }
@@ -80,6 +81,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
   onOpenSettings,
   className = '',
   size = 'md',
+  variant = 'default',
   disabled = false,
   dataTestId,
 }) => {
@@ -211,7 +213,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
         maxHeight: placement.maxHeight,
         zIndex: 80,
       }}
-      className="sthira-motion-popover overflow-y-auto rounded-xl bg-white dark:bg-[#1E201C] border border-[#E2DED4] dark:border-[#3D4036] shadow-xl p-1.5 space-y-1"
+      className={`sthira-motion-popover ${variant === 'quiet' ? 'sthira-model-menu-quiet' : ''} overflow-y-auto rounded-xl bg-white dark:bg-[#1E201C] border border-[#E2DED4] dark:border-[#3D4036] shadow-xl p-1.5 space-y-1`}
     >
       <div className="px-2 py-1 text-[10px] font-semibold text-[#8C8A82] dark:text-[#A8A59B] uppercase tracking-wider flex items-center justify-between border-b border-[#EFECE4] dark:border-[#2C2E27] pb-1.5 mb-1">
         <span>Available Models</span>
@@ -243,7 +245,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
             >
               <div className="min-w-0 pr-2">
                 <div className="flex items-center gap-1.5">
-                  <span className="shrink-0">{getProviderIcon(m.provider_id)}</span>
+                  <span className="shrink-0">{variant === 'quiet' ? <Cpu size={14} /> : getProviderIcon(m.provider_id)}</span>
                   <span className="font-medium truncate">{m.display_name}</span>
                 </div>
                 <div
@@ -255,10 +257,10 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
                 </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                <WebSearchCapabilityBadge
+                {variant !== 'quiet' && <WebSearchCapabilityBadge
                   capability={m.web_search_capability}
                   className={isSelected ? '!bg-white/10 !border-white/20 !text-white' : ''}
-                />
+                />}
                 {isSelected && <Check className="w-3.5 h-3.5 text-white ml-0.5 shrink-0" />}
               </div>
             </button>
@@ -295,15 +297,15 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
         aria-expanded={isOpen}
         onClick={() => setIsOpen((prev) => !prev)}
         data-testid={dataTestId || 'model-selector-chip'}
-        className={`flex items-center gap-1.5 rounded-lg border border-[#E2DED4] dark:border-[#3D4036] bg-[#FAF8F5] dark:bg-[#1C1E19] text-[#282C25] dark:text-[#EDEAE2] hover:bg-[#F2EFE8] dark:hover:bg-[#252820] transition-colors cursor-pointer ${
+        className={`${variant === 'quiet' ? 'sthira-model-trigger-quiet' : ''} flex items-center gap-1.5 rounded-lg border border-[#E2DED4] dark:border-[#3D4036] bg-[#FAF8F5] dark:bg-[#1C1E19] text-[#282C25] dark:text-[#EDEAE2] hover:bg-[#F2EFE8] dark:hover:bg-[#252820] transition-colors cursor-pointer ${
           size === 'sm' ? 'px-2 py-1 text-xs' : 'px-2.5 py-1.5 text-xs'
         } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
       >
-        <span className="shrink-0">{getProviderIcon(activeModel?.provider_id)}</span>
+        <span className="shrink-0">{variant === 'quiet' ? <Cpu size={14} /> : getProviderIcon(activeModel?.provider_id)}</span>
         <span className="font-medium truncate max-w-[140px] sm:max-w-[180px]">
           {displayName}
         </span>
-        {activeModel && (
+        {activeModel && variant !== 'quiet' && (
           <WebSearchCapabilityBadge
             capability={activeModel.web_search_capability}
             className="hidden sm:inline-flex shrink-0"

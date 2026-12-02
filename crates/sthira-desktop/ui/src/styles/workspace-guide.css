@@ -244,3 +244,5 @@
   }
   .context-info-panel { scroll-behavior: auto; }
 }
+
+.workspace-guide-search input:focus-visible { outline: none; box-shadow: none; }
