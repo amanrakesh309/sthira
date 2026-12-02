@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { History, X, Clock, FileText } from 'lucide-react';
 import { EpistemicBadge } from './EpistemicBadge';
+import { useOverlayExitGhost } from '../utils/motion';
 import type { ProjectHistory, EpistemicOrigin } from '../types/sthira';
 
 interface ProjectHistoryDrawerProps {
@@ -16,6 +17,7 @@ export const ProjectHistoryDrawer: React.FC<ProjectHistoryDrawerProps> = ({
   const drawerRef = useRef<HTMLElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  useOverlayExitGhost(isOpen, drawerRef, 'drawer', 'project-history-drawer');
   useEffect(() => {
     if (!isOpen) return;
     const previous = document.activeElement as HTMLElement | null;
@@ -42,8 +44,8 @@ export const ProjectHistoryDrawer: React.FC<ProjectHistoryDrawerProps> = ({
 
   return (
     <div className="focus-history-layer">
-      <div className="focus-history-backdrop" onClick={onClose} aria-hidden="true" />
-      <aside ref={drawerRef} className="focus-history" role="dialog" aria-modal="true" aria-labelledby="focus-history-title">
+      <div className="focus-history-backdrop sthira-motion-backdrop" onClick={onClose} aria-hidden="true" />
+      <aside ref={drawerRef} className="focus-history sthira-motion-drawer" role="dialog" aria-modal="true" aria-labelledby="focus-history-title">
         <header className="focus-history-heading">
           <span className="focus-brief-icon"><History size={20} /></span>
           <div><h2 id="focus-history-title">Project History</h2><p>Evolution narrative and audited milestones</p></div>

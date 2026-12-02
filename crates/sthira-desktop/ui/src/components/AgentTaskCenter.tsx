@@ -5,6 +5,7 @@ import { ListTodo, X, Square, ArrowUpRight } from 'lucide-react';
 import { cancelAgentRun, isAgentActive, type AgentTask } from '../api/workspaceAgent';
 import { useAgentTasks } from '../context/AgentTasksContext';
 import { useDialogFocus } from '../hooks/useDialogFocus';
+import { useOverlayExitGhost } from '../utils/motion';
 import { isTauri } from '../api/ipc';
 import '../styles/agent-tasks.css';
 interface Props {open:boolean;onClose:()=>void;onOpenRun:(id:string)=>void;onOpenDocument:(id:string)=>void}
@@ -16,9 +17,10 @@ export function AgentTaskCenter({open,onClose,onOpenRun,onOpenDocument}:Props) {
   useEffect(()=>{alive.current=true;const reset=()=>{epoch.current++;setStopping(null);setActionError('');};window.addEventListener('sthira:vault-reset',reset);return()=>{alive.current=false;epoch.current++;window.removeEventListener('sthira:vault-reset',reset);};},[]);
   const panel=useRef<HTMLDivElement>(null),close=useRef<HTMLButtonElement>(null);
   useDialogFocus(open,panel,onClose,{initialFocus:close});
+  useOverlayExitGhost(open,panel,'drawer','agent-tasks-drawer');
   const stop=async(task:AgentTask)=>{if(stopping)return;setStopping(task.id);setActionError('');const run=epoch.current;try{await cancelAgentRun(task.id);refresh();}catch(e){if(alive.current&&run===epoch.current){setActionError(String(e));refresh();}}finally{if(alive.current&&run===epoch.current)setStopping(null);}};
   if(!open)return null;
-  return createPortal(<div className="agent-tasks-layer" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><div ref={panel} role="dialog" aria-modal="true" aria-labelledby="agent-tasks-title" className="agent-tasks-panel">
+  return createPortal(<div className="agent-tasks-layer sthira-motion-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><div ref={panel} role="dialog" aria-modal="true" aria-labelledby="agent-tasks-title" className="agent-tasks-panel sthira-motion-drawer">
     <header><div className="context-info-heading"><h2 id="agent-tasks-title">Agent tasks</h2><ContextInfo title="agent tasks">Tasks run while the desktop app is open. You can keep editing, stop a task, or reopen a proposal for review.</ContextInfo></div><button ref={close} type="button" aria-label="Close agent tasks" onClick={onClose}><X size={20}/></button></header>
     {!isTauri&&<p className="agent-tasks-help">Background tasks require the desktop app.</p>}
     {loading&&<p role="status">Loading saved tasks…</p>}

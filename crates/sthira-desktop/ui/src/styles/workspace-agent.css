@@ -34,7 +34,7 @@
 .agent-actions-table thead th:nth-child(3) { width: 98px; }
 .agent-actions-table thead th:nth-child(4) { width: 36%; }
 .agent-actions-table .agent-table-trigger { display: flex; align-items: center; gap: 6px; }
-.agent-table-trigger svg { flex-shrink: 0; }
+.agent-table-trigger svg { flex-shrink: 0; transition: transform var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease); }
 .agent-table-trigger[aria-expanded="true"] svg { transform: rotate(90deg); }
 .agent-row-actions { display: flex; gap: 5px; flex-wrap: wrap; }
 .agent-row-actions .agent-link { margin-right: 0; }

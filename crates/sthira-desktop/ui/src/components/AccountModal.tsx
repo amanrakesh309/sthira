@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { isTauri } from '../api/ipc';
 import { User, X, Laptop, RefreshCw } from 'lucide-react';
+import { useOverlayExitGhost } from '../utils/motion';
 
 interface AccountModalProps {
   isOpen: boolean;
@@ -244,13 +245,16 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, onS
     onClose();
   };
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useOverlayExitGhost(isOpen, dialogRef, 'dialog', 'account-modal');
+
   if (!isOpen) return null;
 
   const reasonBanner = session?.status === 'signedOut' ? signOutReasonCopy(session.reason) : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150">
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="w-full max-w-lg max-h-full bg-[#FFFFFF] dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-2xl shadow-2xl overflow-auto flex flex-col">
+    <div className="sthira-motion-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="sthira-motion-dialog w-full max-w-lg max-h-full bg-[#FFFFFF] dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-2xl shadow-2xl overflow-auto flex flex-col">
         {/* Header */}
         <div className="px-6 py-4 border-b border-[#ECE9E0] dark:border-[#2C2E27] flex items-center justify-between bg-[#FAF8F3] dark:bg-[#161714]">
           <div className="flex items-center gap-2.5">

@@ -6,6 +6,7 @@ pub mod engines;
 pub mod epistemic;
 pub mod first_use;
 pub mod history;
+pub mod home_layout;
 pub mod llm;
 pub mod materiality;
 pub mod media;

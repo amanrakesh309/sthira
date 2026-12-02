@@ -14,7 +14,7 @@ export function AgentTasksProvider({children}:{children:ReactNode}) {
   },[]);
   useEffect(()=>{
     mounted.current=true;refresh();
-    const reset=()=>{epoch.current++;request.current++;snapshot.current='';setTasks([]);setError(null);setLoading(false);setRevision(n=>n+1);refresh();};
+    const reset=()=>{epoch.current++;request.current++;snapshot.current='';setTasks([]);setError(null);setLoading(true);setRevision(n=>n+1);refresh();};
     window.addEventListener(AGENT_TASKS_CHANGED,refresh);window.addEventListener('sthira:vault-reset',reset);
     let disposed=false,stop:(()=>void)|undefined;
     if(isTauri&&!isPublicBeta())void import('@tauri-apps/api/event').then(({listen})=>listen<{type:string}>('sthira://core-event',e=>{if(!disposed&&e.payload.type==='agent_changed')refresh();})).then(unlisten=>{if(disposed)unlisten();else stop=unlisten;}).catch(()=>{});

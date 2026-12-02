@@ -7,11 +7,12 @@ import type { ObjectType, ObjectItem } from '../../types/sthira';
 interface ObjectTableViewProps {
   objectType: ObjectType;
   items: ObjectItem[];
+  recentCreatedId?: string | null;
   onUpdateProperty: (artifactId: string, propertyKey: string, newValue: any) => void;
   onOpenItem: (artifactId: string, projectId?: string | null) => void;
 }
 
-export function ObjectTableView({ objectType, items, onUpdateProperty, onOpenItem }: ObjectTableViewProps) {
+export function ObjectTableView({ objectType, items, recentCreatedId, onUpdateProperty, onOpenItem }: ObjectTableViewProps) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState({ key: 'updated_at', direction: 'desc' as 'asc' | 'desc' });
   const filtered = useMemo(() => {
@@ -37,7 +38,7 @@ export function ObjectTableView({ objectType, items, onUpdateProperty, onOpenIte
           </button>
         </th>)}<th scope="col"><span className="sr-only">Open</span></th></tr></thead>
         <tbody>{filtered.length === 0 ? <tr><td colSpan={objectType.schema.length + 3} className="object-table-empty">{items.length === 0 ? `No ${objectType.display_name.toLowerCase()} items yet. Create one to start this collection.` : 'No matching items. Try a different search.'}</td></tr>
-          : filtered.map(item => <tr key={item.artifact_id}>
+          : filtered.map(item => <tr key={item.artifact_id} className="sthira-motion-reveal" data-just-created={recentCreatedId === item.artifact_id ? 'true' : undefined}>
             <th scope="row"><button type="button" className="object-item-link" onClick={() => onOpenItem(item.artifact_id, item.project_id)}><span aria-hidden="true">{objectType.icon}</span><span>{item.title || 'Untitled'}</span></button></th>
             {objectType.schema.map(property => <td key={property.key}><PropertyFieldRenderer definition={property} value={item.properties[property.key]} compact onChange={value => onUpdateProperty(item.artifact_id, property.key, value)} /></td>)}
             <td className="object-table-date">{directoryDate(item.updated_at)}</td><td><button type="button" className="directory-icon-button" aria-label={`Open ${item.title || 'Untitled'}`} onClick={() => onOpenItem(item.artifact_id, item.project_id)}><ExternalLink size={16} /></button></td>

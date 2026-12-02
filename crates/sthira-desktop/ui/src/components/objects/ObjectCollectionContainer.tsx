@@ -7,6 +7,7 @@ import { ObjectKanbanView } from './ObjectKanbanView';
 import { PropertyFieldRenderer } from './PropertyFieldRenderer';
 import { ObjectIdentity } from './ObjectIdentity';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
+import { emitItemCreated, useCreatedHighlight, useOverlayExitGhost } from '../../utils/motion';
 import { directoryDate, directoryExcerpt } from '../../utils/directory';
 import type { ObjectType, ObjectItem, ObjectTemplate } from '../../types/sthira';
 
@@ -47,6 +48,8 @@ export function ObjectCollectionContainer({ objectType, onBack, onOpenArtifact, 
   const createdDraft = useRef<ObjectItem | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
   useDialogFocus(createOpen, dialog, () => { if (!creatingRef.current) setCreateOpen(false); });
+  useOverlayExitGhost(createOpen, dialog, 'dialog', `object-create:${objectType.id}`);
+  const [recentCreatedId, markCreated] = useCreatedHighlight();
   const refreshWorkspace = () => { window.dispatchEvent(new CustomEvent('sthira:refresh_objects')); onWorkspaceMutated?.(); };
 
   const loadItems = useCallback(async () => {
@@ -127,6 +130,8 @@ export function ObjectCollectionContainer({ objectType, onBack, onOpenArtifact, 
         record = { ...record, content_md: context.artifact.content_md, properties: instance?.properties || properties };
       }
       setRecords([record, ...itemsRef.current.filter(item => item.artifact_id !== record!.artifact_id)]);
+      emitItemCreated(record.artifact_id);
+      markCreated(record.artifact_id);
       setCreateOpen(false); createdDraft.current = null; refreshWorkspace();
     } catch {
       setCreateError(createdDraft.current ? 'The document was created, but its properties could not finish saving. Retry to finish this same item.' : 'Couldn’t finish creating this item. Check your vault and try again.');
@@ -146,17 +151,17 @@ export function ObjectCollectionContainer({ objectType, onBack, onOpenArtifact, 
     <div className="object-collection-body"><p className="object-save-state" role="status">{saveState}</p>
       {saveError && <div className="directory-notice"><p role="alert">{saveError}</p><button type="button" onClick={() => failedSave.current?.()}>Retry save</button></div>}
       {loading ? <div className="directory-empty"><p role="status">Loading collection…</p></div> : loadError ? <div className="directory-empty"><p role="alert">{loadError}</p><button className="sthira-button-secondary" type="button" onClick={() => { void loadItems(); }}>Try again</button></div>
-        : viewMode === 'table' ? <ObjectTableView objectType={objectType} items={items} onUpdateProperty={handleUpdateProperty} onOpenItem={(id, pid) => onOpenArtifact(id, pid || undefined)} />
-        : viewMode === 'kanban' ? <ObjectKanbanView objectType={objectType} items={items} onUpdateProperty={handleUpdateProperty} onOpenItem={(id, pid) => onOpenArtifact(id, pid || undefined)} onQuickCreate={openCreate} />
+        : viewMode === 'table' ? <ObjectTableView objectType={objectType} items={items} recentCreatedId={recentCreatedId} onUpdateProperty={handleUpdateProperty} onOpenItem={(id, pid) => onOpenArtifact(id, pid || undefined)} />
+        : viewMode === 'kanban' ? <ObjectKanbanView objectType={objectType} items={items} recentCreatedId={recentCreatedId} onUpdateProperty={handleUpdateProperty} onOpenItem={(id, pid) => onOpenArtifact(id, pid || undefined)} onQuickCreate={openCreate} />
         : <div className="object-card-grid">{items.length === 0 ? <div className="directory-empty"><h2>No items yet</h2><p>Create a {objectType.display_name.toLowerCase()} to start this collection.</p></div>
-          : items.map(item => <article className="object-visual-card" key={item.artifact_id}>
+          : items.map(item => <article className="object-visual-card sthira-motion-reveal" data-just-created={recentCreatedId === item.artifact_id ? 'true' : undefined} key={item.artifact_id}>
             <header><ObjectIdentity name={objectType.display_name} icon={objectType.icon} color={objectType.color} /><time>{directoryDate(item.updated_at)}</time></header>
             <h2><button type="button" onClick={() => onOpenArtifact(item.artifact_id, item.project_id || undefined)}>{item.title || 'Untitled'}</button></h2>
             <p>{directoryExcerpt(item.content_md, item.title)}</p><dl>{objectType.schema.slice(0, 3).map(property => <div key={property.key}><dt>{property.label}</dt><dd><PropertyFieldRenderer definition={property} value={item.properties[property.key]} isReadOnly onChange={() => {}} /></dd></div>)}</dl>
             <button type="button" className="object-card-open" onClick={() => onOpenArtifact(item.artifact_id, item.project_id || undefined)}><ExternalLink size={16} />Open document</button>
           </article>)}</div>}
     </div>
-    {createOpen && <div className="object-create-backdrop"><div ref={dialog} className="object-create-dialog" role="dialog" aria-modal="true" aria-labelledby="object-create-title">
+    {createOpen && <div className="object-create-backdrop sthira-motion-backdrop"><div ref={dialog} className="object-create-dialog sthira-motion-dialog" role="dialog" aria-modal="true" aria-labelledby="object-create-title">
       <header><h2 id="object-create-title">New {objectType.display_name}</h2><button type="button" className="directory-icon-button" aria-label="Close new object" disabled={creating} onClick={() => setCreateOpen(false)}><X size={18} /></button></header>
       <form onSubmit={create}><fieldset disabled={creating}>
         <label className="object-create-field">Title<input type="text" aria-label="Title" required autoFocus disabled={!!createdDraft.current} value={title} onChange={event => setTitle(event.target.value)} placeholder={`Enter ${objectType.display_name.toLowerCase()} title…`} /></label>

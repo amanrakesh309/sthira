@@ -2,6 +2,7 @@ import { isPublicBeta } from '../releaseProfile';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useAnchoredPopover } from '../hooks/useAnchoredPopover';
+import { emitItemCreated, useOverlayExitGhost } from '../utils/motion';
 import {
   MoreHorizontal,
   Link2,
@@ -119,6 +120,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const popoverPosition = useAnchoredPopover(isOpen && variant === 'row', triggerRef, panelRef, view);
+  useOverlayExitGhost(isOpen, panelRef, 'popover', `page-action:${artifactId}`);
   useEffect(() => {
     if (isOpen && variant === 'row') panelRef.current?.querySelector<HTMLElement>('button:not(:disabled), input')?.focus();
   }, [isOpen, view, variant]);
@@ -284,6 +286,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
           onClick={() =>
             run(async () => {
               const newId = await duplicateArtifact(artifactId, null, projectId || null);
+              emitItemCreated(newId);
               afterMutation('Note duplicated', newId);
             })
           }
@@ -621,7 +624,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
             }
           }}
           data-testid="page-action-dropdown"
-          className={variant === 'row' ? 'directory-page-popover' : `absolute z-50 mt-1 w-64 bg-white dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-xl shadow-2xl overflow-hidden text-xs font-sans animate-in fade-in zoom-in-95 duration-100 ${
+          className={variant === 'row' ? 'directory-page-popover sthira-motion-popover' : `sthira-motion-popover absolute z-50 mt-1 w-64 max-w-[calc(100vw-16px)] bg-white dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-xl shadow-2xl overflow-hidden text-xs font-sans ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >
@@ -677,7 +680,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
       {toast && (
         <div
           data-testid="page-action-toast"
-          className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 bg-[#282C25] text-white px-4 py-3 rounded-xl shadow-lg border border-[#3A3B36] animate-in fade-in slide-in-from-bottom-2 ${
+          className={`sthira-motion-toast fixed bottom-6 right-6 z-50 flex items-center gap-3 bg-[#282C25] text-white px-4 py-3 rounded-xl shadow-lg border border-[#3A3B36] ${
             variant === 'row' ? 'pointer-events-auto' : ''
           }`}
         >

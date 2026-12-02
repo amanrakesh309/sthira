@@ -9,10 +9,12 @@ export function useAnchoredPopover(open: boolean, anchor: RefObject<HTMLElement 
       if (!anchor.current || !panel.current) return;
       const a = anchor.current.getBoundingClientRect();
       const p = panel.current.getBoundingClientRect();
+      const openAbove = a.bottom + p.height + 8 > window.innerHeight;
       const next = {
         left: Math.max(8, Math.min(a.right - p.width, window.innerWidth - p.width - 8)),
-        top: Math.max(8, a.bottom + p.height + 8 > window.innerHeight ? a.top - p.height - 4 : a.bottom + 4),
+        top: Math.max(8, openAbove ? a.top - p.height - 4 : a.bottom + 4),
       };
+      panel.current.dataset.placement = openAbove ? 'top' : 'bottom';
       setPosition(previous => previous.top === next.top && previous.left === next.left ? previous : next);
     };
     place();

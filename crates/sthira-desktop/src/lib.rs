@@ -7,6 +7,7 @@ pub mod connections;
 pub mod conversation;
 pub mod events;
 pub mod first_use;
+pub mod home_layout;
 mod live_collab;
 #[cfg(target_os = "macos")]
 mod macos_dialogs;
@@ -278,6 +279,8 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
             commands::cmd_route_input,
             commands::cmd_apply_plan,
             commands::cmd_get_home_state,
+            home_layout::cmd_get_home_layout,
+            home_layout::cmd_save_home_layout,
             commands::cmd_get_workspace_tree,
             commands::cmd_create_project,
             commands::cmd_create_page,

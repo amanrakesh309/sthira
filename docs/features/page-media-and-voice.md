@@ -6,7 +6,7 @@ In an editable saved personal page, type `/image` or `/audio`, or open Insert Bl
 
 Media is addressed by its content hash, with type/size/path validation and no arbitrary local-file URL access. Images render proportionately; audio has native playback controls. Captions use the chosen filename. The files stay with this vault through personal backup/restore. Removing a block leaves its file available for Undo and older revisions. Automatic media deletion and a separate media-library manager are deferred.
 
-Personal backups include up to 64 MiB of managed media within the existing 128 MiB encoded archive bound. Media archives use format version 2; older text-only format-1 archives remain readable. Unsupported or corrupt media makes backup fail visibly; it never creates a partial archive while silently excluding managed files. A standalone Markdown export retains Sthira media references; use a personal backup when moving the files to another supported installation. Personal automatic sync and shared-workspace media upload are not implemented.
+Personal backups include up to 64 MiB of managed media within the existing 128 MiB encoded archive bound. Media archives use format version 2, or version 3 when they include a saved personal Home layout; older format-1/2 archives remain readable. Unsupported or corrupt media makes backup fail visibly; it never creates a partial archive while silently excluding managed files. A standalone Markdown export retains Sthira media references; use a personal backup when moving the files to another supported installation. Personal automatic sync and shared-workspace media upload are not implemented.
 
 ## Development voice setup
 

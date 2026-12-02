@@ -197,7 +197,7 @@ export const RefineArtifactModal: React.FC<RefineArtifactModalProps> = ({
     <div
       role="presentation"
       onMouseDown={(e) => { if (e.target === e.currentTarget) handleCancel(); }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150"
+      className="sthira-motion-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs"
     >
       <div
         ref={dialogRef}
@@ -205,7 +205,7 @@ export const RefineArtifactModal: React.FC<RefineArtifactModalProps> = ({
         aria-modal="true"
         aria-labelledby="refine-modal-title"
         data-testid="refine-artifact-modal"
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-[#FAF8F5] dark:bg-[#1C1E18] border border-[#E8E5DC] dark:border-[#2D3027] rounded-xl shadow-xl flex flex-col"
+        className="sthira-motion-dialog w-full max-w-lg max-h-[90vh] overflow-y-auto bg-[#FAF8F5] dark:bg-[#1C1E18] border border-[#E8E5DC] dark:border-[#2D3027] rounded-xl shadow-xl flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -259,7 +259,7 @@ export const RefineArtifactModal: React.FC<RefineArtifactModalProps> = ({
               value={critique}
               onChange={(e) => setCritique(e.target.value)}
               placeholder="What changes or angles should be refined? (e.g., Focus more on benchmark data, add latency comparisons, address security trade-offs)"
-              className="w-full text-xs p-3 rounded-lg border border-[#D5D1C7] dark:border-[#383B32] bg-white dark:bg-[#141511] text-[#282C25] dark:text-[#EDEAE2] placeholder-[#9E9C93] focus:outline-none focus:ring-1 focus:ring-emerald-600 dark:focus:ring-emerald-500 resize-none transition-all leading-relaxed"
+              className="w-full text-xs p-3 rounded-lg border border-[#D5D1C7] dark:border-[#383B32] bg-white dark:bg-[#141511] text-[#282C25] dark:text-[#EDEAE2] placeholder-[#9E9C93] focus:outline-none focus:ring-1 focus:ring-emerald-600 dark:focus:ring-emerald-500 resize-none transition-colors leading-relaxed"
               autoFocus
             />
           </div>
@@ -318,7 +318,7 @@ export const RefineArtifactModal: React.FC<RefineArtifactModalProps> = ({
               type="submit"
               data-testid="btn-run-refinement"
               disabled={!draftEnabled || !availableModels.some(model => model.id === selectedModelId) || !critique.trim() || isLoading}
-              className={`inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg text-white shadow-xs transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg text-white shadow-xs transition-[background-color,opacity,transform] duration-100 cursor-pointer ${
                 !critique.trim() || isLoading
                   ? 'bg-emerald-600/50 cursor-not-allowed opacity-60'
                   : 'bg-emerald-700 hover:bg-emerald-800 active:scale-98'

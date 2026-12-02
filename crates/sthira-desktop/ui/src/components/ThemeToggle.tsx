@@ -28,7 +28,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ variant = 'icon', clas
               type="button"
               data-testid={`theme-option-${opt.id}`}
               onClick={() => setTheme(opt.id)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+              className={`sthira-segmented-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
                 isActive
                   ? 'bg-white dark:bg-[#161714] text-[#1E201C] dark:text-[#EDEAE2] shadow-2xs font-semibold'
                   : 'text-[#6E6D66] dark:text-[#9E9C93] hover:text-[#1E201C] dark:hover:text-[#EDEAE2]'
@@ -68,7 +68,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ variant = 'icon', clas
       type="button"
       data-testid="theme-toggle-btn"
       onClick={toggleTheme}
-      className={`p-1.5 rounded-lg text-[#6E6D66] dark:text-[#9E9C93] hover:text-[#1E201C] dark:hover:text-[#EDEAE2] hover:bg-[#E5E1D6] dark:hover:bg-[#262822] transition-all cursor-pointer flex items-center justify-center ${className}`}
+      className={`p-1.5 rounded-lg text-[#6E6D66] dark:text-[#9E9C93] hover:text-[#1E201C] dark:hover:text-[#EDEAE2] hover:bg-[#E5E1D6] dark:hover:bg-[#262822] transition-colors duration-150 cursor-pointer flex items-center justify-center ${className}`}
       title={resolvedTheme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
       aria-label="Toggle theme"
     >

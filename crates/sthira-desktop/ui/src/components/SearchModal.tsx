@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Search, X, Folder, FileText, ArrowRight } from 'lucide-react';
 import { searchAll } from '../api/ipc';
 import { useDialogFocus } from '../hooks/useDialogFocus';
+import { useDelayedPending, useOverlayExitGhost } from '../utils/motion';
 import type { SearchResultItem } from '../types/sthira';
 
 interface SearchModalProps {
@@ -64,6 +65,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     restoreFocusTarget: openerRef,
     shouldRestoreFocus: () => !navigatedRef.current,
   });
+  useOverlayExitGhost(isOpen, dialogRef, 'dialog', 'search-modal');
+  const showSearchPending = useDelayedPending(isSearching, 140);
 
   const openSelectedItem = useCallback(
     (item: SearchResultItem) => {
@@ -137,7 +140,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150"
+      className="sthira-motion-backdrop fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-black/40 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
@@ -149,7 +152,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         aria-modal="true"
         aria-label="Search workspace"
         data-testid="search-workspace-dialog"
-        className="w-full max-w-xl bg-[var(--sthira-surface-raised)] border border-[var(--sthira-border)] rounded-2xl shadow-2xl overflow-hidden flex flex-col text-[var(--sthira-text)]"
+        className="sthira-motion-dialog w-full max-w-xl bg-[var(--sthira-surface-raised)] border border-[var(--sthira-border)] rounded-2xl shadow-2xl overflow-hidden flex flex-col text-[var(--sthira-text)]"
       >
         {/* Search Input Row */}
         <div className="flex items-center px-4 py-3.5 border-b border-[var(--sthira-border)]">
@@ -198,8 +201,11 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           aria-label="Search results"
           className="max-h-96 overflow-y-auto p-3 space-y-1"
         >
+          {showSearchPending && (
+            <div className="sthira-pending-bar mb-2" aria-hidden="true" />
+          )}
           {isSearching && (
-            <div className="text-xs text-[var(--sthira-text-muted)] py-6 text-center">
+            <div className="text-xs text-[var(--sthira-text-muted)] py-6 text-center" role="status">
               Searching vault...
             </div>
           )}
@@ -246,7 +252,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                   }
                 }}
                 onClick={() => openSelectedItem(item)}
-                className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between group ${
+                className={`p-3 rounded-xl border transition-[background-color,border-color] duration-75 cursor-pointer flex items-center justify-between group ${
                   isSelected
                     ? 'bg-[var(--sthira-surface-muted)] border-[var(--sthira-primary)] shadow-2xs'
                     : 'border-transparent hover:bg-[var(--sthira-canvas)] hover:border-[var(--sthira-border)]'
@@ -278,7 +284,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                   </div>
                 </div>
                 <ArrowRight
-                  className={`w-3.5 h-3.5 transition-all shrink-0 ml-3 ${
+                  className={`w-3.5 h-3.5 transition-[color,transform] duration-100 shrink-0 ml-3 ${
                     isSelected
                       ? 'text-[var(--sthira-primary)] translate-x-0.5'
                       : 'text-[var(--sthira-text-muted)] group-hover:text-[var(--sthira-text)] group-hover:translate-x-0.5'

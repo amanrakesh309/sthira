@@ -64,7 +64,7 @@ export const EmbeddedObjectCard: React.FC<EmbeddedObjectCardProps> = ({
   return (
     <div
       data-testid={`embedded-object-${data.artifact_id}`}
-      className="my-3 p-3.5 rounded-xl bg-[#FAF9F6] dark:bg-[#181915] border border-[#E8E5DC] dark:border-[#2C2E27] text-xs font-sans shadow-2xs space-y-2.5 transition-all"
+      className="my-3 p-3.5 rounded-xl bg-[#FAF9F6] dark:bg-[#181915] border border-[#E8E5DC] dark:border-[#2C2E27] text-xs font-sans shadow-2xs space-y-2.5 transition-[border-color,background-color] duration-150"
     >
       {/* Top Banner: Object Type Badge + Title */}
       <div className="flex flex-wrap items-center justify-between gap-2">

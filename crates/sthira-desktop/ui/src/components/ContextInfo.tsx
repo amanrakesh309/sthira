@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Info } from 'lucide-react';
 import { useAnchoredPopover } from '../hooks/useAnchoredPopover';
+import { useOverlayExitGhost } from '../utils/motion';
 import '../styles/workspace-guide.css';
 
 export function ContextInfo({ title, children }: { title: string; children: ReactNode }) {
@@ -10,6 +11,7 @@ export function ContextInfo({ title, children }: { title: string; children: Reac
   const panel = useRef<HTMLDivElement>(null);
   const id = useId();
   const position = useAnchoredPopover(open, button, panel, title);
+  useOverlayExitGhost(open, panel, 'popover', `context-info:${id}`);
 
   useEffect(() => {
     if (!open) return;

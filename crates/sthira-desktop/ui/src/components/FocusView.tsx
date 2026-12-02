@@ -55,6 +55,7 @@ import { TemplateSelectorPopover } from './objects/TemplateSelectorPopover';
 import { DocumentPropertyHeader } from './objects/DocumentPropertyHeader';
 import { PageActionMenu } from './PageActionMenu';
 import { DocumentEditor, type DocumentEditorHandle, type DocumentFormat } from './DocumentEditor';
+import { useDelayedPending } from '../utils/motion';
 import {
   getArtifactContext,
   getProjectHistory,
@@ -184,6 +185,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
   const [title, setTitle] = useState('');
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const showSaveSpinner = useDelayedPending(isSaving, 150);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [mirrorWarning, setMirrorWarning] = useState<string | null>(null);
@@ -1693,8 +1695,8 @@ export const FocusView: React.FC<FocusViewProps> = ({
           <button type="button" className="focus-header-action" onClick={() => setIsHistoryOpen(true)} disabled={!history} aria-label="History" title={history ? 'Project history' : 'History is available for project documents'}><History size={16} /><span>History</span></button>
           {!isPublicBeta() && artifactId && <button type="button" disabled={!conversation && !chatLoadError} ref={chatButtonRef} className="focus-header-action" aria-label="Conversation" aria-expanded={showChat} aria-controls="document-chat" onClick={() => { if (chatLoadError) setChatReload(value => value + 1); else setChatOpen(!showChat); }}><MessageSquare size={16} /><span>Chat</span></button>}
           <button type="button" ref={connectionsButtonRef} className="focus-header-action" onClick={() => { if (showConnections) closeConnections(); else { setShowConnections(true); setShowMargin(false); setShowChat(false); } }} disabled={!connectionEntity} aria-label="Connections" data-guide-target="connections" aria-expanded={showConnections && !!connectionEntity} aria-controls="workspace-connections" title={connectionEntity ? 'Show connected pages, projects and objects' : 'Save this page to connect it'}><Link2 size={16} /><span>Connections</span></button>
-          <button type="button" data-testid="btn-save-artifact" className={`focus-save-status ${saveError ? 'focus-save-error' : ''}`} onClick={handleSave} disabled={isLoadingDocument || !!loadError || isSaving || chatApplying || isSavingConflict} title={saveError ? 'Retry saving your changes' : mirrorPending ? 'Markdown mirror sync pending. Click to retry sync.' : 'Changes save automatically. Click to save now.'}>
-            {isSaving ? <Loader2 size={15} className="animate-spin" /> : (saveError || mirrorPending) ? <AlertTriangle size={15} /> : <Check size={15} />}
+          <button type="button" data-testid="btn-save-artifact" className={`focus-save-status ${saveError ? 'focus-save-error' : ''}`} data-save-state={saveSuccess && !mirrorPending && !saveError && !isSaving ? 'saved' : undefined} onClick={handleSave} disabled={isLoadingDocument || !!loadError || isSaving || chatApplying || isSavingConflict} title={saveError ? 'Retry saving your changes' : mirrorPending ? 'Markdown mirror sync pending. Click to retry sync.' : 'Changes save automatically. Click to save now.'}>
+            {showSaveSpinner ? <Loader2 size={15} className="animate-spin" /> : (saveError || mirrorPending) ? <AlertTriangle size={15} /> : <Check size={15} />}
             <span aria-live="polite">{saveError ? 'Save failed' : isSaving ? 'Saving...' : mirrorPending ? (isDirty ? 'Unsaved changes · mirror warning' : 'Saved (mirror warning)') : saveSuccess ? 'Saved' : isDirty ? 'Unsaved changes' : 'Auto-saved'}</span>
           </button>
         </div>
@@ -2044,7 +2046,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                     data-testid="btn-refine-artifact"
                     onClick={async () => { if (await handleSave()) setIsRefineModalOpen(true); }}
                     disabled={(!context?.artifact?.id && !artifactId) || isLoadingDocument || !!loadError || isSavingConflict || chatApplying || isAiStreaming}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-sthira-surface border border-sthira-border text-sthira-text-muted hover:bg-sthira-surface-muted hover:text-sthira-text transition-all shadow-2xs cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-sthira-surface border border-sthira-border text-sthira-text-muted hover:bg-sthira-surface-muted hover:text-sthira-text transition-colors duration-100 shadow-2xs cursor-pointer disabled:opacity-50"
                     title="Iteratively refine or re-research note with custom critique"
                   >
                     <RefreshCw className="w-3.5 h-3.5 text-sthira-primary" />
@@ -2059,7 +2061,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                       aria-controls="focus-derive-options"
                       onClick={() => setIsDeriveMenuOpen((v) => !v)}
                       disabled={(!context?.artifact?.id && !artifactId) || isLoadingDocument || !!loadError || isDeriving || isSavingConflict || chatApplying || isAiStreaming}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium bg-sthira-surface border border-sthira-border text-sthira-text-muted hover:bg-sthira-surface-muted hover:text-sthira-text transition-all shadow-2xs cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium bg-sthira-surface border border-sthira-border text-sthira-text-muted hover:bg-sthira-surface-muted hover:text-sthira-text transition-colors duration-100 shadow-2xs cursor-pointer disabled:opacity-50"
                       title="Derive execution plan, discrete ideas, or task checklist"
                     >
                       {isDeriving ? (
@@ -2075,7 +2077,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                       <div
                         data-testid="derive-dropdown-menu"
                         id="focus-derive-options"
-                        className="absolute right-0 top-full mt-1.5 w-60 bg-sthira-surface-raised border border-sthira-border rounded-xl shadow-lg py-1.5 z-40 animate-in fade-in duration-100 flex flex-col"
+                        className="sthira-motion-popover absolute right-0 top-full mt-1.5 w-60 bg-sthira-surface-raised border border-sthira-border rounded-xl shadow-lg py-1.5 z-40 flex flex-col"
                       >
                         <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-sthira-text-subtle border-b border-sthira-border mb-1">
                           Derive Chained Artifact
@@ -2276,7 +2278,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
             data-testid="epistemic-margin-sidebar"
             id="focus-evidence-margin"
             aria-label="Epistemic margin"
-            className="focus-margin"
+            className="focus-margin sthira-motion-drawer"
           >
             <div className="focus-margin-heading">
               <div className="flex items-center gap-2">
@@ -2289,7 +2291,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-sthira-surface-muted text-sthira-primary font-bold">
                   {/* Anchored Quote Preview */}
             {hoveredQuote && (
-              <div className="focus-quote-preview mb-4 bg-sthira-canvas border border-sthira-border-strong rounded-xl px-4 py-2.5 text-xs text-[#2D5A27] dark:text-[#88D080] font-medium flex items-center gap-2 animate-in fade-in">
+              <div className="sthira-motion-popover focus-quote-preview mb-4 bg-sthira-canvas border border-sthira-border-strong rounded-xl px-4 py-2.5 text-xs text-[#2D5A27] dark:text-[#88D080] font-medium flex items-center gap-2">
                 <Quote className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">Anchored Quote: &ldquo;{hoveredQuote}&rdquo;</span>
               </div>
@@ -2316,7 +2318,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                 data-testid="btn-margin-tab-insights"
                 aria-pressed={marginTab === 'insights'}
                 onClick={() => setMarginTab('insights')}
-                className={`flex-1 py-1 rounded-lg text-center font-medium transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                className={`sthira-segmented-tab flex-1 py-1 rounded-lg text-center font-medium cursor-pointer flex items-center justify-center gap-1.5 ${
                   marginTab === 'insights'
                     ? 'bg-sthira-surface text-sthira-text font-semibold shadow-2xs'
                     : 'text-sthira-text-muted hover:text-sthira-text'
@@ -2330,7 +2332,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                 data-testid="btn-margin-tab-sources"
                 aria-pressed={marginTab === 'sources'}
                 onClick={() => setMarginTab('sources')}
-                className={`flex-1 py-1 rounded-lg text-center font-medium transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                className={`sthira-segmented-tab flex-1 py-1 rounded-lg text-center font-medium cursor-pointer flex items-center justify-center gap-1.5 ${
                   marginTab === 'sources'
                     ? 'bg-sthira-surface text-sthira-text font-semibold shadow-2xs'
                     : 'text-sthira-text-muted hover:text-sthira-text'
@@ -2354,7 +2356,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                         onBlur={() => setHoveredQuote(null)}
                         onMouseEnter={() => setHoveredQuote(node.quote || null)}
                         onMouseLeave={() => setHoveredQuote(null)}
-                        className="focus-evidence-card bg-sthira-surface border border-sthira-border rounded-xl p-3 text-xs hover:border-sthira-border-strong hover:shadow-2xs transition-all"
+                        className="focus-evidence-card bg-sthira-surface border border-sthira-border rounded-xl p-3 text-xs hover:border-sthira-border-strong hover:shadow-2xs transition-[border-color,box-shadow] duration-150"
                       >
                         <div className="flex items-center justify-between mb-1.5">
                           <EpistemicBadge origin={node.origin} />
@@ -2435,7 +2437,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                       {linkMatches.map((match, i) => (
                         <div
                           key={i}
-                          className="bg-sthira-surface border border-sthira-border rounded-xl p-3 text-xs shadow-2xs hover:border-sthira-border-strong transition-all"
+                          className="bg-sthira-surface border border-sthira-border rounded-xl p-3 text-xs shadow-2xs hover:border-sthira-border-strong transition-colors duration-150"
                         >
                           <div className="flex items-center justify-between gap-1 mb-1">
                             <span className="font-semibold text-sthira-text truncate">

@@ -6,12 +6,13 @@ import type { ObjectType, ObjectItem } from '../../types/sthira';
 interface ObjectKanbanViewProps {
   objectType: ObjectType;
   items: ObjectItem[];
+  recentCreatedId?: string | null;
   onUpdateProperty: (artifactId: string, propertyKey: string, newValue: any) => void;
   onOpenItem: (artifactId: string, projectId?: string | null) => void;
   onQuickCreate?: (initialProperties: Record<string, any>) => void;
 }
 
-export function ObjectKanbanView({ objectType, items, onUpdateProperty, onOpenItem, onQuickCreate }: ObjectKanbanViewProps) {
+export function ObjectKanbanView({ objectType, items, recentCreatedId, onUpdateProperty, onOpenItem, onQuickCreate }: ObjectKanbanViewProps) {
   const properties = useMemo(() => objectType.schema.filter(property => property.property_type === 'select'), [objectType.schema]);
   const [groupKey, setGroupKey] = useState(properties[0]?.key || '');
   const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -33,7 +34,7 @@ export function ObjectKanbanView({ objectType, items, onUpdateProperty, onOpenIt
           onDrop={event => { event.preventDefault(); move(event.dataTransfer.getData('text/plain'), column.value); setDropKey(null); setDraggedId(null); }}>
           <header><h2>{column.label}<span>{inColumn.length}</span></h2>{onQuickCreate && <button className="directory-icon-button" type="button" aria-label={`Add ${objectType.display_name} in ${column.label}`} onClick={() => onQuickCreate({ [group.key]: column.value })}><Plus size={16} /></button>}</header>
           <div className="object-board-cards">{inColumn.length === 0 ? <p className="object-board-empty">No items in this column.</p> : inColumn.map(item => <article key={item.artifact_id}
-            className="object-board-card" draggable data-dragging={draggedId === item.artifact_id}
+            className="object-board-card sthira-motion-reveal" data-just-created={recentCreatedId === item.artifact_id ? 'true' : undefined} draggable data-dragging={draggedId === item.artifact_id}
             onDragStart={event => { event.dataTransfer.setData('text/plain', item.artifact_id); event.dataTransfer.effectAllowed = 'move'; setDraggedId(item.artifact_id); }}
             onDragEnd={() => { setDraggedId(null); setDropKey(null); }}>
             <div className="object-board-card-heading"><button className="object-item-link" type="button" onClick={() => onOpenItem(item.artifact_id, item.project_id)}><span aria-hidden="true">{objectType.icon}</span> {item.title || 'Untitled'}</button>

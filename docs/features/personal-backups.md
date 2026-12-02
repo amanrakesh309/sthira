@@ -36,7 +36,7 @@ separate from team workspace recovery and document export. Tests use disposable 
   edits. Pending unsaved editor text is outside a backup unless the editor flush succeeds. Unsupported
   attachments outside the managed media folder, local model/runtime downloads, UI browser storage and team data are outside this format.
 
-Imported image/audio files in the managed media folder are included, with content and identifier validation before restore. Archives containing media use format version 2; text-only archives retain version 1, and older text-only backups remain readable.
+Imported image/audio files in the managed media folder are included, with content and identifier validation before restore. Archives containing a saved personal Home layout use format version 3. Without a saved Home layout, media archives use version 2 and text-only archives use version 1. All three formats remain readable in the current app; Home layout restores to the new vault with a fresh vault identity. Older app versions cannot restore format-3 backups.
 
 Initial limits: 128 MiB encoded archive, 250,000 database rows, 10,000 Markdown files and 16 MiB per
 Markdown file, plus up to 64 MiB of managed media (10 MiB per image, 20 MiB per audio file). This format requires a compatible database schema: schema 30 personal backups also restore into

@@ -145,7 +145,7 @@
   border: 1px solid var(--sthira-border);
   background-color: var(--sthira-surface);
   color: var(--sthira-text);
-  transition: all 0.15s ease;
+  transition: background-color var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease), border-color var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease), color var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease), box-shadow var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease), width var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease);
   cursor: pointer;
 }
 
@@ -205,7 +205,7 @@
   color: var(--sthira-text);
   outline: none;
   width: 210px;
-  transition: all 0.15s ease;
+  transition: background-color var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease), border-color var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease), color var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease), box-shadow var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease), width var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease);
 }
 
 .graph-search-input:focus {
@@ -245,7 +245,7 @@
   border: 1px solid var(--sthira-border);
   background-color: var(--sthira-surface);
   color: var(--sthira-text-muted);
-  transition: all 0.15s ease;
+  transition: background-color var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease), border-color var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease), color var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease), box-shadow var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease), width var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease);
   cursor: pointer;
 }
 
@@ -392,7 +392,7 @@
   color: var(--sthira-text);
   box-shadow: 0 4px 16px rgba(30, 32, 28, 0.08);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease), border-color var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease), color var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease), box-shadow var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease), width var(--sthira-motion-fast, 140ms) var(--sthira-ease-layout, ease);
 }
 
 .graph-fit-btn:hover {

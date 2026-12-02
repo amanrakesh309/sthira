@@ -56,6 +56,15 @@
   --sthira-header-height: 56px;
   --sthira-content-max: 1200px;
   --sthira-document-max: 800px;
+  /* Shared interaction-motion vocabulary */
+  --sthira-motion-instant: 95ms;
+  --sthira-motion-fast: 140ms;
+  --sthira-motion-base: 190ms;
+  --sthira-motion-layout: 210ms;
+  --sthira-motion-ack: 520ms;
+  --sthira-ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --sthira-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --sthira-ease-layout: cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 /* Compatible with existing theme toggle's html.dark and data-theme patterns. */
@@ -109,10 +118,11 @@ html.dark, html[data-theme="dark"] {
   border: 1px solid transparent; border-radius: var(--sthira-radius-sm);
   min-height: 40px; max-width: 100%; padding: 8px 16px; font: 500 14px/1.4 var(--sthira-font-ui);
   text-align: center; overflow-wrap: anywhere; gap: 8px;
-  transition: background-color 150ms ease;
+  transition: background-color var(--sthira-motion-instant) var(--sthira-ease-layout), border-color var(--sthira-motion-instant) var(--sthira-ease-layout), color var(--sthira-motion-instant) var(--sthira-ease-layout), transform var(--sthira-motion-instant) var(--sthira-ease-layout);
   display: inline-flex; align-items: center; justify-content: center;
 }
 .sthira-button-primary:hover:not(:disabled) { background: var(--sthira-primary-hover); }
+.sthira-button-primary:active:not(:disabled) { transform: scale(0.985); }
 .sthira-button-primary:disabled {
   background: var(--sthira-surface-muted);
   color: var(--sthira-text-muted);
@@ -125,11 +135,14 @@ html.dark, html[data-theme="dark"] {
   border: 1px solid var(--sthira-border-strong); border-radius: var(--sthira-radius-sm);
   min-height: 40px; max-width: 100%; padding: 8px 16px; font: 500 14px/1.4 var(--sthira-font-ui);
   text-align: center; overflow-wrap: anywhere; gap: 8px;
-  transition: background-color 150ms ease, border-color 150ms ease;
+  transition: background-color var(--sthira-motion-instant) var(--sthira-ease-layout), border-color var(--sthira-motion-instant) var(--sthira-ease-layout), color var(--sthira-motion-instant) var(--sthira-ease-layout), transform var(--sthira-motion-instant) var(--sthira-ease-layout);
   display: inline-flex; align-items: center; justify-content: center;
 }
 .sthira-button-secondary:hover:not(:disabled) {
   background: var(--sthira-surface-muted);
+}
+.sthira-button-secondary:active:not(:disabled) {
+  transform: scale(0.985);
 }
 .sthira-button-secondary:disabled {
   background: var(--sthira-surface-muted);
@@ -155,5 +168,12 @@ html.dark, html[data-theme="dark"] {
 .sthira-document-prose { max-width: var(--sthira-document-max); font-size: 16px; line-height: 1.7; }
 .sthira-popover { box-shadow: var(--sthira-shadow-popover); border: 1px solid var(--sthira-border); border-radius: var(--sthira-radius-md); }
 @media (prefers-reduced-motion: reduce) {
-  .sthira-button-primary, .sthira-button-secondary { transition: none; }
+  :root {
+    --sthira-motion-instant: 0.01ms;
+    --sthira-motion-fast: 0.01ms;
+    --sthira-motion-base: 0.01ms;
+    --sthira-motion-layout: 0.01ms;
+    --sthira-motion-ack: 0.01ms;
+  }
+  .sthira-button-primary, .sthira-button-secondary { transition: none; transform: none; }
 }

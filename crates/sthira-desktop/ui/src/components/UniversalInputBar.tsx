@@ -33,6 +33,7 @@ import {
   saveArtifact,
 } from '../api/ipc';
 import { useAdaptiveStream } from '../hooks/useAdaptiveStream';
+import { emitItemCreated, useDelayedPending } from '../utils/motion';
 import { AdaptiveResponseRenderer } from './AdaptiveResponseRenderer';
 import type {
   OperationalMode,
@@ -68,6 +69,9 @@ interface UniversalInputBarProps {
    * workspace document editor.
    */
   onStartPlan?: (goal: string, projectId?: string | null, templateId?: string | null, modelId?: string | null) => Promise<string | null>;
+  initialInputVal?: string;
+  initialMode?: OperationalMode;
+  onDraftChange?: (val: string, mode: OperationalMode) => void;
 }
 
 export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
@@ -79,15 +83,19 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
   projects = [],
   onStartResearch,
   onStartPlan,
+  initialInputVal = '',
+  initialMode = 'capture',
+  onDraftChange,
 }) => {
   const workflows = useWorkflowSettings();
   const sessionModels = useRef<Partial<Record<OperationalMode, string>>>({});
-  const [inputVal, setInputVal] = useState('');
-  const [currentMode, setCurrentMode] = useState<OperationalMode>('capture');
+  const [inputVal, setInputVal] = useState(initialInputVal);
+  const [currentMode, setCurrentMode] = useState<OperationalMode>(initialMode);
   const [catalog, setCatalog] = useState<ProviderEntry[]>([]);
   const [selectedModel, setSelectedModel] = useState<ProviderModelEntry | null>(null);
   const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const showSubmitSpinner = useDelayedPending(isLoading, 150);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [webSearchEnabled, setWebSearchEnabled] = useState(true);
 
@@ -102,6 +110,10 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
       setWebSearchEnabled(true);
     }
   }, [isUnsupported]);
+
+  useEffect(() => {
+    onDraftChange?.(inputVal, currentMode);
+  }, [inputVal, currentMode, onDraftChange]);
 
   // Results state
   const [structuredPreview, setStructuredPreview] = useState<StructuredPlanPreview | null>(null);
@@ -260,6 +272,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
 
         const newArt = await createPage(null, title);
         await saveArtifact(newArt.id, content, title, null);
+        emitItemCreated(newArt.id);
 
         setInputVal('');
         if (onRefresh) onRefresh();
@@ -415,7 +428,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
           placeholder={currentMode === 'capture' ? 'Save a thought in your own words…' : currentMode === 'research' ? 'What would you like to investigate?' : currentMode === 'plan' ? 'What would you like to achieve?' : 'What would you like to draft?'} aria-describedby="universal-key-hint" />
         <button type="submit" disabled={!ready || isLoading || isAdaptiveStreaming || !inputVal.trim()}
           aria-label="Submit input" className="universal-submit">
-          {isLoading ? <LoaderCircle size={20} className="animate-spin" /> : <ArrowUp size={22} />}
+          {showSubmitSpinner ? <LoaderCircle size={20} className="animate-spin" /> : <ArrowUp size={22} />}
         </button>
       </form>
       <span id="universal-key-hint" className="sr-only">Enter to submit. Tab to switch modes. Escape to move to mode controls; Shift Tab to leave the input. Shift Enter for a new line.</span>
@@ -500,7 +513,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
 
       {/* Interactive Action Preview Card for Plan & Research Modes */}
       {structuredPreview && (
-        <div className="mt-4 pt-4 border-t border-[#ECE9E0] dark:border-[#2C2E27] bg-[#FAF8F3] dark:bg-[#161714] -mx-6 -mb-6 p-6 rounded-b-2xl animate-in fade-in space-y-4">
+        <div className="sthira-motion-popover mt-4 pt-4 border-t border-[#ECE9E0] dark:border-[#2C2E27] bg-[#FAF8F3] dark:bg-[#161714] -mx-6 -mb-6 p-6 rounded-b-2xl space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 rounded bg-[#282C25] dark:bg-[#383B32] text-white text-[10px] font-bold uppercase tracking-wider">
@@ -589,7 +602,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
               </button>
 
               {isAddPageDropdownOpen && (
-                <div className="absolute left-0 bottom-full mb-1.5 w-60 bg-[#FFFFFF] border border-[#E8E5DC] rounded-xl shadow-xl z-50 p-2 space-y-1 animate-in fade-in">
+                <div className="sthira-motion-popover sthira-popover absolute left-0 bottom-full mb-1.5 w-60 bg-[#FFFFFF] border border-[#E8E5DC] rounded-xl shadow-xl z-50 p-2 space-y-1" data-placement="top">
                   <div className="text-[10px] font-bold text-[#8C8A82] uppercase tracking-wider px-2 py-0.5">
                     Select Target Project
                   </div>
@@ -637,7 +650,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
 
       {/* Legacy/Act Standard Plan Display */}
       {activePlan && (
-        <div className="mt-4 pt-4 border-t border-[#ECE9E0] bg-[#FAF8F3] -mx-6 -mb-6 p-6 rounded-b-2xl animate-in fade-in">
+        <div className="sthira-motion-popover mt-4 pt-4 border-t border-[#ECE9E0] bg-[#FAF8F3] -mx-6 -mb-6 p-6 rounded-b-2xl">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-[#6E6D66] flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-[#282C25]" />
@@ -669,7 +682,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
 
       {/* Live Live response Preview */}
       {hasStreamOutput && (
-        <div className="mt-4 pt-4 border-t border-[#ECE9E0] bg-[#FAF8F3] -mx-6 -mb-6 p-6 rounded-b-2xl animate-in fade-in space-y-4">
+        <div className="sthira-motion-popover mt-4 pt-4 border-t border-[#ECE9E0] bg-[#FAF8F3] -mx-6 -mb-6 p-6 rounded-b-2xl space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 rounded bg-[#282C25] text-white text-[10px] font-bold uppercase tracking-wider">

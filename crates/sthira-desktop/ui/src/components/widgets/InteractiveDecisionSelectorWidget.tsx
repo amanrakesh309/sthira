@@ -127,7 +127,7 @@ export const InteractiveDecisionSelectorWidget: React.FC<InteractiveDecisionSele
                       type="button"
                       onClick={() => handleSelectOption(decision, option)}
                       disabled={isRecording}
-                      className={`group relative text-left px-3 py-2 rounded-lg text-xs transition-all duration-150 flex items-center gap-2 border cursor-pointer ${
+                      className={`group relative text-left px-3 py-2 rounded-lg text-xs transition-[background-color,border-color,color] duration-150 flex items-center gap-2 border cursor-pointer ${
                         isSelected
                           ? 'bg-[#EBF2EA] text-[#1E3B21] border-[#B9D5B7] shadow-xs'
                           : 'bg-[#FAF9F6] text-[#363A31] border-[#E8E5DC] hover:border-[#D5D0C3] hover:bg-[#F4F1EB]'

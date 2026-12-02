@@ -635,7 +635,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                   onClick={() => {
                     if (!isDisabled) setActiveTab(tab.id);
                   }}
-                  className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${
+                  className={`sthira-segmented-tab flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap ${
                     isDisabled
                       ? 'opacity-40 cursor-not-allowed text-[var(--sthira-text-muted)] select-none'
                       : isActive
@@ -666,7 +666,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
 
         {/* Tab 1: RESEARCH */}
         {activeTab === 'research' && (
-          <div data-testid="tab-content-research" className="space-y-8 animate-fadeIn">
+          <div data-testid="tab-content-research" className="space-y-8 sthira-tab-panel-settle">
             {/* Input Card */}
             <div
               data-testid="research-input-card"
@@ -917,7 +917,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                       key={item.id}
                       data-testid={`recent-research-item-${item.id}`}
                       onClick={() => onOpenArtifact?.(item.id, item.project_id)}
-                      className="group p-4 bg-[var(--sthira-surface)] border border-[var(--sthira-border)] rounded-xl hover:border-[var(--sthira-primary)] transition-all cursor-pointer shadow-2xs flex flex-col justify-between space-y-3"
+                      className="group p-4 bg-[var(--sthira-surface)] border border-[var(--sthira-border)] rounded-xl hover:border-[var(--sthira-primary)] transition-[border-color,background-color] duration-150 cursor-pointer shadow-2xs flex flex-col justify-between space-y-3"
                     >
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
@@ -959,7 +959,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
 
         {/* Tab 2: PLAN */}
         {activeTab === 'plan' && (
-          <div data-testid="tab-content-plan" className="space-y-8 animate-fadeIn">
+          <div data-testid="tab-content-plan" className="space-y-8 sthira-tab-panel-settle">
             {/* Input Card */}
             <div
               data-testid="plan-input-card"
@@ -1123,7 +1123,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                       key={item.id}
                       data-testid={`recent-plan-item-${item.id}`}
                       onClick={() => onOpenArtifact?.(item.id, item.project_id)}
-                      className="group p-4 bg-[var(--sthira-surface)] border border-[var(--sthira-border)] rounded-xl hover:border-[var(--sthira-primary)] transition-all cursor-pointer shadow-2xs flex flex-col justify-between space-y-3"
+                      className="group p-4 bg-[var(--sthira-surface)] border border-[var(--sthira-border)] rounded-xl hover:border-[var(--sthira-primary)] transition-[border-color,background-color] duration-150 cursor-pointer shadow-2xs flex flex-col justify-between space-y-3"
                     >
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
@@ -1164,7 +1164,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
 
         {/* Tab 3: TRACKERS (Continuous / Scheduled Topics) */}
         {activeTab === 'trackers' && (
-          <div data-testid="tab-content-trackers" className="space-y-6 animate-fadeIn">
+          <div data-testid="tab-content-trackers" className="space-y-6 sthira-tab-panel-settle">
             {/* Action Bar */}
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -1188,7 +1188,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
             {isNewTrackerOpen && (
               <div
                 data-testid="modal-new-tracker"
-                className="rounded-2xl bg-[var(--sthira-surface)] border-2 border-[var(--sthira-primary)] p-6 shadow-md space-y-4 animate-fadeIn"
+                className="rounded-2xl bg-[var(--sthira-surface)] border-2 border-[var(--sthira-primary)] p-6 shadow-md space-y-4 sthira-motion-dialog"
               >
                 <div className="flex items-center justify-between border-b border-[var(--sthira-border)] pb-3">
                   <h3 className="text-sm font-bold text-[var(--sthira-text)] flex items-center gap-2">
@@ -1433,7 +1433,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
 
         {/* Tab 4: ALL DIGESTS (The "View All" List) */}
         {activeTab === 'digests' && (
-          <div data-testid="tab-content-digests" className="space-y-6 animate-fadeIn">
+          <div data-testid="tab-content-digests" className="space-y-6 sthira-tab-panel-settle">
             {/* Filter Bar */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               {/* Search filter */}

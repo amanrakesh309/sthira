@@ -14,7 +14,7 @@ export const AmbientProposalPill: React.FC<AmbientProposalPillProps> = ({
   onDismiss,
 }) => {
   return (
-    <div className="bg-[#FAF8F3] border border-[#E8E5DC] rounded-xl p-3 shadow-sm hover:border-[#D8D4C8] transition-all">
+    <div className="bg-[#FAF8F3] border border-[#E8E5DC] rounded-xl p-3 shadow-sm hover:border-[#D8D4C8] transition-colors duration-150">
       <div className="flex items-center gap-1.5 text-xs font-semibold text-[#8C6D1F] mb-1">
         <Sparkles className="w-3.5 h-3.5" />
         Suggested Link

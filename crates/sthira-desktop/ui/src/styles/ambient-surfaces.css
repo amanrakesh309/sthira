@@ -13,8 +13,6 @@
 .all-files-header,
 .settings-header,
 .graph-header,
-.home-project-card,
-.home-empty-projects,
 .connections-scroll,
 .focus-margin,
 .document-chat-empty,
@@ -27,8 +25,6 @@
 .settings-header::before,
 .settings-navigation::after,
 .graph-header-art,
-.home-project-card::after,
-.home-empty-projects::after,
 .connections-scroll::after,
 .focus-margin::after,
 .document-chat-empty::after {
@@ -70,37 +66,8 @@
   flex-shrink: 0;
   background-image: url('../assets/olive-watercolor.webp');
 }
-.home-project-card,
-.home-empty-projects {
-  position: relative;
-  overflow: hidden;
-  /* Room for the painted edge without placing pigment behind descriptions. */
-  padding-bottom: 44px;
-  background-image: url('../assets/paper-grain.svg'),
-    linear-gradient(135deg, transparent 45%, color-mix(in srgb, var(--sthira-art-ochre) 4%, transparent));
-}
-.home-project-card::after,
-.home-empty-projects::after {
-  position: absolute;
-  z-index: -1;
-  right: -16px;
-  bottom: -32px;
-  width: 72%;
-  height: 108px;
-  filter: var(--sthira-art-ochre-filter);
-}
-.home-project-card:nth-child(3n + 1)::after,
-.home-empty-projects::after {
-  width: 112px;
-  height: 76px;
-  bottom: -22px;
-  right: 4px;
-  background-image: url('../assets/olive-watercolor.webp');
-  filter: var(--sthira-art-filter);
-}
 .home-project-heading,
 .home-project-description { flex-shrink: 0; }
-.home-project-card:nth-child(3n)::after { width: 86%; transform: scaleX(-1); }
 
 .connections-panel,
 .focus-margin,
@@ -155,6 +122,5 @@
 @media (forced-colors: active) {
   .home-hero::before, .all-files-header::before, .graph-header-art,
   .settings-header::before, .settings-navigation::after,
-  .home-project-card::after, .home-empty-projects::after,
   .connections-scroll::after, .focus-margin::after, .document-chat-empty::after { display: none; }
 }

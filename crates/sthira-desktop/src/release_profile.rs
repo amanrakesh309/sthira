@@ -8,6 +8,8 @@ pub fn command_available(public_beta: bool, command: &str) -> bool {
 
 // An allowlist makes new commands opt in to release review, rather than exposing them by default.
 const PERSONAL_COMMANDS: &[&str] = &[
+    "cmd_get_home_layout",
+    "cmd_save_home_layout",
     "cmd_import_page_media",
     "cmd_read_page_media",
     "cmd_register_close_guard",
@@ -148,6 +150,8 @@ mod tests {
             "cmd_create_personal_backup",
             "cmd_restore_personal_backup",
             "cmd_get_credential_storage_status",
+            "cmd_get_home_layout",
+            "cmd_save_home_layout",
         ] {
             assert!(command_available(true, command), "{command}");
         }
@@ -210,6 +214,90 @@ mod ipc_tests {
                 get_ipc_response(&window, request(command, serde_json::json!({}))).unwrap_err();
             assert_eq!(error, serde_json::json!(DEFERRED), "{command}");
         }
+        let home = get_ipc_response(
+            &window,
+            request("cmd_get_home_layout", serde_json::json!({})),
+        )
+        .unwrap()
+        .deserialize::<serde_json::Value>()
+        .unwrap();
+        let mut layout = sthira_core::home_layout::HomeLayout {
+            title: "Personal beta Home".into(),
+            ..Default::default()
+        };
+        let saved_home = get_ipc_response(
+            &window,
+            request(
+                "cmd_save_home_layout",
+                serde_json::json!({"vaultId":home["vault_id"],"revision":0,"layout":layout}),
+            ),
+        )
+        .unwrap()
+        .deserialize::<serde_json::Value>()
+        .unwrap();
+        assert_eq!(saved_home["state"]["layout"]["title"], "Personal beta Home");
+        layout.rows.push(sthira_core::home_layout::HomeRow {
+            hidden: false,
+            id: "ideas-row".into(),
+            blocks: vec![sthira_core::home_layout::HomeBlock::ObjectList {
+                id: "ideas-list".into(),
+                type_id: "idea".into(),
+                label: String::new(),
+                limit: 5,
+            }],
+        });
+        let blocked_home = get_ipc_response(
+            &window,
+            request(
+                "cmd_save_home_layout",
+                serde_json::json!({"vaultId":home["vault_id"],"revision":1,"layout":layout}),
+            ),
+        )
+        .unwrap_err();
+        assert_eq!(blocked_home, serde_json::json!(DEFERRED));
+        let mut obj_item_layout = sthira_core::home_layout::HomeLayout {
+            title: "Personal beta Home".into(),
+            ..Default::default()
+        };
+        let obj_art = engine
+            .create_artifact(
+                sthira_core::ArtifactType::Note,
+                sthira_core::Authorship::User,
+                Some("Beta test object"),
+                "Body",
+                None,
+            )
+            .unwrap();
+        sthira_core::db::objects_repo::upsert_object_instance(
+            &engine.db().writer(),
+            &sthira_core::ObjectInstance {
+                artifact_id: obj_art.id.clone(),
+                object_type_id: "idea".into(),
+                properties: serde_json::json!({}),
+                updated_at: 1000,
+            },
+        )
+        .unwrap();
+        obj_item_layout
+            .rows
+            .push(sthira_core::home_layout::HomeRow {
+                hidden: false,
+                id: "obj-item-row".into(),
+                blocks: vec![sthira_core::home_layout::HomeBlock::Item {
+                    id: "obj-item".into(),
+                    target: sthira_core::home_layout::SavedItemTarget::Artifact { id: obj_art.id },
+                    label: String::new(),
+                }],
+            });
+        let blocked_item = get_ipc_response(
+            &window,
+            request(
+                "cmd_save_home_layout",
+                serde_json::json!({"vaultId":home["vault_id"],"revision":1,"layout":obj_item_layout}),
+            ),
+        )
+        .unwrap_err();
+        assert_eq!(blocked_item, serde_json::json!(DEFERRED));
         let project = get_ipc_response(
             &window,
             request(

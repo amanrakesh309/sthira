@@ -94,7 +94,7 @@ export const QuickObjectCreatorCard: React.FC<QuickObjectCreatorCardProps> = ({
             }
           : undefined
       }
-      className="absolute z-50 w-88 bg-white dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-xl shadow-2xl p-4 text-xs font-sans text-[#1E201C] dark:text-[#EDEAE2] animate-in fade-in zoom-in-95 duration-100"
+      className="sthira-motion-popover absolute z-50 w-88 bg-white dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-xl shadow-2xl p-4 text-xs font-sans text-[#1E201C] dark:text-[#EDEAE2]"
     >
       {/* Header */}
       <div className="flex items-center justify-between pb-3 border-b border-[#ECE9E0] dark:border-[#2C2E27]">

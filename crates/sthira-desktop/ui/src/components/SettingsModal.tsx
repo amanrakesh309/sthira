@@ -52,8 +52,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="w-full max-w-lg bg-[#FFFFFF] border border-[#E8E5DC] rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+    <div className="sthira-motion-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 backdrop-blur-sm">
+      <div className="sthira-motion-dialog w-full max-w-lg bg-[#FFFFFF] border border-[#E8E5DC] rounded-2xl shadow-2xl overflow-hidden flex flex-col">
         {/* Header */}
         <div className="px-6 py-4 border-b border-[#ECE9E0] flex items-center justify-between">
           <div className="flex items-center gap-2.5">

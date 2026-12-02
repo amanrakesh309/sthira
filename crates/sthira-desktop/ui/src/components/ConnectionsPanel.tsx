@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Check, ChevronRight, FileText, 
 import type { EntityRef, WorkspaceConnection, WorkspaceEntity, WorkspaceEntityDetail } from '../types/sthira';
 import { createWorkspaceConnection, deleteWorkspaceConnection, getWorkspaceConnections, getWorkspaceEntity, sameEntity, searchConnectionTargets } from '../api/connections';
 import { RichDocumentRenderer } from './RichDocumentRenderer';
+import { useDelayedPending } from '../utils/motion';
 
 interface Props {
   entity: EntityRef;
@@ -144,6 +145,7 @@ export const ConnectionsPanel: React.FC<Props> = ({ entity, title, project, scop
   const outgoing = links.filter((link) => sameEntity(link.source, current));
   const incoming = links.filter((link) => sameEntity(link.target, current));
   const available = results.filter((result) => !sameEntity(result, current));
+  const showSearchingBar = useDelayedPending(searching, 140);
 
   const group = (items: WorkspaceConnection[], direction: 'outgoing' | 'incoming') => (
     <section className="connection-group" aria-label={direction === 'outgoing' ? 'Links from this item' : 'Backlinks to this item'}>
@@ -163,7 +165,7 @@ export const ConnectionsPanel: React.FC<Props> = ({ entity, title, project, scop
     </section>
   );
 
-  return <aside className={`connections-panel ${preview ? 'connections-preview' : ''}`} id="workspace-connections" data-guide-target="connection-panel" aria-label="Connections" onKeyDown={(event) => {
+  return <aside className={`connections-panel sthira-motion-drawer ${preview ? 'connections-preview' : ''}`} id="workspace-connections" data-guide-target="connection-panel" aria-label="Connections" onKeyDown={(event) => {
     if (event.key !== 'Escape') return;
     event.preventDefault(); event.stopPropagation();
     if (busy) return;
@@ -207,6 +209,7 @@ export const ConnectionsPanel: React.FC<Props> = ({ entity, title, project, scop
           <div className="connection-picker-title"><h3>Find a connection</h3><button type="button" className="focus-icon-button" aria-label="Cancel linking" disabled={busy} onClick={closePicker}><X size={16} /></button></div>
           <label className="connection-search"><Search size={16} /><input ref={searchInput} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Pages, projects, objects…" aria-label="Search connection targets" /></label>
           <p className="connection-muted">Search by title or object type. Showing up to 60 items.</p>
+          {showSearchingBar && <div className="sthira-pending-bar" aria-hidden="true" />}
           {searching ? <p className="connection-muted" role="status">Searching…</p> : searchError ? <div><p role="alert" className="connection-error">{searchError}</p><button type="button" onClick={() => setRefresh((value) => value + 1)}>Try again</button></div> : available.length === 0 ? <p className="connection-muted">No matching items. Try another title.</p> : <ul className="connection-results">{available.map((target) => {
             const linked = outgoing.some((link) => sameEntity(link.target, target));
             return <li key={`${target.kind}-${target.id}`}><button type="button" disabled={busy || linked} onClick={() => add(target, false)} aria-label={linked ? `${target.title} already linked` : `Link ${target.title}`}>

@@ -1103,7 +1103,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
         {/* Floating Selected Node Details Card */}
         {selectedNode && (
-          <div className="graph-selected-card animate-in fade-in slide-in-from-top-2 duration-150">
+          <div className="graph-selected-card sthira-motion-popover">
             <div className="flex items-start justify-between gap-2 mb-2">
               <div className="flex items-center gap-2">
                 <span className="text-xl">{selectedNode.icon || (selectedNode.kind === 'project' ? '📁' : '📄')}</span>

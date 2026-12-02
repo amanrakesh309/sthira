@@ -211,7 +211,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
         maxHeight: placement.maxHeight,
         zIndex: 80,
       }}
-      className="overflow-y-auto rounded-xl bg-white dark:bg-[#1E201C] border border-[#E2DED4] dark:border-[#3D4036] shadow-xl p-1.5 space-y-1 animate-in fade-in zoom-in-95 duration-100"
+      className="sthira-motion-popover overflow-y-auto rounded-xl bg-white dark:bg-[#1E201C] border border-[#E2DED4] dark:border-[#3D4036] shadow-xl p-1.5 space-y-1"
     >
       <div className="px-2 py-1 text-[10px] font-semibold text-[#8C8A82] dark:text-[#A8A59B] uppercase tracking-wider flex items-center justify-between border-b border-[#EFECE4] dark:border-[#2C2E27] pb-1.5 mb-1">
         <span>Available Models</span>

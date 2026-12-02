@@ -17,7 +17,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         )}
         <input
           ref={ref}
-          className={`w-full h-10 min-h-[40px] rounded-[var(--sthira-radius-sm)] bg-[var(--sthira-surface)] border border-[var(--sthira-border)] text-[var(--sthira-text)] placeholder-[var(--sthira-text-subtle)] px-3 text-sm transition-all focus:outline-none focus:ring-2 focus:ring-[var(--sthira-focus)] focus:border-transparent disabled:opacity-50 disabled:bg-[var(--sthira-surface-muted)] ${
+          className={`w-full h-10 min-h-[40px] rounded-[var(--sthira-radius-sm)] bg-[var(--sthira-surface)] border border-[var(--sthira-border)] text-[var(--sthira-text)] placeholder-[var(--sthira-text-subtle)] px-3 text-sm transition-[background-color,border-color,box-shadow] duration-150 focus:outline-none focus:ring-2 focus:ring-[var(--sthira-focus)] focus:border-transparent disabled:opacity-50 disabled:bg-[var(--sthira-surface-muted)] ${
             icon ? 'pl-9' : ''
           } ${clearable ? 'pr-9' : ''} ${className}`}
           {...props}

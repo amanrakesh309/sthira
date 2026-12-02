@@ -4,6 +4,7 @@ import App from './App';
 import { ThemeProvider } from './context/ThemeContext';
 import './index.css';
 import './styles/sthira-theme-tokens.css';
+import './styles/motion.css';
 import './styles/home-shell.css';
 import './styles/focus-workspace.css';
 import './styles/connections.css';

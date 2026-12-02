@@ -27,7 +27,7 @@ export function SegmentedControl<T extends string = string>({
 
   return (
     <div
-      className={`inline-flex items-center bg-[var(--sthira-surface-muted)] border border-[var(--sthira-border)] rounded-[var(--sthira-radius-sm)] ${sizeClasses} ${className}`}
+      className={`sthira-segmented-control inline-flex items-center bg-[var(--sthira-surface-muted)] border border-[var(--sthira-border)] rounded-[var(--sthira-radius-sm)] ${sizeClasses} ${className}`}
       role="tablist"
     >
       {options.map((option) => {
@@ -35,10 +35,11 @@ export function SegmentedControl<T extends string = string>({
         return (
           <button
             key={option.value}
+            type="button"
             role="tab"
             aria-selected={active}
             onClick={() => onChange(option.value)}
-            className={`flex items-center gap-1.5 font-medium rounded-[calc(var(--sthira-radius-sm)-2px)] transition-all select-none ${itemPadding} ${
+            className={`sthira-segmented-tab flex items-center gap-1.5 font-medium rounded-[calc(var(--sthira-radius-sm)-2px)] select-none ${itemPadding} ${
               active
                 ? 'bg-[var(--sthira-surface)] text-[var(--sthira-text)] shadow-2xs font-semibold'
                 : 'text-[var(--sthira-text-muted)] hover:text-[var(--sthira-text)]'

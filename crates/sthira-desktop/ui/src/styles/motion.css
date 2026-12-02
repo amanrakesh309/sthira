@@ -1,0 +1,415 @@
+/* Shared interaction-motion primitives using sthira-theme-tokens.css vocabulary. */
+
+@keyframes sthira-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sthira-backdrop-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes sthira-dialog-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes sthira-dialog-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(4px) scale(0.99); }
+}
+
+@keyframes sthira-popover-in {
+  from { opacity: 0; transform: translateY(var(--sthira-popover-offset-y, -4px)) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes sthira-popover-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(var(--sthira-popover-offset-y, -3px)) scale(0.99); }
+}
+
+@keyframes sthira-drawer-in {
+  from { opacity: 0; transform: translateX(12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes sthira-drawer-out {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(10px); }
+}
+
+@keyframes sthira-toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes sthira-tab-settle {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sthira-reveal-highlight {
+  0% {
+    background-color: color-mix(in srgb, var(--sthira-primary) 16%, var(--sthira-surface));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--sthira-primary) 42%, transparent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 1px transparent;
+  }
+}
+
+@keyframes sthira-check-ack {
+  0% { transform: scale(0.84); opacity: 0.7; }
+  55% { transform: scale(1.1); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes sthira-pending-sweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(220%); }
+}
+
+@keyframes sthira-agent-pulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+
+@keyframes sthira-mark-draw {
+  from { stroke-dashoffset: 24; opacity: 0.4; }
+  to { stroke-dashoffset: 0; opacity: 1; }
+}
+
+/* A. Controls: quiet background/border/color feedback and restrained press state without outline lag. */
+.sthira-control,
+.sthira-shell :is(.sidebar-nav-row, .sidebar-agent-tasks, .home-row-action, .home-icon-ctrl, .home-remove-ctrl, .home-icon-button, .focus-header-action, .focus-icon-button, .focus-home-button, .focus-save-status, .directory-icon-button, .directory-manage-button, .project-primary-button, .project-secondary-button, .project-icon-button, .agent-primary, .agent-secondary, .universal-add, .universal-submit, .universal-mode, .universal-model-trigger) {
+  transition:
+    background-color var(--sthira-motion-instant) var(--sthira-ease-layout),
+    border-color var(--sthira-motion-instant) var(--sthira-ease-layout),
+    color var(--sthira-motion-instant) var(--sthira-ease-layout),
+    opacity var(--sthira-motion-instant) var(--sthira-ease-layout),
+    box-shadow var(--sthira-motion-instant) var(--sthira-ease-layout),
+    transform var(--sthira-motion-instant) var(--sthira-ease-layout);
+}
+
+.sthira-control:active:not(:disabled),
+.sthira-shell :is(.sidebar-nav-row, .sidebar-agent-tasks, .home-row-action, .home-icon-ctrl, .home-remove-ctrl, .home-icon-button, .focus-header-action, .focus-icon-button, .focus-home-button, .directory-icon-button, .directory-manage-button, .project-primary-button, .project-secondary-button, .project-icon-button, .agent-primary, .agent-secondary, .universal-add, .universal-submit):active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+/* B. Menus & Popovers */
+.sthira-motion-popover,
+.sthira-popover,
+.directory-popover,
+.context-info-panel,
+.sthira-slash-menu,
+.home-new-options,
+.universal-model-options {
+  --sthira-popover-offset-y: -4px;
+  animation: sthira-popover-in var(--sthira-motion-fast) var(--sthira-ease-enter);
+  transform-origin: top center;
+}
+
+.sthira-motion-popover[data-placement="top"],
+.directory-popover[data-placement="top"],
+.context-info-panel[data-placement="top"],
+.sthira-popover[data-placement="top"] {
+  --sthira-popover-offset-y: 4px;
+  transform-origin: bottom center;
+}
+
+/* C. Dialogs & Backdrops */
+.sthira-motion-backdrop {
+  animation: sthira-backdrop-in var(--sthira-motion-fast) var(--sthira-ease-enter);
+}
+
+.sthira-motion-dialog {
+  animation: sthira-dialog-in var(--sthira-motion-base) var(--sthira-ease-enter);
+}
+
+/* D. Drawers & Auxiliary Rails */
+.sthira-motion-drawer {
+  animation: sthira-drawer-in var(--sthira-motion-base) var(--sthira-ease-enter);
+}
+
+/* E. Tabs & Segmented Controls */
+.sthira-segmented-control {
+  position: relative;
+}
+
+.sthira-segmented-tab {
+  transition:
+    background-color var(--sthira-motion-fast) var(--sthira-ease-layout),
+    color var(--sthira-motion-fast) var(--sthira-ease-layout),
+    border-color var(--sthira-motion-fast) var(--sthira-ease-layout),
+    box-shadow var(--sthira-motion-fast) var(--sthira-ease-layout);
+}
+
+.sthira-tab-panel-settle {
+  animation: sthira-tab-settle var(--sthira-motion-fast) var(--sthira-ease-enter);
+}
+
+/* F. Collapsible Sections */
+.sthira-collapsible {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--sthira-motion-base) var(--sthira-ease-layout),
+    opacity var(--sthira-motion-fast) var(--sthira-ease-layout);
+}
+
+.sthira-collapsible[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.sthira-collapsible-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sthira-collapsible[data-open="true"][data-settled="true"] > .sthira-collapsible-inner {
+  overflow: visible;
+}
+
+.sthira-disclosure-chevron {
+  transition: transform var(--sthira-motion-fast) var(--sthira-ease-layout);
+  flex-shrink: 0;
+}
+
+.sthira-disclosure-chevron[data-expanded="true"],
+[aria-expanded="true"] > .sthira-disclosure-chevron {
+  transform: rotate(90deg);
+}
+
+/* G/H. Item creation highlight & Toast */
+.sthira-motion-reveal[data-just-created="true"] {
+  animation: sthira-reveal-highlight var(--sthira-motion-ack) var(--sthira-ease-enter);
+}
+
+.sthira-motion-toast {
+  animation: sthira-toast-in var(--sthira-motion-fast) var(--sthira-ease-enter);
+}
+
+/* I. Save & pending feedback */
+.focus-save-status[data-save-state="saved"] svg {
+  color: var(--sthira-primary);
+  animation: sthira-check-ack var(--sthira-motion-ack) var(--sthira-ease-enter);
+}
+
+.focus-save-status[data-save-state="saved"] {
+  border-color: color-mix(in srgb, var(--sthira-primary) 45%, var(--sthira-border));
+}
+
+.sthira-pending-bar {
+  position: relative;
+  height: 2px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--sthira-surface-muted);
+}
+
+.sthira-pending-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  border-radius: 999px;
+  background: var(--sthira-primary);
+  animation: sthira-pending-sweep 950ms var(--sthira-ease-layout) infinite;
+}
+
+/* K. Agent activity & completion notice */
+.sthira-agent-active-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--sthira-primary);
+  flex-shrink: 0;
+  animation: sthira-agent-pulse 1.6s var(--sthira-ease-layout) infinite;
+}
+
+.sthira-agent-ready-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--sthira-primary);
+  flex-shrink: 0;
+}
+
+.sthira-completion-notice {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 48;
+  width: min(360px, calc(100vw - 32px));
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--sthira-border-strong);
+  border-radius: var(--sthira-radius-md);
+  background: var(--sthira-surface);
+  color: var(--sthira-text);
+  box-shadow: var(--sthira-shadow-popover);
+  animation: sthira-toast-in var(--sthira-motion-base) var(--sthira-ease-enter);
+}
+
+.sthira-completion-mark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: var(--sthira-radius-sm);
+  background: var(--sthira-primary-tint);
+  color: var(--sthira-primary);
+}
+
+.sthira-completion-check-path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  animation: sthira-mark-draw var(--sthira-motion-ack) var(--sthira-ease-enter);
+}
+
+.sthira-completion-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sthira-completion-status {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sthira-text);
+  line-height: 1.35;
+}
+
+.sthira-completion-goal {
+  font-size: 12px;
+  color: var(--sthira-text-muted);
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.sthira-completion-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.sthira-completion-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 4px 10px;
+  border-radius: var(--sthira-radius-sm);
+  border: 1px solid var(--sthira-border-strong);
+  background: var(--sthira-primary-tint);
+  color: var(--sthira-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sthira-completion-cta:hover {
+  background: var(--sthira-primary);
+  border-color: var(--sthira-primary);
+  color: var(--sthira-on-primary);
+}
+
+.sthira-completion-close {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: var(--sthira-radius-sm);
+  color: var(--sthira-text-muted);
+}
+
+.sthira-completion-close:hover {
+  background: var(--sthira-surface-muted);
+  color: var(--sthira-text);
+}
+
+/* Exit silhouettes (cosmetic-only aria-hidden layer) */
+.sthira-exit-ghost {
+  position: fixed;
+  pointer-events: none;
+  margin: 0;
+  box-sizing: border-box;
+}
+
+.sthira-exit-ghost[data-kind="backdrop"] {
+  inset: 0;
+  z-index: 49;
+  background: rgb(0 0 0 / 0.22);
+  animation: sthira-backdrop-out var(--sthira-motion-fast) var(--sthira-ease-exit) forwards;
+}
+
+.sthira-exit-ghost[data-kind="dialog"] {
+  z-index: 50;
+  background: transparent;
+  animation: sthira-dialog-out var(--sthira-motion-fast) var(--sthira-ease-exit) forwards;
+}
+
+.sthira-exit-ghost[data-kind="drawer"] {
+  z-index: 50;
+  background: transparent;
+  animation: sthira-drawer-out var(--sthira-motion-fast) var(--sthira-ease-exit) forwards;
+}
+
+.sthira-exit-ghost[data-kind="popover"] {
+  z-index: 50;
+  background: transparent;
+  animation: sthira-popover-out var(--sthira-motion-instant) var(--sthira-ease-exit) forwards;
+}
+
+/* Central reduced-motion guarantee: immediate final state, keep focus indicators and status contrast. */
+@media (prefers-reduced-motion: reduce) {
+  .sthira-shell *,
+  .sthira-shell *::before,
+  .sthira-shell *::after,
+  .sthira-motion-popover,
+  .sthira-motion-backdrop,
+  .sthira-motion-dialog,
+  .sthira-motion-drawer,
+  .sthira-motion-toast,
+  .sthira-motion-reveal,
+  .sthira-tab-panel-settle,
+  .sthira-collapsible,
+  .sthira-disclosure-chevron,
+  .sthira-completion-notice,
+  .sthira-completion-check-path,
+  .sthira-pending-bar::after,
+  .sthira-agent-active-dot,
+  .sthira-exit-ghost {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  .sthira-control:active:not(:disabled),
+  .sthira-shell button:active:not(:disabled) {
+    transform: none !important;
+  }
+
+  .sthira-agent-active-dot {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

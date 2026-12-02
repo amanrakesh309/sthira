@@ -141,7 +141,7 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
               {pendingTransferCount}
             </span>
           )}
-          <ChevronDown className="w-3.5 h-3.5 text-sthira-text-muted" />
+          <ChevronDown className={`w-3.5 h-3.5 text-sthira-text-muted transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
         </span>
       </button>
 
@@ -152,7 +152,7 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
           role="menu"
           aria-label="Switch workspace"
           data-testid="workspace-switcher-menu"
-          className="sthira-popover absolute left-3 right-3 top-full mt-1 z-50 rounded-xl border border-sthira-border bg-sthira-surface p-1.5 shadow-xl space-y-1 text-xs"
+          className="sthira-popover sthira-motion-popover absolute left-3 right-3 top-full mt-1 z-50 rounded-xl border border-sthira-border bg-sthira-surface p-1.5 shadow-xl space-y-1 text-xs"
         >
           <button
             type="button"

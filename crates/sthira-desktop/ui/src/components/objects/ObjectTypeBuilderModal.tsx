@@ -167,7 +167,7 @@ const SelectPropertyOptionsEditor: React.FC<SelectPropertyOptionsEditorProps> = 
 
         {/* Add new option input row */}
         <div className="flex items-center gap-1.5 pt-0.5">
-          <div className="flex-1 flex items-center gap-1.5 bg-[var(--sthira-surface)] px-2 py-1 rounded-lg border border-dashed border-[var(--sthira-border-strong)] focus-within:border-[var(--sthira-primary)] focus-within:border-solid transition-all">
+          <div className="flex-1 flex items-center gap-1.5 bg-[var(--sthira-surface)] px-2 py-1 rounded-lg border border-dashed border-[var(--sthira-border-strong)] focus-within:border-[var(--sthira-primary)] focus-within:border-solid transition-colors">
             <Plus className="w-3 h-3 text-[var(--sthira-text-subtle)] shrink-0" />
             <input
               type="text"
@@ -343,7 +343,7 @@ export const ObjectTypeBuilderModal: React.FC<ObjectTypeBuilderModalProps> = ({
     <div
       role="presentation"
       onMouseDown={(e) => { if (e.target === e.currentTarget && !isSubmitting) onClose(); }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in duration-150"
+      className="sthira-motion-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4"
     >
       <div
         ref={dialogRef}
@@ -351,7 +351,7 @@ export const ObjectTypeBuilderModal: React.FC<ObjectTypeBuilderModalProps> = ({
         aria-modal="true"
         aria-labelledby="object-type-builder-title"
         data-testid="object-type-builder-modal"
-        className="bg-[var(--sthira-surface)] border border-[var(--sthira-border)] rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden text-[var(--sthira-text)]"
+        className="sthira-motion-dialog bg-[var(--sthira-surface)] border border-[var(--sthira-border)] rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden text-[var(--sthira-text)]"
       >
         {/* Header */}
         <div className="px-6 py-4 border-b border-[var(--sthira-border)] flex items-center justify-between bg-[var(--sthira-surface-muted)]">
@@ -407,7 +407,7 @@ export const ObjectTypeBuilderModal: React.FC<ObjectTypeBuilderModalProps> = ({
                 value={displayName}
                 onChange={(e) => handleNameChange(e.target.value)}
                 placeholder="e.g. Bug Report, Book, Contact"
-                className="w-full px-3 py-2 rounded-xl border border-[var(--sthira-border-strong)] bg-[var(--sthira-canvas)] text-xs font-medium text-[var(--sthira-text)] placeholder:text-[var(--sthira-text-muted)] focus:bg-[var(--sthira-surface)] focus:border-[var(--sthira-primary)] outline-none transition-all"
+                className="w-full px-3 py-2 rounded-xl border border-[var(--sthira-border-strong)] bg-[var(--sthira-canvas)] text-xs font-medium text-[var(--sthira-text)] placeholder:text-[var(--sthira-text-muted)] focus:bg-[var(--sthira-surface)] focus:border-[var(--sthira-primary)] outline-none transition-colors"
               />
             </div>
             <div>
@@ -422,7 +422,7 @@ export const ObjectTypeBuilderModal: React.FC<ObjectTypeBuilderModalProps> = ({
                 value={typeId}
                 onChange={(e) => setTypeId(e.target.value)}
                 placeholder="e.g. bug_report"
-                className="w-full px-3 py-2 rounded-xl border border-[var(--sthira-border-strong)] bg-[var(--sthira-canvas)] text-xs font-mono text-[var(--sthira-text)] placeholder:text-[var(--sthira-text-muted)] focus:bg-[var(--sthira-surface)] focus:border-[var(--sthira-primary)] outline-none transition-all"
+                className="w-full px-3 py-2 rounded-xl border border-[var(--sthira-border-strong)] bg-[var(--sthira-canvas)] text-xs font-mono text-[var(--sthira-text)] placeholder:text-[var(--sthira-text-muted)] focus:bg-[var(--sthira-surface)] focus:border-[var(--sthira-primary)] outline-none transition-colors"
               />
             </div>
           </div>
@@ -441,7 +441,7 @@ export const ObjectTypeBuilderModal: React.FC<ObjectTypeBuilderModalProps> = ({
                     aria-label={`Select icon ${emoji}`}
                     aria-pressed={selectedIcon === emoji}
                     onClick={() => setSelectedIcon(emoji)}
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center text-sm transition-all cursor-pointer ${
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center text-sm transition-[background-color,border-color,transform] duration-100 cursor-pointer ${
                       selectedIcon === emoji
                         ? 'bg-[var(--sthira-surface)] shadow-xs border border-[var(--sthira-primary)] scale-105'
                         : 'hover:bg-[var(--sthira-surface-muted)]'

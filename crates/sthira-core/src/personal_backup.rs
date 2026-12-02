@@ -137,6 +137,8 @@ struct Payload {
     files: Vec<MarkdownFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     media: Vec<MediaFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    home: Option<crate::home_layout::SavedPersistedHomeLayout>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -311,13 +313,18 @@ impl PersonalBackup {
     }
     fn validate(&self) -> Result<(), CoreError> {
         if self.format != FORMAT
-            || ![VERSION, 2].contains(&self.version)
+            || ![VERSION, 2, 3].contains(&self.version)
             || (self.version == VERSION && !self.payload.media.is_empty())
+            || (self.version < 3 && self.payload.home.is_some())
+            || (self.version == 3 && self.payload.home.is_none())
         {
             return Err(invalid("Unsupported personal backup version."));
         }
         if self.checksum_sha256 != Self::checksum(&self.payload)? {
             return Err(invalid("The personal backup checksum does not match. Keep the original file and choose another backup."));
+        }
+        if let Some(home) = &self.payload.home {
+            crate::home_layout::validate_persisted(home)?;
         }
         let names: BTreeSet<_> = self
             .payload
@@ -615,6 +622,9 @@ impl PersonalBackup {
                 statement.execute(rusqlite::params_from_iter(values)).map_err(|_|invalid("The personal backup contains invalid database records. No destination was published."))?;
             }
         }
+        if let Some(home) = &self.payload.home {
+            crate::home_layout::restore_persisted(&tx, home)?;
+        }
         tx.execute("UPDATE external_connections SET revoked_at=COALESCE(revoked_at,?1),vault_instance_id='restored-disabled'",[self.payload.captured_at_ms])?;
         tx.execute("UPDATE scheduled_topics SET is_active=0", [])?;
         tx.execute("UPDATE project_outcomes SET status='interrupted',revision=revision+1,error='Restored from backup. Review sources before retrying.' WHERE status='running'",[])?;
@@ -685,6 +695,12 @@ impl Engine {
         schema_inventory(&tx)?;
         let version = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         let captured_at_ms = self.clock().now_ms();
+        let home = crate::home_layout::read_saved(&tx)?.map(|saved| {
+            crate::home_layout::SavedPersistedHomeLayout {
+                revision: saved.revision,
+                layout: crate::home_layout::PersistedHomeLayout::V2(saved.layout),
+            }
+        });
         let mut tables = Vec::new();
         let mut total = 0;
         let mut retained_bytes = 0usize;
@@ -819,10 +835,17 @@ impl Engine {
             tables,
             files,
             media,
+            home,
         };
         let bundle = PersonalBackup {
             format: FORMAT.into(),
-            version: if payload.media.is_empty() { VERSION } else { 2 },
+            version: if payload.home.is_some() {
+                3
+            } else if payload.media.is_empty() {
+                VERSION
+            } else {
+                2
+            },
             checksum_sha256: PersonalBackup::checksum(&payload)?,
             payload,
         };
@@ -923,6 +946,299 @@ mod tests {
         let restored = engine(&destination);
         let followup = restored.create_personal_backup(None).unwrap();
         assert_eq!(followup.payload.media.len(), bundle.payload.media.len());
+    }
+
+    #[test]
+    #[ignore = "requires an explicitly selected synthetic native Home export"]
+    fn native_home_export_restores_into_a_fresh_vault() {
+        let source = std::env::var_os("STHIRA_QA_HOME_BACKUP")
+            .expect("Select a synthetic native Home export");
+        let backup = PersonalBackup::parse(&std::fs::read(source).unwrap()).unwrap();
+        let expected = backup
+            .payload
+            .home
+            .as_ref()
+            .expect("Export must contain a saved Home")
+            .layout
+            .clone()
+            .into_v2();
+        assert!(!expected.rows.is_empty());
+        let temporary = tempfile::tempdir().unwrap();
+        let destination = std::env::var_os("STHIRA_QA_HOME_RESTORE")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| temporary.path().join("restored"));
+        assert!(
+            !destination.exists(),
+            "Refusing to replace an existing restore destination"
+        );
+        backup.restore(&destination, None).unwrap();
+        let restored = engine(&destination);
+        let home = restored.get_home_layout().unwrap();
+        assert_eq!(home.state.layout, expected);
+        assert!(home.blocks.iter().all(|block| match &block.detail {
+            crate::home_layout::HomeBlockDetail::Item { available, .. } => *available,
+            crate::home_layout::HomeBlockDetail::ObjectList { available, .. } => *available,
+        }));
+        assert_eq!(restored.create_personal_backup(None).unwrap().version, 3);
+    }
+
+    #[test]
+    fn custom_home_persists_conflicts_fail_safely_and_backups_restore_it() {
+        use crate::home_layout::{
+            HomeBlock, HomeBlockDetail, HomeCard, HomeCover, HomeLayout, HomeRow, HomeSection,
+            HomeTarget, LegacyHomeLayoutV1, PersistedHomeLayout, SavedItemTarget,
+            SavedPersistedHomeLayout, SectionKind,
+        };
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        let e = engine(&source);
+        let baseline = e.get_home_layout().unwrap();
+        assert_eq!(baseline.state.revision, 0);
+        assert!(crate::home_layout::read_saved(&e.db().reader().unwrap())
+            .unwrap()
+            .is_none());
+        let project = e.create_project("Work in focus", None).unwrap();
+        let page = e
+            .create_artifact(
+                crate::ArtifactType::Note,
+                crate::Authorship::User,
+                Some("Initial title"),
+                "Saved words remain available.",
+                None,
+            )
+            .unwrap();
+        e.db()
+            .writer()
+            .execute("UPDATE artifacts SET title='' WHERE id=?1", [&page.id])
+            .unwrap();
+
+        let layout = HomeLayout {
+            version: 2,
+            title: "My space".into(),
+            description: "Compact row dashboard".into(),
+            rows: vec![
+                HomeRow {
+                    hidden: false,
+                    id: "r1".into(),
+                    blocks: vec![HomeBlock::Capture { id: "b-cap".into() }],
+                },
+                HomeRow {
+                    hidden: false,
+                    id: "r2".into(),
+                    blocks: vec![
+                        HomeBlock::Projects {
+                            id: "b-proj".into(),
+                        },
+                        HomeBlock::ObjectList {
+                            id: "b-ideas".into(),
+                            type_id: "idea".into(),
+                            label: "Active ideas".into(),
+                            limit: 5,
+                        },
+                    ],
+                },
+                HomeRow {
+                    hidden: false,
+                    id: "r3".into(),
+                    blocks: vec![
+                        HomeBlock::Item {
+                            id: "featured-project".into(),
+                            target: SavedItemTarget::Project {
+                                id: project.id.clone(),
+                            },
+                            label: "Current work".into(),
+                        },
+                        HomeBlock::Item {
+                            id: "untitled-page".into(),
+                            target: SavedItemTarget::Artifact {
+                                id: page.id.clone(),
+                            },
+                            label: String::new(),
+                        },
+                    ],
+                },
+            ],
+        };
+        let saved = e
+            .save_home_layout(&baseline.vault_id, 0, layout.clone())
+            .unwrap();
+        assert_eq!(saved.state.revision, 1);
+        assert!(matches!(
+            &saved.blocks[0].detail,
+            HomeBlockDetail::ObjectList {
+                available: true,
+                type_name: Some(name),
+                ..
+            } if name == "Idea"
+        ));
+        assert!(matches!(
+            &saved.blocks[1].detail,
+            HomeBlockDetail::Item {
+                available: true,
+                title: Some(title),
+                ..
+            } if title == "Work in focus"
+        ));
+        assert!(matches!(
+            &saved.blocks[2].detail,
+            HomeBlockDetail::Item {
+                available: true,
+                title: Some(title),
+                ..
+            } if title == "Untitled page"
+        ));
+        assert!(e
+            .save_home_layout(&baseline.vault_id, 0, HomeLayout::default())
+            .is_err());
+        assert_eq!(e.get_home_layout().unwrap().state.layout, layout);
+        e.db().writer().execute_batch("CREATE TRIGGER fail_home_update BEFORE UPDATE ON vault_meta WHEN NEW.key='home_layout_v1' BEGIN SELECT RAISE(FAIL,'synthetic write failure'); END;").unwrap();
+        let mut changed = layout.clone();
+        changed.title = "Unsaved Home".into();
+        assert!(e.save_home_layout(&saved.vault_id, 1, changed).is_err());
+        assert_eq!(e.get_home_layout().unwrap().state.layout, layout);
+        e.db()
+            .writer()
+            .execute_batch("DROP TRIGGER fail_home_update;")
+            .unwrap();
+        let backup = e.create_personal_backup(None).unwrap();
+        assert_eq!(backup.version, 3);
+        let destination = root.path().join("restored");
+        PersonalBackup::parse(&backup.bytes().unwrap())
+            .unwrap()
+            .restore(&destination, None)
+            .unwrap();
+        let restored = engine(&destination);
+        let restored_home = restored.get_home_layout().unwrap();
+        assert_eq!(restored_home.state.layout, layout);
+        assert_ne!(restored_home.vault_id, saved.vault_id);
+
+        // Existing format-3 backups with v1 card layouts restore cleanly into row-based v2
+        // without failing checksum validation.
+        let mut legacy_v1_backup = backup.clone();
+        legacy_v1_backup.payload.home = Some(SavedPersistedHomeLayout {
+            revision: 3,
+            layout: PersistedHomeLayout::V1(LegacyHomeLayoutV1 {
+                version: 1,
+                title: "Legacy backup Home".into(),
+                description: String::new(),
+                columns: 2,
+                sections: vec![
+                    HomeSection {
+                        kind: SectionKind::Capture,
+                        visible: true,
+                    },
+                    HomeSection {
+                        kind: SectionKind::Featured,
+                        visible: false,
+                    },
+                    HomeSection {
+                        kind: SectionKind::Projects,
+                        visible: true,
+                    },
+                    HomeSection {
+                        kind: SectionKind::Recent,
+                        visible: true,
+                    },
+                ],
+                cards: vec![HomeCard {
+                    id: "legacy-c1".into(),
+                    target: HomeTarget::Project {
+                        id: project.id.clone(),
+                    },
+                    label: "Legacy card".into(),
+                    cover: HomeCover::Landscape,
+                    wide: false,
+                }],
+            }),
+        });
+        resign(&mut legacy_v1_backup);
+        let legacy_dest = root.path().join("restored_legacy_v1");
+        PersonalBackup::parse(&legacy_v1_backup.bytes().unwrap())
+            .unwrap()
+            .restore(&legacy_dest, None)
+            .unwrap();
+        let legacy_restored = engine(&legacy_dest).get_home_layout().unwrap();
+        assert_eq!(legacy_restored.state.layout.version, 2);
+        assert_eq!(legacy_restored.state.layout.title, "Legacy backup Home");
+        assert!(legacy_restored
+            .state
+            .layout
+            .blocks()
+            .any(|b| matches!(b, HomeBlock::Item { id, label, .. } if id == "legacy-c1" && label == "Legacy card")));
+
+        assert!(legacy_restored
+            .state
+            .layout
+            .rows
+            .iter()
+            .any(|row| row.hidden && row.blocks.iter().any(|block| block.id() == "legacy-c1")));
+
+        // Returning to Home resolves the current title, without replacing identity.
+        e.db()
+            .writer()
+            .execute(
+                "UPDATE projects SET name='Renamed work' WHERE id=?1",
+                [&project.id],
+            )
+            .unwrap();
+        assert!(matches!(
+            &e.get_home_layout().unwrap().blocks[1].detail,
+            HomeBlockDetail::Item { title: Some(title), .. } if title == "Renamed work"
+        ));
+        e.db()
+            .writer()
+            .execute(
+                "UPDATE projects SET deleted_at=2000 WHERE id=?1",
+                [&project.id],
+            )
+            .unwrap();
+        assert!(matches!(
+            &e.get_home_layout().unwrap().blocks[1].detail,
+            HomeBlockDetail::Item {
+                available: false,
+                title: None,
+                ..
+            }
+        ));
+        // Existing missing items may be kept while changing the rest of Home.
+        let next = e
+            .save_home_layout(&saved.vault_id, 1, layout.clone())
+            .unwrap();
+        assert_eq!(next.state.revision, 2);
+        let mut invalid = layout.clone();
+        if let HomeBlock::Item { id, .. } = &mut invalid.rows[2].blocks[0] {
+            *id = "new-card".into();
+        }
+        assert!(e.save_home_layout(&next.vault_id, 2, invalid).is_err());
+        let old_vault = e.vault_instance_id().unwrap();
+        crate::Engine::rotate_vault_instance_id_tx(&e.db().writer()).unwrap();
+        assert!(e
+            .save_home_layout(&old_vault, 2, HomeLayout::default())
+            .is_err());
+        // Invalid backup layout (both corrupt v1 and corrupt v2) is rejected, even with recomputed checksum.
+        let mut corrupt_v2 = backup.clone();
+        if let Some(SavedPersistedHomeLayout {
+            layout: PersistedHomeLayout::V2(ref mut l),
+            ..
+        }) = corrupt_v2.payload.home
+        {
+            l.rows[0].blocks.clear();
+        }
+        resign(&mut corrupt_v2);
+        assert!(corrupt_v2.validate().is_err());
+        let mut corrupt_v1 = legacy_v1_backup.clone();
+        if let Some(SavedPersistedHomeLayout {
+            layout: PersistedHomeLayout::V1(ref mut l),
+            ..
+        }) = corrupt_v1.payload.home
+        {
+            l.columns = 9;
+        }
+        resign(&mut corrupt_v1);
+        assert!(corrupt_v1.validate().is_err());
+        drop(e);
+        let reopened = engine(&source);
+        assert_eq!(reopened.get_home_layout().unwrap().state.layout, layout);
     }
 
     #[test]

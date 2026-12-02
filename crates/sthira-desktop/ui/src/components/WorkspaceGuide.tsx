@@ -194,10 +194,10 @@ export function WorkspaceGuide({ entry, initialArticle, initialTour, onClose, on
         }
       }}
     >
-      <div className="workspace-guide-backdrop" aria-hidden="true" onClick={close}>
+      <div className="workspace-guide-backdrop sthira-motion-backdrop" aria-hidden="true" onClick={close}>
         {target && <span className="workspace-guide-spotlight" style={target} />}
       </div>
-      <div ref={card} className={`workspace-guide-card workspace-guide-${mode}`} style={placement}>
+      <div ref={card} className={`workspace-guide-card sthira-motion-dialog workspace-guide-${mode}`} style={placement}>
         <header className="workspace-guide-heading">
           <div>
             {mode === 'welcome' && <Compass size={25} strokeWidth={1.5} aria-hidden="true" />}

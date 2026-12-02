@@ -6,6 +6,8 @@ This describes the current development candidate. A public release has not been 
 
 ### Added
 
+- Shared interaction animations and a quiet background agent completion notice in development builds, with reduced-motion support and preserved keyboard focus.
+- Optional personal Home customization: optional title and subtitle, inline single or two-column row layout, built-in section placement, compact saved item links, and object-type lists (hidden in public beta).
 - Local image and audio blocks on personal pages, including project pages, with media included in personal backups.
 - Development-only recording and local Whisper speech-to-text with transcript review and explicit insertion.
 - Personal pages and projects, references, backlinks and search of saved knowledge.
@@ -20,6 +22,8 @@ This describes the current development candidate. A public release has not been 
 
 ### Improved
 
+- Short, consistent transitions for controls, menus, dialogs, drawers, tabs and Home rearrangement; delayed busy indicators reduce flicker, and saved changes get a quiet acknowledgment.
+- Closing dialogs no longer flashes an empty panel, and Settings has a stable dark backdrop on Linux. Agent notices combine simultaneous results, queue later results, and defer behind dialogs without replacing focused actions; notice actions remain legible in both themes.
 - Image and Audio insertion live in the editor slash/Insert Block menu instead of separate toolbar buttons.
 - Removed Read aloud/text-to-speech; focused voice support on reusable speech input.
 - Spatial canvas is hidden while its use case is deferred; its implementation and saved data remain.

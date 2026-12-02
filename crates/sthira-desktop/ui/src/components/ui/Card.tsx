@@ -13,7 +13,7 @@ export const Card: React.FC<CardProps> = ({
   ...props
 }) => {
   const baseClasses =
-    'rounded-[var(--sthira-radius-lg)] border transition-all duration-150';
+    'rounded-[var(--sthira-radius-lg)] border transition-[background-color,border-color,box-shadow] duration-150';
 
   const variantClasses = {
     surface:

@@ -43,8 +43,8 @@ export const AddToProjectModal: React.FC<AddToProjectModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-      <div className="bg-[#FFFFFF] border border-[#E8E5DC] rounded-2xl shadow-2xl w-full max-w-md overflow-hidden text-[#1E201C]">
+    <div className="sthira-motion-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+      <div className="sthira-motion-dialog bg-[#FFFFFF] border border-[#E8E5DC] rounded-2xl shadow-2xl w-full max-w-md overflow-hidden text-[#1E201C]">
         {/* Header */}
         <div className="px-6 py-4 border-b border-[#E8E5DC] flex items-center justify-between bg-[#F5F3EC]/50">
           <div className="flex items-center gap-2.5">
@@ -92,7 +92,7 @@ export const AddToProjectModal: React.FC<AddToProjectModalProps> = ({
                     key={proj.id}
                     data-testid={`select-project-${proj.id}`}
                     onClick={() => setSelectedProjectId(proj.id)}
-                    className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${
+                    className={`p-3 rounded-xl border transition-colors duration-150 cursor-pointer flex items-center justify-between ${
                       isSelected
                         ? 'border-[#282C25] bg-[#F5F3EC]/80 shadow-xs'
                         : 'border-[#E8E5DC] bg-white hover:bg-[#FAF9F5]'

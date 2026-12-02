@@ -11,6 +11,7 @@ import { PageActionMenu } from '../components/PageActionMenu';
 import { ObjectIdentity } from '../components/objects/ObjectIdentity';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { directoryDate, directoryExcerpt } from '../utils/directory';
+import { emitItemCreated, useCreatedHighlight, useDelayedPending } from '../utils/motion';
 import type { ProjectContentItem, ProjectItemRole, ProjectOverviewData, WorkspaceEntity } from '../types/sthira';
 
 export interface ProjectBrowseState {
@@ -61,16 +62,18 @@ function AddExistingDialog({ projectId, memberIds, onClose, onAdded }: { project
   const add = async (item: WorkspaceEntity) => {
     if (pending) return;
     setPending(item.id); setError(null);
-    try { await linkArtifactToProject(item.id, projectId); onAdded(); onClose(); }
+    try { await linkArtifactToProject(item.id, projectId); emitItemCreated(item.id); onAdded(); onClose(); }
     catch { setError('Couldn’t add this item to the project. Try again.'); }
     finally { setPending(null); }
   };
+  const showSearchingBar = useDelayedPending(loading, 140);
   return <div className="project-dialog-layer">
-    <div className="project-dialog-backdrop" onClick={() => { if (!pending) onClose(); }} />
-    <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="project-add-title" className="project-add-dialog">
+    <div className="project-dialog-backdrop sthira-motion-backdrop" onClick={() => { if (!pending) onClose(); }} />
+    <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="project-add-title" className="project-add-dialog sthira-motion-dialog">
       <header><div><span className="project-eyebrow">REUSE YOUR KNOWLEDGE</span><h2 id="project-add-title">Add an existing item</h2></div><button type="button" className="project-icon-button" aria-label="Close add existing" disabled={!!pending} onClick={onClose}><X size={18} /></button></header>
       <p>Bring a saved page, source, or object into this project. Its content and history stay together.</p>
       <label className="project-search"><Search size={17} /><input autoFocus aria-label="Search existing items" placeholder="Search by name or object type…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+      {showSearchingBar && <div className="sthira-pending-bar" aria-hidden="true" />}
       {error && <div className="project-error"><p role="alert">{error}</p><button type="button" disabled={!!pending} onClick={() => setRetry((n) => n + 1)}>Retry</button></div>}
       <div className="project-add-results" aria-busy={loading}>
         {loading ? <p role="status" className="project-muted">Searching your workspace…</p> : results.length === 0 ? <p className="project-muted">No saved items match this search.</p> : results.map((item) => {
@@ -91,6 +94,7 @@ export function ProjectOverviewView({ projectId, onBack, onOpenArtifact, onOpenC
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [recentCreatedId, markCreated] = useCreatedHighlight();
   const [briefExpanded, setBriefExpanded] = useState(false);
   const [showOutcome, setShowOutcome] = useState(false);
   const [showResume,setShowResume]=useState(false);
@@ -154,7 +158,7 @@ export function ProjectOverviewView({ projectId, onBack, onOpenArtifact, onOpenC
   const newPage = async () => {
     if (creating) return;
     setCreating(true); setActionError(null);
-    try { const artifact = await createPage(projectId, 'Untitled page'); onWorkspaceMutated?.(); if (alive.current) onOpenArtifact(artifact.id, projectId); }
+    try { const artifact = await createPage(projectId, 'Untitled page'); emitItemCreated(artifact.id); markCreated(artifact.id); onWorkspaceMutated?.(); if (alive.current) onOpenArtifact(artifact.id, projectId); }
     catch { setActionError('Couldn’t create a page in this project. Try again.'); }
     finally { setCreating(false); }
   };
@@ -236,7 +240,7 @@ export function ProjectOverviewView({ projectId, onBack, onOpenArtifact, onOpenC
             </div>
           </div>
           {filtered && <div className="project-filter-summary"><span>{items.length} matching {items.length === 1 ? 'item' : 'items'}</span><button type="button" onClick={() => change({ query: '', type: 'all', relationship: 'all' })}>Clear filters</button></div>}
-          {items.length === 0 ? <div className="project-empty"><Layers size={28} /><h3>{filtered ? 'No items match these filters' : 'No items in this project yet'}</h3><p>{filtered ? 'Try another search or clear the filters to see everything.' : 'Create a page, add a saved item, or connect another part of your workspace.'}</p><button type="button" className="project-secondary-button" onClick={() => filtered ? change({ query: '', type: 'all', relationship: 'all' }) : setAdding(true)}>{filtered ? 'Clear search & filters' : 'Add an existing item'}</button></div> : browse.layout === 'list' ? <div className="project-table-scroll"><table className="project-table"><thead><tr><th scope="col">Name & summary</th><th scope="col">Type</th><th scope="col">Relationship</th><th scope="col">Edited</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead><tbody>{visible.map((item) => <tr key={`${item.kind}-${item.id}`}><td><button type="button" className="project-item-title" aria-label={`Open ${item.title}`} onClick={() => open(item)}>{icon(item)}<span><strong>{item.title}{item.is_draft && <small className="project-draft">Draft</small>}</strong><small>{description(item)}</small></span></button><div className="project-item-mobile-meta">{type(item)}{relationships(item)}<span className="project-modified">{directoryDate(item.updated_at)}</span></div></td><td>{type(item)}</td><td>{relationships(item)}</td><td className="project-modified" title={new Date(item.updated_at).toLocaleString()}>{directoryDate(item.updated_at)}</td><td>{actions(item)}</td></tr>)}</tbody></table></div> : <ul className="project-card-grid">{visible.map((item) => <li key={`${item.kind}-${item.id}`}><div className="project-card-top">{icon(item)}{actions(item)}</div><button type="button" className="project-card-title" aria-label={`Open ${item.title}`} onClick={() => open(item)}><strong>{item.title}</strong><span>{description(item)}</span></button><div className="project-card-meta">{type(item)}{item.is_draft && <span className="project-draft">Draft</span>}<span>{directoryDate(item.updated_at)}</span></div>{relationships(item)}</li>)}</ul>}
+          {items.length === 0 ? <div className="project-empty"><Layers size={28} /><h3>{filtered ? 'No items match these filters' : 'No items in this project yet'}</h3><p>{filtered ? 'Try another search or clear the filters to see everything.' : 'Create a page, add a saved item, or connect another part of your workspace.'}</p><button type="button" className="project-secondary-button" onClick={() => filtered ? change({ query: '', type: 'all', relationship: 'all' }) : setAdding(true)}>{filtered ? 'Clear search & filters' : 'Add an existing item'}</button></div> : browse.layout === 'list' ? <div className="project-table-scroll"><table className="project-table"><thead><tr><th scope="col">Name & summary</th><th scope="col">Type</th><th scope="col">Relationship</th><th scope="col">Edited</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead><tbody>{visible.map((item) => <tr key={`${item.kind}-${item.id}`} className="sthira-motion-reveal" data-just-created={recentCreatedId === item.id ? 'true' : undefined}><td><button type="button" className="project-item-title" aria-label={`Open ${item.title}`} onClick={() => open(item)}>{icon(item)}<span><strong>{item.title}{item.is_draft && <small className="project-draft">Draft</small>}</strong><small>{description(item)}</small></span></button><div className="project-item-mobile-meta">{type(item)}{relationships(item)}<span className="project-modified">{directoryDate(item.updated_at)}</span></div></td><td>{type(item)}</td><td>{relationships(item)}</td><td className="project-modified" title={new Date(item.updated_at).toLocaleString()}>{directoryDate(item.updated_at)}</td><td>{actions(item)}</td></tr>)}</tbody></table></div> : <ul className="project-card-grid">{visible.map((item) => <li key={`${item.kind}-${item.id}`} className="sthira-motion-reveal" data-just-created={recentCreatedId === item.id ? 'true' : undefined}><div className="project-card-top">{icon(item)}{actions(item)}</div><button type="button" className="project-card-title" aria-label={`Open ${item.title}`} onClick={() => open(item)}><strong>{item.title}</strong><span>{description(item)}</span></button><div className="project-card-meta">{type(item)}{item.is_draft && <span className="project-draft">Draft</span>}<span>{directoryDate(item.updated_at)}</span></div>{relationships(item)}</li>)}</ul>}
           <footer className="project-contents-footer"><span role="status">{items.length ? `${(page - 1) * browse.pageSize + 1}–${Math.min(page * browse.pageSize, items.length)} of ${items.length} items` : '0 items'}</span><div><label>Rows <select aria-label="Project rows per page" value={browse.pageSize} onChange={(event) => change({ pageSize: Number(event.target.value) })}>{[10, 25, 50].map((n) => <option key={n} value={n}>{n}</option>)}</select></label><nav aria-label="Project contents pages"><button type="button" className="project-icon-button" aria-label="Previous project page" disabled={page <= 1} onClick={() => change({ page: page - 1 })}><ChevronLeft size={16} /></button><span>{page} / {pageCount}</span><button type="button" className="project-icon-button" aria-label="Next project page" disabled={page >= pageCount} onClick={() => change({ page: page + 1 })}><ChevronRight size={16} /></button></nav></div></footer>
         </section>
         <div className="project-page-footer"><span><CalendarDays size={14} />Created {directoryDate(data.project.created_at)}</span><span>Shared items keep one content history across projects.</span></div>

@@ -23,7 +23,7 @@ function ModelRow({ model, provider, run }: { model: ProviderModelEntry; provide
       {model.is_default && <span className="settings-chip default-badge">Default</span>}
       <button type="button" className="ai-info-button" aria-label={`Information about ${model.display_name}`} aria-expanded={expanded} aria-controls={detailId} onClick={() => setExpanded(value => !value)}><Info size={18} /></button>
     </div>
-    {expanded && <div className="ai-model-details" id={detailId}>
+    {expanded && <div className="ai-model-details sthira-tab-panel-settle" id={detailId}>
       <div className="ai-guidance"><h5>Working with this model</h5><p>{modelContextGuidance(model)}</p><p className="ai-helper">Context capacity does not measure answer quality or planning ability. Model evaluations have not been run.</p></div>
       <dl className="ai-technical-details">
         <div><dt>Model identifier</dt><dd><code>{model.model_identifier}</code></dd></div>

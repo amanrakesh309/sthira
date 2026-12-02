@@ -102,7 +102,7 @@ export const MilestonePlanDagWidget: React.FC<MilestonePlanDagWidgetProps> = ({
       </div>
 
       {actionNotice && (
-        <div className="px-3.5 py-2.5 rounded-lg bg-[#EBF2EA] text-[#2F5933] border border-[#D1E2D0] text-xs flex items-center justify-between animate-fadeIn">
+        <div className="sthira-motion-toast px-3.5 py-2.5 rounded-lg bg-[#EBF2EA] text-[#2F5933] border border-[#D1E2D0] text-xs flex items-center justify-between">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-[#3E7444] shrink-0" />
             <span>{actionNotice}</span>
@@ -126,7 +126,7 @@ export const MilestonePlanDagWidget: React.FC<MilestonePlanDagWidgetProps> = ({
           return (
             <div
               key={phase.phase_number}
-              className="group relative rounded-xl border border-[#E8E5DC] bg-white p-4.5 shadow-xs hover:border-[#D5D0C3] transition-all duration-200"
+              className="group relative rounded-xl border border-[#E8E5DC] bg-white p-4.5 shadow-xs hover:border-[#D5D0C3] transition-[border-color,box-shadow] duration-150"
             >
               {/* Card Top: Phase Badge, Title & Prerequisites */}
               <div className="flex items-start justify-between gap-3 mb-3">

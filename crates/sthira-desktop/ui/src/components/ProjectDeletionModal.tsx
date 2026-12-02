@@ -60,8 +60,8 @@ export const ProjectDeletionModal: React.FC<ProjectDeletionModalProps> = ({
   const sharedCount = impact?.shared_artifacts.length || 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-      <div className="bg-[#FFFFFF] dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden text-[#1E201C] dark:text-[#EDEAE2]">
+    <div className="sthira-motion-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+      <div className="sthira-motion-dialog bg-[#FFFFFF] dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden text-[#1E201C] dark:text-[#EDEAE2]">
         {/* Header */}
         <div className="px-6 py-4 border-b border-[#E8E5DC] dark:border-[#2C2E27] flex items-center justify-between bg-[#F5F3EC]/50 dark:bg-[#161714]/60">
           <div className="flex items-center gap-3">
@@ -128,7 +128,7 @@ export const ProjectDeletionModal: React.FC<ProjectDeletionModalProps> = ({
                 {/* Safe Default */}
                 <div
                   onClick={() => setCascadeExclusive(false)}
-                  className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-start gap-3 ${
+                  className={`p-3.5 rounded-xl border transition-colors duration-150 cursor-pointer flex items-start gap-3 ${
                     !cascadeExclusive
                       ? 'border-[#282C25] dark:border-[#EDEAE2] bg-[#F5F3EC]/70 dark:bg-[#22241F] shadow-xs'
                       : 'border-[#E8E5DC] dark:border-[#2C2E27] bg-white dark:bg-[#1C1D19] hover:bg-[#FAF9F5] dark:hover:bg-[#252820]'
@@ -158,7 +158,7 @@ export const ProjectDeletionModal: React.FC<ProjectDeletionModalProps> = ({
                 {/* Cascade Option */}
                 <div
                   onClick={() => setCascadeExclusive(true)}
-                  className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-start gap-3 ${
+                  className={`p-3.5 rounded-xl border transition-colors duration-150 cursor-pointer flex items-start gap-3 ${
                     cascadeExclusive
                       ? 'border-red-400 dark:border-red-600 bg-red-50/50 dark:bg-red-950/20 shadow-xs'
                       : 'border-[#E8E5DC] dark:border-[#2C2E27] bg-white dark:bg-[#1C1D19] hover:bg-[#FAF9F5] dark:hover:bg-[#252820]'

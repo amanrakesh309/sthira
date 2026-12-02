@@ -94,7 +94,7 @@ const InteractiveTable: React.FC<InteractiveTableProps> = ({ children }) => {
   return (
     <div
       data-testid="interactive-comparison-table-container"
-      className="my-5 rounded-2xl border border-[#E8E5DC] dark:border-[#383530] bg-[#FAF8F3] dark:bg-[#181915] shadow-xs overflow-hidden transition-all"
+      className="my-5 rounded-2xl border border-[#E8E5DC] dark:border-[#383530] bg-[#FAF8F3] dark:bg-[#181915] shadow-xs overflow-hidden transition-[border-color,background-color] duration-150"
     >
       {/* Table Header Bar */}
       <div className="flex items-center justify-between px-4 py-2.5 bg-[#EFECE4] dark:bg-[#252320] border-b border-[#E8E5DC] dark:border-[#383530] text-xs">
@@ -115,7 +115,7 @@ const InteractiveTable: React.FC<InteractiveTableProps> = ({ children }) => {
               onChange={(e) => setFilterQuery(e.target.value)}
               placeholder="Filter rows..."
               aria-label="Filter rows"
-              className="pl-6 pr-2 py-1 text-[11px] rounded-lg bg-white dark:bg-[#1E201C] border border-[#E0DCD3] dark:border-[#33302B] text-[#1E201C] dark:text-[#E6E4DD] placeholder-[#A09D94] dark:placeholder-[#6E6D66] focus:outline-none focus:ring-1 focus:ring-emerald-600/50 w-28 sm:w-36 transition-all"
+              className="pl-6 pr-2 py-1 text-[11px] rounded-lg bg-white dark:bg-[#1E201C] border border-[#E0DCD3] dark:border-[#33302B] text-[#1E201C] dark:text-[#E6E4DD] placeholder-[#A09D94] dark:placeholder-[#6E6D66] focus:outline-none focus:ring-1 focus:ring-emerald-600/50 w-28 sm:w-36 transition-[width,border-color] duration-150"
             />
           </div>
 
@@ -124,7 +124,7 @@ const InteractiveTable: React.FC<InteractiveTableProps> = ({ children }) => {
             type="button"
             data-testid="btn-copy-table"
             onClick={handleCopyTable}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-[#1E201C] hover:bg-[#FAF9F6] dark:hover:bg-[#282622] border border-[#E0DCD3] dark:border-[#33302B] text-[11px] font-medium text-[#3A3B36] dark:text-[#D4D1C7] shadow-2xs transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-[#1E201C] hover:bg-[#FAF9F6] dark:hover:bg-[#282622] border border-[#E0DCD3] dark:border-[#33302B] text-[11px] font-medium text-[#3A3B36] dark:text-[#D4D1C7] shadow-2xs transition-colors duration-100 cursor-pointer"
             title="Copy table as tab-delimited text"
           >
             {copied ? (
@@ -265,7 +265,7 @@ const MermaidBlock: React.FC<MermaidBlockProps> = ({ code }) => {
   return (
     <div
       data-testid="mermaid-diagram-card"
-      className="my-5 rounded-2xl border border-[#E8E5DC] dark:border-[#383530] bg-[#FAF8F3] dark:bg-[#181915] shadow-xs overflow-hidden transition-all"
+      className="my-5 rounded-2xl border border-[#E8E5DC] dark:border-[#383530] bg-[#FAF8F3] dark:bg-[#181915] shadow-xs overflow-hidden transition-[border-color,background-color] duration-150"
     >
       <div className="flex items-center justify-between px-4 py-2.5 bg-[#EFECE4] dark:bg-[#252320] border-b border-[#E8E5DC] dark:border-[#383530] text-xs">
         <div className="flex items-center gap-2">
@@ -277,7 +277,7 @@ const MermaidBlock: React.FC<MermaidBlockProps> = ({ code }) => {
         <button
           type="button"
           onClick={handleCopyCode}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-[#1E201C] hover:bg-[#FAF9F6] dark:hover:bg-[#282622] border border-[#E0DCD3] dark:border-[#33302B] text-[11px] font-medium text-[#3A3B36] dark:text-[#D4D1C7] transition-all cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-[#1E201C] hover:bg-[#FAF9F6] dark:hover:bg-[#282622] border border-[#E0DCD3] dark:border-[#33302B] text-[11px] font-medium text-[#3A3B36] dark:text-[#D4D1C7] transition-colors duration-100 cursor-pointer"
         >
           {isCopied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3 text-[#7A7870]" />}
           <span>{isCopied ? 'Copied' : 'Copy Source'}</span>
@@ -550,7 +550,7 @@ export const RichDocumentRenderer: React.FC<RichDocumentRendererProps> = ({
               return (
                 <div
                   data-testid="interactive-epistemic-decision-callout"
-                  className="rich-decision-callout my-5 p-4 rounded-2xl border-l-4 border-emerald-500 bg-[#EBF2EA] dark:bg-[#1A261D] shadow-2xs flex flex-col sm:flex-row items-start justify-between gap-4 transition-all"
+                  className="rich-decision-callout my-5 p-4 rounded-2xl border-l-4 border-emerald-500 bg-[#EBF2EA] dark:bg-[#1A261D] shadow-2xs flex flex-col sm:flex-row items-start justify-between gap-4 transition-[border-color,background-color] duration-150"
                 >
                   <div className="flex-1 space-y-1.5">
                     <div className="flex items-center gap-2">

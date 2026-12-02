@@ -10,6 +10,7 @@ import { DocumentEditReview } from './DocumentEditReview';
 import { decideDocumentEdit, discussDocument, getDocumentConversation, selectDocumentConversationModel, type Conversation, type ConversationTurn } from '../api/conversation';
 import type { Artifact, ProviderEntry } from '../types/sthira';
 import { getProviderCatalog, isTauri } from '../api/ipc';
+import { useDelayedPending, useOverlayExitGhost } from '../utils/motion';
 
 // Conversation rows are append-only within a mounted document. A delayed read
 // must not erase an acknowledged turn or regress a reviewed/finished response.
@@ -52,6 +53,9 @@ export function DocumentChatPanel({ onOpenArtifact, sessionNamespace, artifactId
   const refreshRequest=useRef(0);
   const input = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+  useOverlayExitGhost(open, drawerRef, 'drawer', `document-chat:${artifactId}`);
+  const showPending = useDelayedPending(pending, 150);
   useEffect(() => { setConversation(previous=>mergeConversation(previous,initialConversation)); }, [initialConversation]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => { if (open) input.current?.focus(); }, [open]);
@@ -136,7 +140,7 @@ export function DocumentChatPanel({ onOpenArtifact, sessionNamespace, artifactId
     finally { mutation.current += 1; running.current = false; if (alive.current) { setPending(false); onApplyingChange(false); } }
   };
   const stopTask=async()=>{if(!activeTurn?.agent_run_id||running.current)return;running.current=true;setPending(true);setError(null);try{await cancelAgentRun(activeTurn.agent_run_id);const next=await getDocumentConversation(artifactId);if(alive.current&&next)setConversation(previous=>mergeConversation(previous,next));}catch(e){if(alive.current)setError(String(e));}finally{running.current=false;if(alive.current)setPending(false);}};
-  return <aside id="document-chat" className="document-chat" aria-label="Document conversation" hidden={!open}
+  return <aside ref={drawerRef} id="document-chat" className={`document-chat ${open ? 'sthira-motion-drawer' : ''}`} aria-label="Document conversation" hidden={!open}
     onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); if (review) setReview(null); else onClose(); } }}>
     <header className="document-chat-header"><div><MessageSquare size={17} /><h2>Conversation</h2></div>
       <button type="button" className="focus-icon-button" aria-label="Close conversation" onClick={onClose}><X size={18} /></button></header>
@@ -172,7 +176,7 @@ export function DocumentChatPanel({ onOpenArtifact, sessionNamespace, artifactId
             {turn.proposed_content_md && turn.proposal_state !== 'pending' && <p className="document-chat-decision">{turn.proposal_state === 'applied' ? 'Edit applied' : turn.proposal_state === 'reverted' ? 'Edit undone' : 'Suggestion dismissed'}</p>}
           </div>
         </article>)}
-        {(pending||activeTurn) && <p className="document-chat-pending"><Loader2 size={16} className="animate-spin" aria-hidden="true" /><span role="status">{activeTurn?'Working in the background…':'Saving request…'}</span></p>}
+        {(showPending||activeTurn) && <p className="document-chat-pending">{activeTurn ? <span className="sthira-agent-active-dot" aria-hidden="true" /> : <Loader2 size={16} className="animate-spin" aria-hidden="true" />}<span role="status">{activeTurn?'Working in the background…':'Saving request…'}</span></p>}
         {activeTurn&&<button type="button" className="document-chat-review-button" disabled={pending} onClick={()=>void stopTask()}>Stop agent task</button>}
         <div ref={end} />
       </div>

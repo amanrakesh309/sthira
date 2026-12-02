@@ -1,6 +1,7 @@
 import { isPublicBeta, spatialCanvasEnabled } from '../releaseProfile';
 import { useAgentTasks } from '../context/AgentTasksContext';
 import { openAgentTasks, isAgentActive } from '../api/workspaceAgent';
+import { emitItemCreated, useCreatedHighlight } from '../utils/motion';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Folder,
@@ -9,7 +10,6 @@ import {
   LayoutGrid,
   Plus,
   ChevronRight,
-  ChevronDown,
   Home,
   Search,
   SlidersHorizontal,
@@ -293,6 +293,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     }
   });
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [recentCreatedId, markCreated] = useCreatedHighlight();
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renamingText, setRenamingText] = useState('');
   const [addToProjectTarget, setAddToProjectTarget] = useState<{ id: string; title: string } | null>(null);
@@ -449,6 +450,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     setOpenMenuId(null);
     try {
       const copy = await duplicateProject(projId);
+      emitItemCreated(copy.id);
+      markCreated(copy.id);
       await loadTree();
       setExpandedProjects((prev) => ({ ...prev, [copy.id]: true }));
       onOpenProject(copy.id);
@@ -463,6 +466,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     try {
       setIsSubmittingProject(true);
       const proj = await createProject(newProjectName.trim(), newProjectPurpose.trim() || undefined);
+      emitItemCreated(proj.id);
+      markCreated(proj.id);
       setExpandedProjects((prev) => ({ ...prev, [proj.id]: true }));
       setIsCreatingProject(false);
       setNewProjectName('');
@@ -525,6 +530,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     e.stopPropagation();
     try {
       const art = await createPage(projectId, 'Untitled Page');
+      emitItemCreated(art.id);
+      markCreated(art.id);
       // Ensure project is expanded
       setExpandedProjects((prev) => ({ ...prev, [projectId]: true }));
       await loadTree();
@@ -538,6 +545,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     e.stopPropagation();
     try {
       const art = await createPage(null, 'Untitled Note');
+      emitItemCreated(art.id);
+      markCreated(art.id);
       await loadTree();
       onOpenArtifact(art.id, null);
     } catch (err) {
@@ -558,7 +567,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
   if (isCollapsed) {
     return (
-      <aside className="sthira-sidebar sidebar-collapsed w-14 bg-sthira-app border-r border-sthira-border flex flex-col items-center py-3.5 h-screen shrink-0 transition-all select-none z-30 justify-between">
+      <aside className="sthira-sidebar sidebar-collapsed w-14 bg-sthira-app border-r border-sthira-border flex flex-col items-center py-3.5 h-screen shrink-0 transition-[width] duration-150 ease-out select-none z-30 justify-between">
         <div className="flex flex-col items-center gap-3">
           {/* Logo / Home */}
           <button
@@ -668,7 +677,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               {showWorkflowInfoPopover && (
                 <div
                   data-testid="sidebar-workflow-info-popover-collapsed"
-                  className="sthira-popover absolute left-full ml-3 top-0 z-50 w-64 p-3.5 bg-sthira-surface border border-sthira-border rounded-xl shadow-xl text-xs font-sans text-left animate-in fade-in zoom-in-95 duration-100"
+                  className="sthira-popover sthira-motion-popover absolute left-full ml-3 top-0 z-50 w-64 p-3.5 bg-sthira-surface border border-sthira-border rounded-xl shadow-xl text-xs font-sans text-left"
                 >
                   <div className="flex items-start justify-between gap-2 mb-1.5">
                     <h4 className="font-semibold text-sthira-text flex items-center gap-1.5 text-xs">
@@ -705,7 +714,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           )}
 
           <button type="button" title="Agent" aria-label="Agent" aria-current={currentView === 'agent' ? 'page' : undefined} data-guide-target="agent" onClick={onNavigateAgent} className={`w-8 h-8 rounded-lg flex items-center justify-center ${currentView === 'agent' ? 'bg-sthira-primary text-sthira-on-primary' : 'text-sthira-text-muted hover:bg-sthira-surface-muted'}`}><Compass className="w-4 h-4" /></button>
-          <button type="button" title={tasksLabel} aria-label={tasksLabel} data-guide-target="tasks" onClick={openAgentTasks} className="w-8 h-8 rounded-lg flex items-center justify-center text-sthira-text-muted hover:bg-sthira-surface-muted"><ListTodo className="w-4 h-4"/>{activeTasks+readyTasks>0&&<small>{activeTasks+readyTasks}</small>}</button>
+          <button type="button" title={tasksLabel} aria-label={tasksLabel} data-guide-target="tasks" onClick={openAgentTasks} className="relative w-8 h-8 rounded-lg flex items-center justify-center text-sthira-text-muted hover:bg-sthira-surface-muted"><ListTodo className="w-4 h-4"/>{activeTasks > 0 ? <span className="sthira-agent-active-dot" aria-hidden="true" /> : readyTasks > 0 ? <span className="sthira-agent-ready-dot" aria-hidden="true" /> : null}{activeTasks+readyTasks>0&&<small>{activeTasks+readyTasks}</small>}</button>
           <button type="button" title="Memory" aria-label="Memory" aria-current={currentView === 'memory' ? 'page' : undefined} data-guide-target="memory" onClick={onNavigateMemory} className={`w-8 h-8 rounded-lg flex items-center justify-center ${currentView === 'memory' ? 'bg-sthira-primary text-sthira-on-primary' : 'text-sthira-text-muted hover:bg-sthira-surface-muted'}`}><BookOpen className="w-4 h-4" /></button>
           {/* 4. Graph Trigger */}
           <button
@@ -1035,7 +1044,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             {showWorkflowInfoPopover && (
               <div
                 data-testid="sidebar-workflow-info-popover"
-                className="sthira-popover absolute left-2 right-2 top-full mt-1 z-50 p-3.5 bg-sthira-surface border border-sthira-border rounded-xl shadow-xl text-xs font-sans animate-in fade-in zoom-in-95 duration-100"
+                className="sthira-popover sthira-motion-popover absolute left-2 right-2 top-full mt-1 z-50 p-3.5 bg-sthira-surface border border-sthira-border rounded-xl shadow-xl text-xs font-sans"
               >
                 <div className="flex items-start justify-between gap-2 mb-1.5">
                   <h4 className="font-semibold text-sthira-text flex items-center gap-1.5 text-xs">
@@ -1071,7 +1080,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </div>
         )}
 
-        <div className="sidebar-agent-controls"><button type="button" data-testid="nav-agent" aria-current={currentView === 'agent' ? 'page' : undefined} data-guide-target="agent" onClick={onNavigateAgent} className={`sidebar-nav-row flex-1 flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs transition-colors cursor-pointer ${currentView === 'agent' ? 'bg-sthira-primary text-sthira-on-primary font-semibold' : 'text-sthira-text hover:bg-sthira-surface-muted'}`}><Compass className="w-4 h-4"/><span>Agent</span></button><button type="button" className="sidebar-agent-tasks" aria-label={tasksLabel} title={tasksLabel} data-guide-target="tasks" onClick={openAgentTasks}><ListTodo size={16}/>{activeTasks+readyTasks>0&&<span>{activeTasks+readyTasks}</span>}</button></div>
+        <div className="sidebar-agent-controls"><button type="button" data-testid="nav-agent" aria-current={currentView === 'agent' ? 'page' : undefined} data-guide-target="agent" onClick={onNavigateAgent} className={`sidebar-nav-row flex-1 flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs transition-colors cursor-pointer ${currentView === 'agent' ? 'bg-sthira-primary text-sthira-on-primary font-semibold' : 'text-sthira-text hover:bg-sthira-surface-muted'}`}><Compass className="w-4 h-4"/><span>Agent</span></button><button type="button" className="sidebar-agent-tasks" aria-label={tasksLabel} title={tasksLabel} data-guide-target="tasks" onClick={openAgentTasks}><ListTodo size={16}/>{activeTasks > 0 ? <span className="sthira-agent-active-dot" aria-hidden="true" /> : readyTasks > 0 ? <span className="sthira-agent-ready-dot" aria-hidden="true" /> : null}{activeTasks+readyTasks>0&&<span>{activeTasks+readyTasks}</span>}</button></div>
         <button type="button" data-testid="nav-memory" aria-current={currentView === 'memory' ? 'page' : undefined} data-guide-target="memory" onClick={onNavigateMemory} className={`sidebar-nav-row w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs transition-colors cursor-pointer ${currentView === 'memory' ? 'bg-sthira-primary text-sthira-on-primary font-semibold' : 'text-sthira-text hover:bg-sthira-surface-muted'}`}><BookOpen className="w-4 h-4"/><span>Memory</span></button>
         {/* 4. Knowledge Graph */}
         <button
@@ -1239,7 +1248,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 const treeProj = (tree?.projects || []).find((p) => p.id === proj.id);
 
                 return (
-                  <div key={proj.id} className="rounded-lg">
+                  <div key={proj.id} className="rounded-lg sthira-motion-reveal" data-just-created={recentCreatedId === proj.id ? 'true' : undefined}>
                     {/* Project Header Row */}
                     <div
                       {...navigationRowProps}
@@ -1260,11 +1269,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                           aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${proj.title}`}
                           className="p-0.5 rounded hover:bg-sthira-surface-muted text-sthira-text-muted hover:text-sthira-text transition-colors"
                         >
-                          {isExpanded ? (
-                            <ChevronDown className="w-3.5 h-3.5" />
-                          ) : (
-                            <ChevronRight className="w-3.5 h-3.5" />
-                          )}
+                          <ChevronRight className="w-3.5 h-3.5 sthira-disclosure-chevron" data-expanded={isExpanded ? 'true' : 'false'} />
                         </button>
                         {isExpanded ? (
                           <FolderOpen className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
@@ -1323,7 +1328,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
                         {/* Project 3-Dots Popup Menu */}
                         {openMenuId === `proj-${proj.id}` && (
-                          <div className="absolute right-0 top-6 z-50 w-44 bg-sthira-surface border border-sthira-border rounded-xl shadow-xl py-1 text-xs animate-in fade-in duration-100">
+                          <div className="sthira-motion-popover absolute right-0 top-6 z-50 w-44 bg-sthira-surface border border-sthira-border rounded-xl shadow-xl py-1 text-xs">
                             <button
                               type="button"
                               data-testid={`btn-pin-project-${proj.id}`}
@@ -1374,7 +1379,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
                     {/* Expanded Project Children: Canvases & Pages */}
                     {isExpanded && treeProj && (
-                      <div className="ml-5 pl-1.5 border-l border-sthira-border py-0.5 space-y-0.5">
+                      <div className="ml-5 pl-1.5 border-l border-sthira-border py-0.5 space-y-0.5 sthira-tab-panel-settle">
                         {(spatialCanvasEnabled() ? treeProj.canvases : []).map((canvas) => {
                           const isActiveCanvas =
                             currentView === 'canvas' && activeCanvasId === canvas.id;
@@ -1402,8 +1407,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                             <div
                               key={page.id}
                               {...navigationRowProps}
+                              data-just-created={recentCreatedId === page.id ? 'true' : undefined}
                       onClick={() => onOpenArtifact(page.id, proj.id)}
-                              className={`group/page flex items-center justify-between px-2 py-1 rounded-md cursor-pointer transition-colors relative ${
+                              className={`sthira-motion-reveal group/page flex items-center justify-between px-2 py-1 rounded-md cursor-pointer transition-colors relative ${
                                 isActivePage
                                   ? 'bg-sthira-primary text-sthira-on-primary font-semibold shadow-xs border border-transparent dark:border-sthira-border-strong'
                                   : 'text-sthira-text-muted dark:text-sthira-text-muted hover:bg-sthira-surface-muted hover:text-sthira-text'
@@ -1553,8 +1559,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   <div
                     key={note.id}
                     {...navigationRowProps}
+                    data-just-created={recentCreatedId === note.id ? 'true' : undefined}
                       onClick={() => onOpenArtifact(note.id, note.project_id)}
-                    className={`group/note flex items-center justify-between px-2 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                    className={`sthira-motion-reveal group/note flex items-center justify-between px-2 py-1.5 rounded-lg cursor-pointer transition-colors ${
                       isActive
                         ? 'bg-sthira-primary text-sthira-on-primary font-semibold shadow-xs border border-transparent dark:border-sthira-border-strong'
                         : 'text-sthira-text hover:bg-sthira-surface-muted hover:text-sthira-text'

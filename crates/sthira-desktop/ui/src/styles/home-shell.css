@@ -64,11 +64,11 @@
 .home-section-heading h2 { font: 600 24px/1.25 var(--sthira-font-editorial); letter-spacing: -.025em; }
 .home-text-action { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; font-size: 13px; color: var(--sthira-primary); flex-shrink: 0; }
 .home-text-action:hover { text-decoration: underline; text-underline-offset: 4px; }
-.home-project-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 20px; }
-.home-project-card { min-width: 0; min-height: 144px; height: auto; padding: 20px; border: 1px solid var(--sthira-border); border-radius: var(--sthira-radius-lg); background: var(--sthira-surface-raised); text-align: left; display: flex; flex-direction: column; gap: 12px; transition: border-color 150ms ease, background-color 150ms ease; }
+.home-project-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.home-project-card { min-width: 0; min-height: 0; height: auto; padding: 14px 16px; border: 1px solid var(--sthira-border); border-radius: var(--sthira-radius-md); background: var(--sthira-surface-raised); text-align: left; display: grid; align-content: start; align-self: start; gap: 8px; transition: border-color 150ms ease, background-color 150ms ease; }
 .home-project-card:hover { border-color: var(--sthira-border-strong); background-color: var(--sthira-surface); }
-.home-project-heading { display: flex; align-items: flex-start; gap: 12px; width: 100%; }
-.home-project-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex-shrink: 0; color: var(--sthira-accent); background: var(--sthira-surface-muted); border-radius: var(--sthira-radius-md); }
+.home-project-heading { display: flex; align-items: flex-start; gap: 10px; width: 100%; }
+.home-project-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0; color: var(--sthira-primary); background: var(--sthira-surface-muted); border-radius: var(--sthira-radius-sm); }
 .home-project-label { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .home-card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 15px; line-height: 1.4; font-weight: 600; overflow: hidden; overflow-wrap: break-word; word-break: break-word; }
 .home-card-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; min-width: 0; width: 100%; color: var(--sthira-text-muted); font-size: 13px; line-height: 1.5; }
@@ -87,7 +87,7 @@
 .home-resume-copy { flex: 1; min-width: 0; }
 .home-continue { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 1px solid var(--sthira-border); border-radius: 24px; background: var(--sthira-surface-muted); font-size: 13px; white-space: nowrap; }
 .home-resume-date { min-width: 64px; color: var(--sthira-text-muted); font-size: 12px; text-align: right; }
-.home-empty-projects { display: flex; align-items: center; gap: 16px; padding: 24px; min-height: 128px; border: 1px solid var(--sthira-border); border-radius: var(--sthira-radius-lg); background: var(--sthira-surface-raised); }
+.home-empty-projects { display: flex; align-items: center; gap: 16px; padding: 18px 20px; min-height: 0; border: 1px solid var(--sthira-border); border-radius: var(--sthira-radius-md); background: var(--sthira-surface-raised); }
 .home-empty-projects > div { flex: 1; }
 .home-empty-projects h3 { font-size: 15px; font-weight: 600; }
 .home-empty-projects p, .home-empty-resume p { font-size: 14px; line-height: 1.6; color: var(--sthira-text-muted); margin-top: 4px; }

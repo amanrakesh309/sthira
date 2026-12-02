@@ -3,6 +3,7 @@ import { confirmCloseAfterSaving } from './closeGuard';
 import { isPublicBeta, spatialCanvasEnabled } from './releaseProfile';
 import { AgentTasksProvider } from './context/AgentTasksContext';
 import { AgentTaskCenter } from './components/AgentTaskCenter';
+import { AgentCompletionNotice } from './components/AgentCompletionNotice';
 import { FirstUseDialog } from './components/FirstUseDialog';
 import { WorkspaceGuide, hasSeenPageTour, hasSeenWorkspaceWelcome, rememberPageTour, rememberWorkspaceWelcome } from './components/WorkspaceGuide';
 import { pageTours, type PageTourId } from './components/workspaceGuideContent';
@@ -70,6 +71,7 @@ import {
 
 const WorkspaceApp: React.FC = () => {
   const [firstUseOpen, setFirstUseOpen] = useState(false);
+  const [visibleAgentRunId,setVisibleAgentRunId]=useState<string|null>(null);
   const [taskCenterOpen,setTaskCenterOpen]=useState(false);
   const [agentRunToOpen,setAgentRunToOpen]=useState<string|null>(null);
   const workflows = useWorkflowSettings();
@@ -834,7 +836,7 @@ const WorkspaceApp: React.FC = () => {
     }
   };
 
-  const openAgentRun = useCallback((id:string) => { if(isPublicBeta())return; void navigate(()=>{
+  const openAgentRun = useCallback((id:string) => { if(isPublicBeta())return Promise.resolve(false); return navigate(()=>{
     setCurrentView('agent');setAgentRunToOpen(id);setProjectReturnId(null);setActiveArtifactId(null);setActiveProjectId(null);setActiveObjectTypeId(null);setTaskCenterOpen(false);
   }); },[navigate]);
   useEffect(()=>{if(isPublicBeta())return;const open=()=>setTaskCenterOpen(true);const run=(event:Event)=>{const id=(event as CustomEvent<string>).detail;if(typeof id==='string')openAgentRun(id);};window.addEventListener(OPEN_AGENT_TASKS,open);window.addEventListener('sthira:open-agent-run',run);return()=>{window.removeEventListener(OPEN_AGENT_TASKS,open);window.removeEventListener('sthira:open-agent-run',run);};},[openAgentRun]);
@@ -989,6 +991,8 @@ const WorkspaceApp: React.FC = () => {
         })}/>
         {currentView === 'home' && (
           <HomeView
+            registerBeforeLeave={registerBeforeLeave}
+            onOpenObjectCollection={handleOpenObjectCollection}
             homeState={homeState}
             loadStatus={homeLoadStatus}
             onOpenProject={handleOpenProject}
@@ -1007,7 +1011,7 @@ const WorkspaceApp: React.FC = () => {
           />
         )}
 
-        {currentView === 'agent' && <AgentView initialRunId={agentRunToOpen} onOpenProject={handleOpenProject} onOpenArtifact={handleOpenArtifact} registerBeforeLeave={registerBeforeLeave} />}
+        {currentView === 'agent' && <AgentView onVisibleRunChange={setVisibleAgentRunId} initialRunId={agentRunToOpen} onOpenProject={handleOpenProject} onOpenArtifact={handleOpenArtifact} registerBeforeLeave={registerBeforeLeave} />}
         {currentView === 'memory' && <MemoryView onOpenArtifact={handleOpenArtifact} registerBeforeLeave={registerBeforeLeave} />}
 
         {currentView === 'workspace_index' && (
@@ -1196,6 +1200,7 @@ const WorkspaceApp: React.FC = () => {
       </main>
 
       {!isPublicBeta() && <AgentTaskCenter open={taskCenterOpen} onClose={()=>setTaskCenterOpen(false)} onOpenRun={openAgentRun} onOpenDocument={id=>{setTaskCenterOpen(false);handleOpenArtifact(id);}} />}
+      {!isPublicBeta() && <AgentCompletionNotice onOpenRun={openAgentRun} visibleRunId={currentView === 'agent' ? visibleAgentRunId : null} />}
       <FirstUseDialog open={firstUseOpen && !isSettingsOpen && !activeWorkspace}
         onClose={() => setFirstUseOpen(false)} onOpenSettings={section => {setSettingsSection(section);setSettingsTabRequest(n=>n+1);setIsSettingsOpen(true);}}
         onOpenProject={handleOpenProject} onOpenArtifact={handleOpenArtifact} onChanged={loadState} registerBeforeLeave={registerBeforeLeave}/>

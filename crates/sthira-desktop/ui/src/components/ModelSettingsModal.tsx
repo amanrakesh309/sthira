@@ -6,6 +6,7 @@ import { AgentConnectionsSettings } from './AgentConnectionsSettings';
 import { MigrationPanel } from './MigrationPanel';
 import { PersonalBackupsPanel } from './PersonalBackupsPanel';
 import { getCredentialStorageStatus } from '../api/credentials';
+import { useOverlayExitGhost } from '../utils/motion';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
@@ -78,6 +79,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
   googleSession,
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
+  useOverlayExitGhost(isOpen, dialogRef, 'dialog', 'settings-modal');
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const mountedRef = useRef(true);
@@ -346,10 +348,10 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
 
   return (
     <div
-      className="settings-modal-backdrop"
+      className="settings-modal-backdrop sthira-motion-backdrop"
       data-testid="model-settings-modal"
     >
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="workspace-settings-title" className="settings-modal-dialog animate-in fade-in zoom-in-95 duration-150">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="workspace-settings-title" className="settings-modal-dialog sthira-motion-dialog">
         {/* 1. Header with Brand Badge & Amber Rule */}
         <div className="settings-header">
           <div className="settings-header-left">
@@ -399,14 +401,14 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
 
         {/* Notifications */}
         {notice && (
-          <div className="mx-8 mt-4 p-3 bg-[#E3EBE3] dark:bg-[#1C2B1B] border border-[#CCDCCC] dark:border-[#2D452B] text-[#2D5A27] dark:text-[#879E78] rounded-xl flex items-center gap-2 font-medium text-xs animate-in fade-in">
+          <div className="sthira-motion-toast mx-8 mt-4 p-3 bg-[#E3EBE3] dark:bg-[#1C2B1B] border border-[#CCDCCC] dark:border-[#2D452B] text-[#2D5A27] dark:text-[#879E78] rounded-xl flex items-center gap-2 font-medium text-xs">
             <Check className="w-4 h-4 shrink-0" />
             <span>{notice}</span>
           </div>
         )}
 
         {errorNotice && (
-          <div className="mx-8 mt-4 p-3 bg-[#FDF2F2] dark:bg-[#2B1717] border border-[#F8D7DA] dark:border-[#4A2020] text-[#9E2A2B] dark:text-[#F87171] rounded-xl flex items-center gap-2 font-medium text-xs animate-in fade-in">
+          <div className="sthira-motion-toast mx-8 mt-4 p-3 bg-[#FDF2F2] dark:bg-[#2B1717] border border-[#F8D7DA] dark:border-[#4A2020] text-[#9E2A2B] dark:text-[#F87171] rounded-xl flex items-center gap-2 font-medium text-xs">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorNotice}</span>
           </div>
@@ -455,7 +457,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
 
           {/* 4. WEB SEARCH PROVIDERS TAB */}
           {activeTab === 'search' && (
-            <div className="settings-search-providers space-y-6 animate-in fade-in duration-100">
+            <div className="settings-search-providers space-y-6 sthira-tab-panel-settle">
               <div className="settings-section-header">
                 <h3 className="settings-section-title">Web Search Providers</h3>
                 <p className="settings-section-sub">
@@ -693,7 +695,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
 
         {/* 5. APPEARANCE TAB */}
         {activeTab === 'appearance' && (
-          <div className="space-y-6 animate-in fade-in duration-100">
+          <div className="space-y-6 sthira-tab-panel-settle">
             <div className="settings-section-header">
               <h3 className="settings-section-title">Appearance</h3>
             </div>
@@ -714,7 +716,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
 
         {/* 6. VAULT & STORAGE TAB */}
         {activeTab === 'vault' && (
-          <div className="space-y-6 animate-in fade-in duration-100">
+          <div className="space-y-6 sthira-tab-panel-settle">
             <div className="settings-section-header">
               <h3 className="settings-section-title">Workspace &amp; Data</h3>
               <p className="settings-section-sub">
