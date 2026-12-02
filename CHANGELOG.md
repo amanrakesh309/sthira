@@ -22,6 +22,8 @@ This describes the current development candidate. A public release has not been 
 
 ### Improved
 
+- Restored Home’s watercolor mountain header and olive-leaf/ochre project-card details, with compact layouts keeping artwork clear of text and controls.
+
 - Page tools use consistent paper dialogs: Structure stays above the full workspace, Refine has clearer fields and model selection, and Search has aligned controls with truthful failure/retry feedback. Editor toolbar groups and labelled sidebar Help controls keep their spacing in narrow layouts.
 
 - Short, consistent transitions for controls, menus, dialogs, drawers, tabs and Home rearrangement; delayed busy indicators reduce flicker, and saved changes get a quiet acknowledgment.
