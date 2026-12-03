@@ -7,7 +7,6 @@ import { blockAt, changeBlock, documentBlocks, insertBelow, type DocumentBlock }
 import '../styles/editor-block-controls.css';
 
 type Props = { editor: Editor; disabled?: boolean; onInsert: (position: { top: number; left: number }) => void };
-const dragType = 'application/x-sthira-document-block';
 export function DocumentBlockControls({ editor, disabled, onInsert }: Props) {
   const [hasFocus, setHasFocus] = useState(false);
   const [, redraw] = useState(0);
@@ -20,7 +19,8 @@ export function DocumentBlockControls({ editor, disabled, onInsert }: Props) {
   const toolbar = useRef<HTMLDivElement>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
   const panel = useRef<HTMLDivElement>(null), grip = useRef<HTMLButtonElement>(null);
-  const drag = useRef<{ block: DocumentBlock; doc: typeof editor.state.doc } | null>(null);
+  const drag = useRef<{ block: DocumentBlock; doc: typeof editor.state.doc; pointerId: number; x: number; y: number; active: boolean; cancelled: boolean } | null>(null);
+  const suppressClick = useRef(false);
   const active = blockAt(editor, hover ?? editor.state.selection.from);
   const blocks = documentBlocks(editor);
   const editable = !disabled && editor.isEditable;
@@ -89,26 +89,38 @@ export function DocumentBlockControls({ editor, disabled, onInsert }: Props) {
 
   useEffect(() => {
     const dom = editor.view.dom;
-    const destination = (event: DragEvent) => {
+    const destination = (event: PointerEvent) => {
+      const bounds = dom.closest('.document-editor-shell')?.getBoundingClientRect();
+      if (!bounds || event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) return null;
       const children = Array.from(dom.children);
-      const child = children.find(el => el.contains(event.target as Node)) || children.find(el => el.getBoundingClientRect().bottom >= event.clientY) || children[children.length - 1];
+      const child = children.find(el => el.getBoundingClientRect().bottom >= event.clientY) || children[children.length - 1];
       if (!child) return null;
       const block = blockAt(editor, editor.view.posAtDOM(child, 0)), rect = child.getBoundingClientRect();
       return event.clientY < rect.top + rect.height / 2 ? block.pos : block.pos + block.node.nodeSize;
     };
-    const over = (event: DragEvent) => {
-      if (!drag.current || drag.current.doc !== editor.state.doc || !editable || !event.dataTransfer?.types.includes(dragType)) return;
-      const pos = destination(event); if (pos === null) return;
-      event.preventDefault(); event.dataTransfer.dropEffect = 'move'; setDropAt(pos);
+    const move = (event: PointerEvent) => {
+      const saved = drag.current;
+      if (!saved || saved.pointerId !== event.pointerId || saved.cancelled) return;
+      if (!saved.active && Math.hypot(event.clientX - saved.x, event.clientY - saved.y) < 5) return;
+      if (!saved.active) setMenu(null);
+      saved.active = true; suppressClick.current = true;
+      event.preventDefault();
+      setDropAt(editable && saved.doc === editor.state.doc ? destination(event) : null);
     };
-    const drop = (event: DragEvent) => {
-      if (!drag.current || !event.dataTransfer?.types.includes(dragType)) return;
-      event.preventDefault(); event.stopPropagation();
-      const pos = destination(event), saved = drag.current; drag.current = null; setDropAt(null);
+    const end = (event: PointerEvent) => {
+      const saved = drag.current;
+      if (!saved || saved.pointerId !== event.pointerId) return;
+      drag.current = null; setDropAt(null);
+      if (!saved.active || saved.cancelled) return;
+      event.preventDefault();
+      const pos = destination(event);
       if (pos !== null && saved.doc === editor.state.doc && editable) changeBlock(editor, saved.block, 'down', pos);
     };
-    dom.addEventListener('dragover', over); dom.addEventListener('drop', drop, true);
-    return () => { dom.removeEventListener('dragover', over); dom.removeEventListener('drop', drop, true); };
+    const cancel = () => { drag.current = null; setDropAt(null); };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && drag.current) { drag.current.cancelled = true; suppressClick.current = true; setDropAt(null); event.preventDefault(); } };
+    window.addEventListener('pointermove', move, { passive: false }); window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', cancel); window.addEventListener('blur', cancel); window.addEventListener('keydown', escape);
+    return () => { drag.current = null; window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', cancel); window.removeEventListener('blur', cancel); window.removeEventListener('keydown', escape); };
   }, [editor, editable]);
 
   if (!editable) return null;
@@ -126,9 +138,15 @@ export function DocumentBlockControls({ editor, disabled, onInsert }: Props) {
         const body = editor.view.dom.closest('.focus-editor-body')?.getBoundingClientRect(), caret = editor.view.coordsAtPos(editor.state.selection.from);
         onInsert({ top: body ? caret.bottom - body.top + 8 : caret.bottom, left: body ? caret.left - body.left : caret.left });
       }}><Plus size={16}/></button>
-      <button ref={grip} type="button" aria-label="Block actions" title="Drag to move · Block actions (Alt+Shift+B)" aria-haspopup="menu" aria-expanded={!!menu} draggable onDragStart={event => {
-        drag.current = { block: active, doc: editor.state.doc }; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData(dragType, 'move'); setMenu(null);
-      }} onDragEnd={() => { drag.current = null; setDropAt(null); }} onClick={() => setMenu(menu ? null : active)}><GripVertical size={16}/></button>
+      <button ref={grip} type="button" aria-label="Block actions" title="Drag to move · Block actions (Alt+Shift+B)" aria-haspopup="menu" aria-expanded={!!menu} onPointerDown={event => {
+        if (event.button !== 0) return;
+        event.preventDefault(); suppressClick.current = false;
+        drag.current = { block: active, doc: editor.state.doc, pointerId: event.pointerId, x: event.clientX, y: event.clientY, active: false, cancelled: false };
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      }} onDragStart={event => event.preventDefault()} onKeyDown={() => { suppressClick.current = false; }} onClick={() => {
+        if (suppressClick.current) { suppressClick.current = false; return; }
+        setMenu(menu ? null : active);
+      }}><GripVertical size={16}/></button>
     </div>
     {dropAt !== null && <><div className="editor-drop-line" style={{ top: dropOffset }}/><div className="editor-drop-hint" role="status">Release to move this block</div></>}
     {menu && createPortal(<div ref={panel} className="editor-block-menu" role="menu" aria-label="Block actions" style={menuPosition} onKeyDown={event => {

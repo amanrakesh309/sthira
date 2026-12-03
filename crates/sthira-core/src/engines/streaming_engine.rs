@@ -228,6 +228,7 @@ pub async fn execute_adaptive_stream(
                         let mut byte_buffer: Vec<u8> = Vec::new();
                         let mut had_tokens = false;
                         let mut is_first_chunk = true;
+                        let mut last_chunk_at = tokio::time::Instant::now();
 
                         loop {
                             let now = tokio::time::Instant::now();
@@ -249,7 +250,12 @@ pub async fn execute_adaptive_stream(
                                 }
                                 initial_deadline_at.saturating_duration_since(now)
                             } else {
-                                policy.stream_inactivity_timeout
+                                let remaining = (last_chunk_at + policy.stream_inactivity_timeout)
+                                    .saturating_duration_since(now);
+                                if remaining.is_zero() {
+                                    return Err(format!("The model stream stalled for over {} seconds without emitting tokens. No generated document was saved.", policy.stream_inactivity_timeout.as_secs()));
+                                }
+                                remaining
                             };
 
                             let wait_dur = std::cmp::min(stage_limit, remaining_overall);
@@ -283,6 +289,7 @@ pub async fn execute_adaptive_stream(
                                 }
                             };
                             is_first_chunk = false;
+                            last_chunk_at = tokio::time::Instant::now();
                             byte_buffer.extend_from_slice(&chunk_bytes);
 
                             while let Some(newline_pos) =
@@ -443,6 +450,7 @@ pub async fn execute_adaptive_stream(
                         let mut byte_buffer: Vec<u8> = Vec::new();
                         let mut had_tokens = false;
                         let mut is_first_chunk = true;
+                        let mut last_chunk_at = tokio::time::Instant::now();
 
                         loop {
                             let now = tokio::time::Instant::now();
@@ -464,7 +472,12 @@ pub async fn execute_adaptive_stream(
                                 }
                                 initial_deadline_at.saturating_duration_since(now)
                             } else {
-                                policy.stream_inactivity_timeout
+                                let remaining = (last_chunk_at + policy.stream_inactivity_timeout)
+                                    .saturating_duration_since(now);
+                                if remaining.is_zero() {
+                                    return Err(format!("The model stream stalled for over {} seconds without emitting tokens. No generated document was saved.", policy.stream_inactivity_timeout.as_secs()));
+                                }
+                                remaining
                             };
 
                             let wait_dur = std::cmp::min(stage_limit, remaining_overall);
@@ -498,6 +511,7 @@ pub async fn execute_adaptive_stream(
                                 }
                             };
                             is_first_chunk = false;
+                            last_chunk_at = tokio::time::Instant::now();
                             byte_buffer.extend_from_slice(&chunk_bytes);
 
                             while let Some(newline_pos) =

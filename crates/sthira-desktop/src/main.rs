@@ -9,6 +9,8 @@ use sthira_desktop::{
 };
 use tauri::{Emitter, Manager};
 mod app_menu;
+#[cfg(target_os = "macos")]
+mod macos_termination;
 
 struct DesktopClock;
 impl Clock for DesktopClock {
@@ -119,6 +121,8 @@ fn main() {
         })
         .setup(move |app| {
             app_menu::install(app.handle())?;
+            #[cfg(target_os = "macos")]
+            macos_termination::install(app.handle()).map_err(std::io::Error::other)?;
             spawn_event_bridge(app.handle().clone(), engine.clone());
             if !sthira_desktop::release_profile::PUBLIC_BETA {
                 spawn_scheduled_topic_scheduler(app.handle().clone(), engine);

@@ -241,10 +241,13 @@ pub fn classify_fast_path(raw: &str, conn: &rusqlite::Connection) -> Option<Rout
 impl Engine {
     pub async fn route_input(&self, raw: &str) -> Result<RouterPlan, CoreError> {
         // Guarantee 1: Executes on a strictly read-only SQLite connection (PRAGMA query_only = ON)
-        let ro_conn = self.db().open_read_only()?;
-
-        // Fast-path evaluation (< 5ms, 0 model calls)
-        if let Some(plan) = classify_fast_path(raw, &ro_conn) {
+        // Reuse a query-only connection instead of opening a new SQLite handle for
+        // every routing request. Return it before any residual model request awaits.
+        let fast_path = {
+            let ro_conn = self.db().reader()?;
+            classify_fast_path(raw, &ro_conn)
+        };
+        if let Some(plan) = fast_path {
             return Ok(plan);
         }
 

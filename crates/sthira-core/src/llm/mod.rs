@@ -137,6 +137,7 @@ impl ModelProvider for OllamaProvider {
             // Ollama maps false to the lowest level for models that cannot disable thinking.
             "format": schema,
             "think": false,
+            "options": { "temperature": 0 },
             "stream": false
         });
 
@@ -318,6 +319,42 @@ impl OpenAiCompatibleProvider {
     }
 }
 
+fn is_loopback_model_endpoint(endpoint: &str) -> bool {
+    reqwest::Url::parse(endpoint).ok().is_some_and(|url| {
+        matches!(url.scheme(), "http" | "https")
+            && url.host_str().is_some_and(|host| {
+                host == "localhost"
+                    || host
+                        .trim_matches(['[', ']'])
+                        .parse::<std::net::IpAddr>()
+                        .is_ok_and(|ip| ip.is_loopback())
+            })
+    })
+}
+
+#[cfg(test)]
+mod local_endpoint_tests {
+    use super::is_loopback_model_endpoint;
+    #[test]
+    fn local_generation_options_are_limited_to_actual_loopback_hosts() {
+        for endpoint in [
+            "http://localhost:47831/v1",
+            "http://127.0.0.1:1234/v1",
+            "http://[::1]:1234/v1",
+        ] {
+            assert!(is_loopback_model_endpoint(endpoint));
+        }
+        for endpoint in [
+            "https://api.openai.com/v1",
+            "http://localhost.example/v1",
+            "http://localhost@remote.example/v1",
+            "not a URL",
+        ] {
+            assert!(!is_loopback_model_endpoint(endpoint));
+        }
+    }
+}
+
 #[async_trait]
 impl ModelProvider for OpenAiCompatibleProvider {
     fn id(&self) -> &str {
@@ -349,24 +386,71 @@ impl ModelProvider for OpenAiCompatibleProvider {
             "response_format": { "type": "json_object" }
         });
 
-        let mut req = self.client.post(&url).json(&req_body);
-        if !self.api_key.is_empty() {
-            req = req.header("Authorization", format!("Bearer {}", self.api_key));
+        let local_schema = is_loopback_model_endpoint(&self.base_url);
+        let mut local_body = req_body.clone();
+        if local_schema {
+            local_body["response_format"] = serde_json::json!({"type":"json_schema","json_schema":{"name":"sthira_response","strict":false,"schema":schema}});
+            local_body["chat_template_kwargs"] = serde_json::json!({"enable_thinking":false});
+            local_body["temperature"] = serde_json::json!(0);
+            local_body["max_tokens"] = serde_json::json!(8192);
         }
-        if self.base_url.contains("openrouter.ai") {
-            req = req
-                .header("HTTP-Referer", "https://sthira.local")
-                .header("X-Title", "Sthira");
-        }
+        let request = |body: &Value| {
+            let mut req = self.client.post(&url).json(body);
+            if !self.api_key.is_empty() {
+                req = req.header("Authorization", format!("Bearer {}", self.api_key));
+            }
+            if self.base_url.contains("openrouter.ai") {
+                req = req
+                    .header("HTTP-Referer", "https://sthira.local")
+                    .header("X-Title", "Sthira");
+            }
+            req.timeout(self.policy.generation_budget)
+        };
 
-        let resp = req
-            .timeout(self.policy.generation_budget)
-            .send()
-            .await
-            .map_err(|e| {
-                let kind = classify_reqwest_error(&e, &self.policy);
-                CoreError::Request(kind)
-            })?;
+        let mut resp = request(&local_body).send().await.map_err(|e| {
+            let kind = classify_reqwest_error(&e, &self.policy);
+            CoreError::Request(kind)
+        })?;
+
+        // Older loopback servers may implement JSON-object mode only. Negotiate
+        // once on an explicit unsupported-parameter rejection, on this same
+        // selected connection. Never retry auth, generation or network failures.
+        if local_schema && resp.status() == reqwest::StatusCode::BAD_REQUEST {
+            let message = crate::credentials::redact_key(
+                resp.text().await.unwrap_or_default(),
+                Some(&self.api_key),
+            );
+            let lower = message.to_ascii_lowercase();
+            let unsupported = [
+                "unsupported",
+                "not supported",
+                "unrecognized",
+                "unknown",
+                "unexpected",
+            ]
+            .iter()
+            .any(|word| lower.contains(word));
+            let parameter = [
+                "response_format",
+                "json_schema",
+                "chat_template_kwargs",
+                "enable_thinking",
+                "max_tokens",
+                "temperature",
+            ]
+            .iter()
+            .any(|word| lower.contains(word));
+            if !(unsupported && parameter) {
+                return Err(CoreError::Request(RequestErrorKind::HttpStatus {
+                    status: 400,
+                    message,
+                }));
+            }
+            resp = request(&req_body)
+                .send()
+                .await
+                .map_err(|e| CoreError::Request(classify_reqwest_error(&e, &self.policy)))?;
+        }
 
         if !resp.status().is_success() {
             let status = resp.status();

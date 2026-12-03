@@ -2,7 +2,9 @@ use crate::AppState;
 use sthira_core::project_outcomes::{
     OutcomeReceipt, OutcomeRequest, OutcomeRun, OutcomeSource, OutcomeSummary,
 };
-use tauri::{AppHandle, Manager, Runtime, State};
+#[cfg(target_os = "linux")]
+use tauri::Manager;
+use tauri::{AppHandle, Runtime, State};
 #[tauri::command]
 pub fn cmd_outcome_sources(
     state: State<'_, AppState>,

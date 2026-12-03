@@ -678,10 +678,27 @@ fn publish_directory(source: &Path, destination: &Path) -> Result<(), CoreError>
     }
     Ok(())
 }
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+fn publish_directory(source: &Path, destination: &Path) -> Result<(), CoreError> {
+    use std::os::unix::ffi::OsStrExt;
+    let source = std::ffi::CString::new(source.as_os_str().as_bytes())
+        .map_err(|_| invalid("Invalid staging path."))?;
+    let destination = std::ffi::CString::new(destination.as_os_str().as_bytes())
+        .map_err(|_| invalid("Invalid destination path."))?;
+    // Darwin's exclusive rename is atomic and refuses an existing destination,
+    // including an empty directory created after the preview. Fail closed on
+    // volumes without this operation; a check-then-rename fallback could replace data.
+    let code =
+        unsafe { libc::renamex_np(source.as_ptr(), destination.as_ptr(), libc::RENAME_EXCL) };
+    if code != 0 {
+        return Err(invalid("Could not publish the restored vault. The destination may exist or be unavailable; existing work was kept."));
+    }
+    Ok(())
+}
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn publish_directory(_source: &Path, _destination: &Path) -> Result<(), CoreError> {
     Err(invalid(
-        "Atomic personal restore is currently available on Linux.",
+        "Atomic personal restore is currently available on Linux and macOS.",
     ))
 }
 impl Engine {
@@ -855,7 +872,7 @@ impl Engine {
     }
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
 mod tests {
     use super::*;
     use std::sync::Arc;
@@ -1400,6 +1417,20 @@ mod tests {
         assert!(encode_bounded(&plain, 63).is_err());
         let escaped = "\n".repeat(40);
         assert!(encode_bounded(&escaped, 64).is_err());
+    }
+
+    #[test]
+    fn publish_complete_directory_into_a_fresh_destination() {
+        let root = tempfile::tempdir().unwrap();
+        let stage = tempfile::tempdir_in(root.path()).unwrap();
+        fs::write(stage.path().join("sthira.db"), "complete").unwrap();
+        let target = root.path().join("destination");
+        publish_directory(stage.path(), &target).unwrap();
+        assert_eq!(
+            fs::read_to_string(target.join("sthira.db")).unwrap(),
+            "complete"
+        );
+        assert!(!stage.path().exists());
     }
 
     #[test]

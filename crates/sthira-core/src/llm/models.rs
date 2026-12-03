@@ -59,6 +59,13 @@ pub fn default_web_search_capability(
         return WebSearchCapability::Unsupported;
     }
 
+    // The Ollama generation adapter does not execute search tools or a native
+    // browsing API. A tool-capable/name-aliased model still needs Sthira's
+    // independently configured search provider and retrieved evidence.
+    if lower_prov == "ollama" {
+        return WebSearchCapability::EngineAugmentedOnly;
+    }
+
     // Native search models
     if lower_prov.contains("perplexity")
         || lower_ident.contains("perplexity")

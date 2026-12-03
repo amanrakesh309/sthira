@@ -713,8 +713,34 @@ async fn two_accounts_review_and_disconnect_through_real_service_and_mcp() {
     )
     .await;
     assert_eq!(status["permission"], "read");
-    assert!(!std::fs::read(format!("/proc/{}/cmdline", mcp.child.id()))
-        .unwrap()
+    #[cfg(target_os = "linux")]
+    let argv = std::fs::read(format!("/proc/{}/cmdline", mcp.child.id())).unwrap();
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    let argv = {
+        let output = Command::new("/bin/ps")
+            .args(["-ww", "-p", &mcp.child.id().to_string(), "-o", "command="])
+            .output()
+            .unwrap();
+        assert!(output.status.success() && !output.stdout.is_empty());
+        output.stdout
+    };
+    #[cfg(target_os = "windows")]
+    let argv = {
+        let output = Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-Command",
+                &format!(
+                    "(Get-CimInstance Win32_Process -Filter 'ProcessId = {}').CommandLine",
+                    mcp.child.id()
+                ),
+            ])
+            .output()
+            .unwrap();
+        assert!(output.status.success() && !output.stdout.is_empty());
+        output.stdout
+    };
+    assert!(!argv
         .windows(credential.len())
         .any(|window| window == credential.as_bytes()));
     drop(mcp);

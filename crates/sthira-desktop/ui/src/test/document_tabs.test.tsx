@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from '../App';
 import * as ipc from '../api/ipc';
 import { setEditorMarkdown } from './editor-helpers';
@@ -13,6 +13,17 @@ const artifact=(id:string)=>({id,artifact_type:'note' as const,authorship:'user'
 beforeEach(()=>{vi.clearAllMocks();saved.clear();for(const [id,title]of[['a','Alpha'],['b','Beta'],['c','Gamma']])saved.set(id,{title,content:`# ${title}\n\nOriginal ${title} text.`});vi.mocked(ipc.getHomeState).mockResolvedValue({projects:[],recent_items:[],loose_captures:[]});vi.mocked(ipc.getArtifactContext).mockImplementation(async(id)=>({artifact:artifact(id),project_id:id==='b'?'project-b':null,epistemic_nodes:[],pending_proposals:[],is_unfinished_draft:false}));vi.mocked(ipc.saveArtifact).mockImplementation(async(id,content,title)=>{saved.set(id,{content,title:title||saved.get(id)!.title});return artifact(id);});});
 async function open(name:string,ctrlKey=false){fireEvent.click(screen.getByRole('button',{name:`Open ${name}`} ),{ctrlKey});await waitFor(()=>expect(screen.getByLabelText('Document title')).toHaveValue(name));}
 describe('Document tabs around one editor',()=>{
+ it.each(['metaKey','ctrlKey'] as const)('leaves Shift+%s+W for native window close while plain W closes the tab',async modifier=>{
+   render(<App/>);await open('Alpha');await open('Beta',true);
+   const windowClose=new KeyboardEvent('keydown',{key:'W',[modifier]:true,shiftKey:true,bubbles:true,cancelable:true});
+   await act(async()=>{fireEvent(window,windowClose);});
+   expect(windowClose.defaultPrevented).toBe(false);
+   expect(screen.getByLabelText('Document title')).toHaveValue('Beta');
+   expect(screen.getByRole('tab',{name:'Beta'})).toHaveAttribute('aria-selected','true');
+   fireEvent.keyDown(window,{key:'w',[modifier]:true});
+   await waitFor(()=>expect(screen.getByLabelText('Document title')).toHaveValue('Alpha'));
+   expect(screen.queryByRole('tab',{name:'Beta'})).not.toBeInTheDocument();
+ });
  it('reuses the active tab on normal navigation and opens another on modifier click',async()=>{render(<App/>);await open('Alpha');expect(screen.queryByRole('tablist')).not.toBeInTheDocument();await open('Beta',true);expect(await screen.findByRole('tab',{name:'Alpha'})).toBeInTheDocument();expect(screen.getByRole('tab',{name:'Beta'})).toHaveAttribute('aria-selected','true');expect(screen.getAllByRole('textbox',{name:'Document content'})).toHaveLength(1);await open('Gamma');expect(screen.queryByRole('tab',{name:'Beta'})).not.toBeInTheDocument();expect(screen.getByRole('tab',{name:'Gamma'})).toBeInTheDocument();await open('Alpha',true);expect(screen.getAllByRole('tab')).toHaveLength(2);});
  it('opens another document explicitly and clears new-tab intent when search is cancelled',async()=>{render(<App/>);await open('Alpha');fireEvent.click(screen.getByRole('button',{name:'Open another document'}));fireEvent.click(screen.getByRole('button',{name:'Cancel document search'}));await open('Beta');expect(screen.queryByRole('tablist')).not.toBeInTheDocument();fireEvent.click(screen.getByRole('button',{name:'Open another document'}));fireEvent.click(screen.getByRole('button',{name:'Choose Gamma'}));await waitFor(()=>expect(screen.getByLabelText('Document title')).toHaveValue('Gamma'));expect(screen.getByRole('tab',{name:'Beta'})).toBeInTheDocument();expect(screen.getAllByRole('tab')).toHaveLength(2);});
  it('saves before switching and retains each exact document and project context',async()=>{render(<App/>);await open('Alpha');await open('Beta',true);setEditorMarkdown(screen.getByRole('textbox',{name:'Document content'}),'Edited Beta draft.');fireEvent.click(screen.getByRole('tab',{name:'Alpha'}));await waitFor(()=>expect(screen.getByLabelText('Document title')).toHaveValue('Alpha'));expect(ipc.saveArtifact).toHaveBeenCalledWith('b',expect.stringContaining('Edited Beta draft.'),'Beta','project-b');fireEvent.click(screen.getByRole('tab',{name:'Beta'}));await screen.findByText('Edited Beta draft.');});

@@ -10,7 +10,9 @@ use sthira_core::{
     personal_backup::{BackupSummary, PersonalBackup, RecoveryReceipt},
     Engine,
 };
-use tauri::{AppHandle, Manager, Runtime, State};
+#[cfg(target_os = "linux")]
+use tauri::Manager;
+use tauri::{AppHandle, Runtime, State};
 
 #[derive(Clone)]
 struct RestoreTicket {

@@ -11,7 +11,7 @@
 
 - **Guided outcomes:** Personal Linux projects support explicit source snapshots, case study/self-review drafts, retained review edits, stale-source checks, AI-authored pages with lineage, and attributed Markdown copy/export. Native model execution was checked with a loopback fixture, not real inference. Quote/number checks and the English first-person ownership heuristic establish provenance, not semantic entailment; review causality, ownership and edits yourself. Initial bounds are 12 pages, 32 KiB per page, 96 KiB selected text and 64 KiB draft; history shows the most recent 30 outcomes. Shared publication, additional export formats, richer presets, international ownership heuristics and non-Linux native export remain separate work. See the [outcome contract](features/project-outcomes.md).
 
-- **Personal recovery:** Linux Settings provides a bounded logical personal backup, credential exclusion, validated destination preview, atomic restore into a new folder and explicit opening in another native window. A restore does not change the default startup vault. Persistent multi-vault selection, encrypted archives, scheduled/off-site backups, unsupported attachments/runtime downloads and macOS/Windows acceptance remain open. Initial limits are 128 MiB, 250,000 database rows, 10,000 UTF-8 `.md` files and 16 MiB per file; the archive requires a compatible database schema. Interrupted staging may remain as a private hidden folder, but it is never published or opened automatically. Team content and browser-local preferences/drafts are separate. See the [personal recovery contract](features/personal-backups.md).
+- **Personal recovery:** Linux and macOS Settings provide a bounded logical personal backup, credential exclusion, validated destination preview, atomic restore into a new folder and explicit opening in another native window. A restore does not change the default startup vault. Persistent multi-vault selection, encrypted archives, scheduled/off-site backups, unsupported attachments/runtime downloads and broader macOS acceptance/Windows implementation remain open. Initial limits are 128 MiB, 250,000 database rows, 10,000 UTF-8 `.md` files and 16 MiB per file; the archive requires a compatible database schema. Interrupted staging may remain as a private hidden folder, but it is never published or opened automatically. Team content and browser-local preferences/drafts are separate. See the [personal recovery contract](features/personal-backups.md).
 
 - **Shared workspace recovery:** The owner signed off on the local Linux backup and recovery pilot. The local logical backup/export/restore implementation restores content into an empty workspace and retains detached read-only source history. Production shared DB/hosting, scheduled/off-site backups, encryption/key management, archives larger than 16 MiB / 25,000 records, full authentication-service disaster recovery, and non-Linux file selection remain open. Local two-account Linux checks with loopback identities cover private export, explicit restore, current-role enforcement, service/app restart, same-profile switching, and recovery into a fresh shared-content store. Live identity acceptance for recovery and production operations remain separate checks. Inline old shared-ID links are preserved literally and may need updating. Live web Research and Inkling 2 Mini remain deferred. [Backup contract](features/shared-workspace-backups.md)
 
@@ -115,17 +115,26 @@ The temporary audit reports and screenshots were removed at the owner's request.
   ongoing sync. Account & devices and offline Help explain these limits; beta sign-in stays gated.
 - **Application menus:** Linux native menu routing, Settings/Help layouts, failed-save Quit refusal,
   retry, restart and the distinct Close window shortcut have been exercised in an isolated vault.
-  The new Mac menu arrangement still needs native validation, including Command+W document tabs,
-  Command+Shift+W window close, Settings/Help and the existing menu/Dock Quit acceptance.
+  Native Apple-silicon checks cover Command+W document tabs and AppKit menu Quit/Command+Q,
+  including failed-save refusal, retained drafts, retry and restart. The renderer no longer
+  consumes the shifted window-close shortcut, with component regressions for Command/Control and
+  native Command+Shift+W checks from open documents in both development and public beta. Native
+  Command+, opens Settings; Help shortcuts,
+  direct Dock-menu interaction and other advertised Mac architectures still need acceptance.
 - **macOS personal candidate:** native file panels, stable legacy/Application Support paths,
   Keychain feature selection, guarded menu Quit, app/DMG packaging and opt-in architecture CI are
   implemented. Native macOS 15 CI passes on Apple silicon and Intel for SDK builds, path/IPC/exit
   logic, synthetic cross-process Keychain persistence, core recovery/credential/outcome tests,
-  DMG/copied-app integrity and isolated process startup. Interactive GUI, file-panel, install/upgrade,
-  locked-Keychain and actual-provider acceptance remain open. macOS 15 is provisional.
+  DMG/copied-app integrity and isolated process startup. Broader interactive GUI, install/upgrade,
+  locked-Keychain and connected native-provider acceptance remain open. macOS 15 is provisional.
   Test Cmd+Q, window-close and Dock Quit separately;
   AppKit termination and forced termination cannot be certified by Linux handshake tests.
   Signing/notarization and authenticated delivery remain open. See [Mac acceptance](release/macos-beta.md).
+  Native public-beta recovery panels pass cancellation, Unicode-path backup/restore and opening
+  the restored vault with document/hash/revision parity on this Apple-silicon host. This does not
+  establish clean-install/upgrade, locked-Keychain, VoiceOver or minimum-OS acceptance. Native
+  Keychain opt-in tests require an isolated Mac test account; the owner's login Keychain is not
+  locked or altered for failure experiments.
   Windows implementation is deferred by the owner.
 - **Actual-provider guided outcomes:** the opt-in `live_project_outcomes_test` uses a fresh synthetic
   vault and an explicitly selected installed local model or saved Settings connection, with real
@@ -155,8 +164,45 @@ The temporary audit reports and screenshots were removed at the owner's request.
 
 - **Page media and voice:** Personal images/audio use vault-local content references and are included in bounded personal backups. Media archives use format 2 unless a saved Home layout requires format 3; old text-only archives remain readable. Files retained for Undo/history count toward the 64 MiB media backup limit. Standalone Markdown export does not copy attachments. Shared uploads/sync, cover customization and automatic media cleanup remain deferred. Dictation remains development-only: transcription requires local whisper-cli and a chosen GGML model, and real microphone/model quality plus macOS interactive acceptance remain open. This host could not resolve download servers while preparing the speech runtime; process fixtures must not be described as real transcription. Read aloud/text-to-speech has been removed; reusable speech input is the chosen direction, with the page editor as its current host. Spatial canvas UI is deferred in all builds; saved canvas data and implementation are retained.
 
-- **Personal Home customization:** The initial Home stays unchanged until edited. Saved row layouts support built-in sections, compact links to existing pages/projects/objects, and short object-type lists arranged in single or two-column rows. Wallpapers, custom uploaded covers, custom icons, arbitrary multi-column dashboards, embedded query widgets, and using any page as Home are outside scope. Object-type lists and individual custom-object links stay deferred in public beta. Layouts are personal-vault preferences stored using format-3 backups (legacy v1 layouts migrate cleanly); older apps cannot restore format-3 archives. Native macOS interactive acceptance remains open.
+- **Personal Home customization:** The initial Home stays unchanged until edited. Saved row layouts support built-in sections, compact links to existing pages/projects/objects, and short object-type lists arranged in single or two-column rows. Wallpapers, custom uploaded covers, custom icons, arbitrary multi-column dashboards, embedded query widgets, and using any page as Home are outside scope. Object-type lists and individual custom-object links stay deferred in public beta. Layouts are personal-vault preferences stored using format-3 backups (legacy v1 layouts migrate cleanly); older apps cannot restore format-3 archives. Full native macOS interaction, viewport and accessibility acceptance remains open.
 
 - **Interaction motion:** macOS rendering, native reduced-motion preference propagation, and notices from live external-provider agent runs remain unverified. Linux completion-notice GUI checks use synthetic task-state transitions through native database polling; they do not establish real model execution. Agent notices remain development-only.
 
-- **Inline block controls:** The main page editor now uses inline +/grip controls and contextual selection formatting. Lists, tables, quotes and embedded media move as complete top-level groups; moving individual nested list items through the grip is outside this implementation. Component and browser-preview checks are separate from native macOS drag/selection, screen-reader and touch acceptance, which remain unverified. Specialized outcome/review editors retain their own existing editing flows.
+- **Local-model outcome suitability:** The guided-outcome schema constrains the required section
+  count and keys, paragraph counts, at most two evidence excerpts per paragraph, at most twelve
+  gaps and selected source IDs. These limits mirror independent rejection checks; a valid schema
+  response is still subject to source, quote, number and ownership validation. Loopback OpenAI-compatible runtimes
+  receive schema-constrained, bounded, non-thinking requests, with one same-connection negotiation
+  retry for explicitly unsupported options. Synthetic engine/provider checks on Apple silicon
+  complete both outcomes with MiMo, Inkling and Strata's Qwen3.8-Flash-Next; this is not certification
+  of all prompts, model revisions or runtime settings. Native Apple-silicon development and
+  public-beta builds also complete fresh Inkling case studies, MiMo self-reviews and Qwen case
+  study/self-review generation, with review edits, saving, AI authorship and lineage retained.
+  Native Markdown exports and close/relaunch checks cover saved output; they do not certify all
+  model/outcome combinations. Qwen is checked with an 8K context, not the restored 128K preference,
+  and approaches the request budget on this machine. Gemma4 26B MLX still produces rejected missing-evidence and
+  unsupported-number output, and should not be the guided-outcome default on this evidence.
+  Rejections retain sources without publishing a page. Manual review also found a requested review
+  described as completed and misleading evidence-gap wording in otherwise accepted output. Exact
+  quotation/number checks establish provenance, not semantic entailment; source-clause review is
+  still required before accepting a draft. An otherwise accepted self-review can still contain a
+  true selected-source clause that its own paragraph's excerpts do not support. Native Gemma
+  refusals in both profiles retain the selected sources and publish no page; it remains unsuitable
+  as the guided-outcome default on this evidence.
+- **DuckDuckGo live Research:** The owner has chosen to retain DuckDuckGo with its availability
+  limitation; SearXNG, Brave and Tavily are not configured for this QA setup. Live anti-bot
+  challenges and rate limits remain external retrieval failures. The smoke check now verifies the
+  actual classified warning and local-only evidence basis rather than falsely requiring every
+  failure to say zero results. A successful model-only/local fallback is not successful web
+  grounding. Native Settings Test Search can also return live results; availability is intermittent,
+  and that provider-only check does not establish model synthesis or source-grounded Research.
+  A model's tool-call capability or healthy JSON response does not verify retrieval.
+  Inkling and Gemma complete the exercised, honestly labeled local fallback; MiMo's Research
+  synthesis still reaches the 180-second provider deadline on a repeat without concurrent package
+  compilation, despite completing both guided outcomes. Do not select MiMo as the Research default
+  on this evidence. Strata Qwen's full Research journey is separate from its successful tool-call
+  and guided-outcome checks.
+  Ollama's hosted authenticated search API is separate from the local model endpoint and is not
+  integrated as a Sthira search provider; the local installation returns 404 for `/api/web_search`.
+
+- **Inline block controls:** The main page editor uses inline +/grip controls and contextual selection formatting. Native Apple-silicon development and public-beta checks exercise physical pointer dragging, selection formatting and Undo; screen-reader, touch, Intel and minimum-OS acceptance remain unverified. Lists, tables, quotes and embedded media move as complete top-level groups; moving individual nested list items through the grip is outside this implementation. Specialized outcome/review editors retain their own existing editing flows.

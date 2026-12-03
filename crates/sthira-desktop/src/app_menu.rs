@@ -26,6 +26,10 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         true,
         Some("CmdOrCtrl+,"),
     )?;
+    // AppKit's standard Quit and Dock Quit share the native termination guard.
+    #[cfg(target_os = "macos")]
+    let quit = Item::quit(app, Some("Quit Sthira"))?;
+    #[cfg(not(target_os = "macos"))]
     let quit = MenuItem::with_id(app, "sthira-quit", "Quit Sthira", true, Some("CmdOrCtrl+Q"))?;
     #[cfg(target_os = "macos")]
     menu.append(&Submenu::with_items(

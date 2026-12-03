@@ -37,6 +37,9 @@ async function openCreation(command: string, props: Partial<React.ComponentProps
   const element = await screen.findByRole('textbox', { name: 'Document content' });
   const editor = richEditor(element);
   act(() => { editor.commands.focus('end'); editor.commands.insertContent(` /new ${command}`); });
+  // Tiptap focuses on the next animation frame. Finish that user step before
+  // Enter opens a dialog; otherwise its deferred focus steals the form's typing.
+  await waitFor(() => expect(element).toHaveFocus());
   fireEvent.keyDown(element, { key: 'Enter' });
   await screen.findByRole('dialog');
   return { onOpenArtifact, onOpenProject, editor };

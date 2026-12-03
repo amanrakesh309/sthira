@@ -1,6 +1,6 @@
 # Personal backup and restore
 
-This implements launch-readiness gate L04 for the personal Linux desktop candidate. It is
+This implements launch-readiness gate L04 for the personal Linux and macOS desktop candidates. It is
 separate from team workspace recovery and document export. Tests use disposable vaults.
 
 ## Contract
@@ -27,7 +27,9 @@ separate from team workspace recovery and document export. Tests use disposable 
 - Rebuild the database using the installed schema and bound values, validate foreign keys and
   integrity and authorship constraints, restore files in a private staging folder, sync, then publish with an atomic operation
   that refuses existing destinations. Cancellations and failures before publication leave no
-  destination. Interrupted staging is never opened as a vault; retries use a new staging folder.
+  destination. Linux uses exclusive `renameat2`; macOS uses `renamex_np` with `RENAME_EXCL`.
+  A filesystem that cannot provide exclusive publication fails without a non-atomic fallback.
+  Interrupted staging is never opened as a vault; retries use a new staging folder.
 - Validate paths and reject traversal, symlinks and ambiguous file destinations. Recheck the chosen
   destination at commit. A preview holds the exact validated archive, so replacing the source file
   cannot change what is restored after review. Restore pauses scheduled topics and interrupts
@@ -40,5 +42,7 @@ Imported image/audio files in the managed media folder are included, with conten
 
 Initial limits: 128 MiB encoded archive, 250,000 database rows, 10,000 Markdown files and 16 MiB per
 Markdown file, plus up to 64 MiB of managed media (10 MiB per image, 20 MiB per audio file). This format requires a compatible database schema: schema 30 personal backups also restore into
-schema 31, which adds empty outcome history. Other newer/incompatible versions are rejected. Native file selection and atomic directory publication are initially verified on Linux.
+schema 31, which adds empty outcome history. Other newer/incompatible versions are rejected.
+Native file selection and exclusive directory publication have implementations for Linux and macOS;
+architecture, filesystem, minimum-OS and distribution acceptance remain separate checks.
 Limits and unexecuted platforms remain in [known limitations](../known-limitations.md).

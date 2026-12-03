@@ -94,7 +94,9 @@ async fn discover_ollama_models(
         let param_suffix = item
             .details
             .as_ref()
-            .and_then(|d| d.parameter_size.as_ref())
+            .and_then(|d| d.parameter_size.as_deref())
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
             .map(|p| format!(" ({})", p))
             .unwrap_or_default();
 

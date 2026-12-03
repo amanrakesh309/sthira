@@ -121,11 +121,15 @@ remains a no-op; file writes and restore validation retain their existing no-ove
 preview rules. Shared backup panels are also implemented for development, while public beta denies
 the shared-command gateway.
 
-The custom Quit menu/Cmd+Q routes through Tauri's exit request and the renderer's existing draft
-flush. Numbered requests prevent a delayed reply from confirming a newer window-close or Quit.
-Failed saves cancel the matching request. Test this on a Mac: Linux unit tests establish only the
-handshake logic. Dock Quit/AppKit termination, logout/shutdown and forced termination need separate
-assessment; in-memory changes cannot be promised durable after forced termination.
+The standard AppKit Quit menu/Cmd+Q and Dock termination route through Tauri's exit request and
+the renderer's existing draft flush. The native delegate cancels immediate AppKit termination;
+only the matching successful save confirmation requests the final exit. Installation refuses to
+replace an existing framework termination handler. Numbered requests prevent a delayed reply
+from confirming a newer window-close or Quit, and failed saves cancel the matching request.
+Native Cmd+Q and menu Quit, failed-save refusal, retry and restart are exercised separately from
+the Objective-C adapter and handshake tests. Dock-menu interaction, logout/shutdown and forced
+termination still require separate assessment; in-memory changes cannot be promised durable after
+forced termination.
 
 ## Acceptance before advertising support
 

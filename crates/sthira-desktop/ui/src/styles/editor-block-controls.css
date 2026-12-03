@@ -3,7 +3,7 @@
 .editor-block-controls { position: absolute; inset-inline-start: -4px; display: flex; align-items: center; gap: 0; z-index: 4; opacity: 0; transition: opacity var(--sthira-motion-fast) var(--sthira-ease-layout); }
 .document-editor-shell:hover .editor-block-controls, .document-editor-shell:focus-within .editor-block-controls, .document-editor-shell[data-empty] .editor-block-controls { opacity: 1; }
 .editor-block-controls button { width: 28px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: transparent; color: var(--sthira-text-muted); }
-.editor-block-controls button:last-child { cursor: grab; }
+.editor-block-controls button:last-child { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .editor-block-controls button:last-child:active { cursor: grabbing; }
 .editor-block-controls button:hover, .editor-block-controls button[aria-expanded=true] { background: var(--sthira-surface-muted); color: var(--sthira-text); }
 .document-rich-editor .editor-empty-block::before { content: attr(data-placeholder); color: var(--sthira-text-subtle); float: left; pointer-events: none; height: 0; font-weight: 400; }

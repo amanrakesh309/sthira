@@ -1820,7 +1820,7 @@ pub async fn handle_websocket_connection(stream: TcpStream, state: Arc<SessionSe
     let writer_token = bearer_token.clone();
     let writer_ws = workspace_id.clone();
 
-    let writer_task = tokio::spawn(async move {
+    let mut writer_task = tokio::spawn(async move {
         while let Some(sig) = out_rx.recv().await {
             match sig {
                 OutboundSignal::Text { payload, scope } => {
@@ -1890,6 +1890,7 @@ pub async fn handle_websocket_connection(stream: TcpStream, state: Arc<SessionSe
     });
 
     let mut prune_interval = tokio::time::interval(Duration::from_secs(10));
+    let mut close_queued = false;
     loop {
         tokio::select! {
             _ = prune_interval.tick() => {
@@ -1937,6 +1938,7 @@ pub async fn handle_websocket_connection(stream: TcpStream, state: Arc<SessionSe
                             cmd,
                         );
                         if !keep_open {
+                            close_queued = true;
                             break;
                         }
                     }
@@ -1951,6 +1953,11 @@ pub async fn handle_websocket_connection(stream: TcpStream, state: Arc<SessionSe
     }
 
     hub.unregister_and_clear_presence(&state, &connection_id);
+    // An expired/revoked command queues its final control frame before returning
+    // false. Don't abort the writer before it can deliver that notice and Close.
+    if close_queued {
+        let _ = tokio::time::timeout(Duration::from_secs(1), &mut writer_task).await;
+    }
     writer_task.abort();
 }
 

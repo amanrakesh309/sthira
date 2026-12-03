@@ -154,6 +154,25 @@ describe('Model choices and details', () => {
     expect(screen.queryByText('All returned models have been added.')).not.toBeInTheDocument();
   });
 
+  it('adds consecutive discovered models using the choice displayed after catalog refresh', async () => {
+    const first = { ...model, id: 'first', model_identifier: 'first', display_name: 'First' };
+    const second = { ...model, id: 'second', model_identifier: 'second', display_name: 'Second' };
+    api.discoverProviderModels.mockResolvedValue([model, first, second]);
+    const view = render(<AIModelsSettings providers={[provider]} loading={false} reload={reload} />);
+    fireEvent.click(screen.getByText('Connection settings & models'));
+    fireEvent.click(screen.getByRole('button', { name: 'Check connection' }));
+    expect(await screen.findByLabelText('Model to add')).toHaveValue('first');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add model' })[0]);
+    await waitFor(() => expect(api.upsertModel).toHaveBeenCalledWith(expect.objectContaining({ model_identifier: 'first' })));
+    view.rerender(<AIModelsSettings providers={[{ ...provider, models: [model, first] }]} loading={false} reload={reload} />);
+    expect(screen.getByLabelText('Model to add')).toHaveValue('second');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add model' })[0]);
+    await waitFor(() => expect(api.upsertModel).toHaveBeenCalledWith(expect.objectContaining({ model_identifier: 'second' })));
+    view.rerender(<AIModelsSettings providers={[{ ...provider, models: [model, first, second] }]} loading={false} reload={reload} />);
+    expect(screen.getByText('All returned models have been added.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Model to add')).not.toBeInTheDocument();
+  });
+
   it('retains enable and search override controls under information', async () => {
     setup([provider]); fireEvent.click(screen.getByRole('button', { name: 'Information about DeepSeek R1' }));
     fireEvent.click(screen.getByText('Model controls'));

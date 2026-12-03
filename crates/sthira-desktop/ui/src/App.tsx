@@ -1,4 +1,5 @@
 import { useApplicationMenu } from './hooks/useApplicationMenu';
+import { useFileDropGuard } from './hooks/useFileDropGuard';
 import { confirmCloseAfterSaving } from './closeGuard';
 import { isPublicBeta, spatialCanvasEnabled } from './releaseProfile';
 import { AgentTasksProvider } from './context/AgentTasksContext';
@@ -70,6 +71,7 @@ import {
 } from './types/sthira';
 
 const WorkspaceApp: React.FC = () => {
+  useFileDropGuard();
   const [firstUseOpen, setFirstUseOpen] = useState(false);
   const [visibleAgentRunId,setVisibleAgentRunId]=useState<string|null>(null);
   const [taskCenterOpen,setTaskCenterOpen]=useState(false);
@@ -259,7 +261,7 @@ const WorkspaceApp: React.FC = () => {
         const index = tabs.findIndex(tab => tab.id === activeId);
         selectTab(tabs[(index + (event.shiftKey ? -1 : 1) + tabs.length) % tabs.length].id);
       }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'w' && currentView === 'focus' && documentTabs.stateRef.current.activeId) {
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'w' && currentView === 'focus' && documentTabs.stateRef.current.activeId) {
         event.preventDefault(); closeTab(documentTabs.stateRef.current.activeId);
       }
     };

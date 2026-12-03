@@ -12,6 +12,19 @@ function setup(content = 'First paragraph\n\nSecond paragraph', disabled = false
   return { editor: richEditor(body), body, onSlash, onChange };
 }
 
+
+function pointer(target: HTMLElement | Window, type: string, x: number, y: number) {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperties(event, { pointerId: { value: 7 }, button: { value: 0 }, clientX: { value: x }, clientY: { value: y } });
+  fireEvent(target, event);
+}
+function pointerGeometry(body: HTMLElement) {
+  vi.spyOn(body.closest('.document-editor-shell')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 300));
+  vi.spyOn(body.children[0], 'getBoundingClientRect').mockReturnValue(new DOMRect(56, 0, 344, 20));
+  vi.spyOn(body.children[1], 'getBoundingClientRect').mockReturnValue(new DOMRect(56, 40, 344, 20));
+  return screen.getByRole('button', { name: 'Block actions' });
+}
+
 describe('Inline document block controls', () => {
   it('opens insertion on an empty block without writing a slash into the page', async () => {
     const { editor, onSlash, onChange } = setup('');
@@ -109,6 +122,48 @@ describe('Inline document block controls', () => {
     expect(screen.queryByRole('toolbar', { name: 'Text formatting' })).not.toBeInTheDocument();
     expect(body).toHaveFocus();
     expect(editor.getMarkdown()).toBe('First paragraph');
+  });
+
+  it('moves a block with a pointer gesture and undo retains its marks', () => {
+    const { editor, body } = setup('**First** paragraph\n\nSecond paragraph');
+    const grip = pointerGeometry(body);
+    pointer(grip, 'pointerdown', 20, 10);
+    pointer(window, 'pointermove', 120, 59);
+    pointer(window, 'pointerup', 120, 59);
+    expect(editor.getMarkdown()).toBe('Second paragraph\n\n**First** paragraph');
+    act(() => { editor.commands.undo(); });
+    expect(editor.getMarkdown()).toBe('**First** paragraph\n\nSecond paragraph');
+  });
+
+  it('rejects a pointer drag after the document changes', () => {
+    const { editor, body } = setup();
+    const grip = pointerGeometry(body);
+    pointer(grip, 'pointerdown', 20, 10);
+    pointer(window, 'pointermove', 120, 59);
+    act(() => { editor.commands.insertContentAt(1, 'Changed '); });
+    const before = editor.getMarkdown();
+    pointer(window, 'pointerup', 120, 59);
+    expect(editor.getMarkdown()).toBe(before);
+  });
+
+  it('cancels pointer movement dropped outside the editor', () => {
+    const { editor, body } = setup();
+    const grip = pointerGeometry(body);
+    pointer(grip, 'pointerdown', 20, 10);
+    pointer(window, 'pointermove', 600, 500);
+    pointer(window, 'pointerup', 600, 500);
+    expect(editor.getMarkdown()).toBe('First paragraph\n\nSecond paragraph');
+  });
+
+  it('keeps a small pointer movement as a click that opens block actions', () => {
+    const { editor, body } = setup();
+    const grip = pointerGeometry(body);
+    pointer(grip, 'pointerdown', 20, 10);
+    pointer(window, 'pointermove', 21, 11);
+    pointer(window, 'pointerup', 21, 11);
+    fireEvent.click(grip);
+    expect(screen.getByRole('menu', { name: 'Block actions' })).toBeInTheDocument();
+    expect(editor.getMarkdown()).toBe('First paragraph\n\nSecond paragraph');
   });
 
 });

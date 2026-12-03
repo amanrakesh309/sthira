@@ -121,12 +121,14 @@ pub struct OutcomeParagraph {
     pub text: String,
     pub kind: ParagraphKind,
     pub ownership: Ownership,
+    #[schemars(length(max = 2))]
     pub evidence: Vec<OutcomeEvidence>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct OutcomeSection {
     pub key: String,
+    #[schemars(length(min = 1, max = 3))]
     pub paragraphs: Vec<OutcomeParagraph>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -134,6 +136,7 @@ pub struct OutcomeSection {
 pub struct OutcomeDraft {
     pub title: String,
     pub sections: Vec<OutcomeSection>,
+    #[schemars(length(max = 12))]
     pub gaps: Vec<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -674,7 +677,34 @@ impl Engine {
         let prompt = serde_json::to_string(
             &serde_json::json!({"project":run.input.project_name,"options":run.input.request.options,"required_sections":run.input.request.options.kind.sections().iter().map(|(key,_)|*key).collect::<Vec<_>>(),"selected_sources":run.input.sources}),
         )?;
-        let schema = serde_json::to_value(schemars::schema_for!(OutcomeDraft))?;
+        let mut schema = serde_json::to_value(schemars::schema_for!(OutcomeDraft))?;
+        // The generic Vec schema permits a one-section response even when the
+        // workflow requires seven. Give constrained decoders the same bounds
+        // that validate_draft enforces; retain independent validation below.
+        let keys: Vec<_> = run
+            .input
+            .request
+            .options
+            .kind
+            .sections()
+            .iter()
+            .map(|(key, _)| *key)
+            .collect();
+        schema["properties"]["sections"]["minItems"] = serde_json::json!(keys.len());
+        schema["properties"]["sections"]["maxItems"] = serde_json::json!(keys.len());
+        schema["definitions"]["OutcomeSection"]["properties"]["key"]["enum"] =
+            serde_json::json!(keys);
+        schema["definitions"]["OutcomeSection"]["properties"]["paragraphs"]["minItems"] =
+            serde_json::json!(1);
+        schema["definitions"]["OutcomeSection"]["properties"]["paragraphs"]["maxItems"] =
+            serde_json::json!(3);
+        schema["definitions"]["OutcomeEvidence"]["properties"]["source_id"]["enum"] =
+            serde_json::json!(run
+                .input
+                .sources
+                .iter()
+                .map(|source| &source.id)
+                .collect::<Vec<_>>());
         let output = tokio::select! { _=token.wait_for_cancellation()=>Err(error("Outcome generation was cancelled. Your selected sources were kept.")), value=tokio::time::timeout(std::time::Duration::from_secs(185),provider.generate_json(&schema,SYSTEM,&prompt))=>match value {Ok(value)=>value,Err(_)=>Err(error("Outcome generation timed out. Your selected sources were kept."))} };
         let result = output.and_then(|raw| {
             if raw.len() > 160 * 1024 {

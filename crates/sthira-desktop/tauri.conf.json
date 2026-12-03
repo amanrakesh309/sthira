@@ -21,6 +21,7 @@
         "title": "Sthira",
         "width": 1200,
         "height": 850,
+        "dragDropEnabled": false,
         "resizable": true,
         "fullscreen": false
       }

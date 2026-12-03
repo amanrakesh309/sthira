@@ -90,7 +90,12 @@ impl Fixture {
                     let mut status = "200 OK";
                     let mut content_type = "application/json";
                     let body = if path == "/api/tags" {
-                        serde_json::json!({"models":[{"name":"selected-text-model"}]}).to_string()
+                        serde_json::json!({"models":[
+                            {"name":"selected-text-model","details":{"parameter_size":""}},
+                            {"name":"unknown-whitespace:latest","details":{"parameter_size":"  "}},
+                            {"name":"sized-model:latest","details":{"parameter_size":" 26B ","context_length":8192}},
+                            {"name":"missing-details:latest"}
+                        ]}).to_string()
                     } else if path == "/api/embed" {
                         serde_json::json!({"embeddings":[[1.0,2.0,3.0]]}).to_string()
                     } else if path == "/api/generate" {
@@ -229,6 +234,36 @@ fn ollama_api_bases_use_one_native_prefix_and_keep_reverse_proxy_paths() {
         "http://example.com/v10/api/generate"
     );
 }
+#[tokio::test]
+async fn discovered_mlx_models_skip_empty_size_labels_without_losing_tags() {
+    let fixture = Fixture::start(false).await;
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    let models = handle_discover_provider_models(
+        &engine,
+        "my-ollama".into(),
+        "ollama".into(),
+        fixture.base.clone(),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        models
+            .iter()
+            .map(|m| m.display_name.as_str())
+            .collect::<Vec<_>>(),
+        vec![
+            "selected-text-model",
+            "unknown-whitespace",
+            "sized-model (26B)",
+            "missing-details"
+        ]
+    );
+    assert_eq!(models[2].model_identifier, "sized-model:latest");
+    assert_eq!(models[2].context_window, 8192);
+}
+
 #[tokio::test]
 async fn discovery_json_embeddings_and_streaming_share_the_saved_ollama_api_base() {
     let fixture = Fixture::start(false).await;
@@ -450,14 +485,29 @@ async fn live_existing_ollama_and_duckduckgo_research_smoke() {
     .expect("Live research timeout")
     .unwrap();
     assert!(!result.synthesized_markdown.trim().is_empty());
+    println!(
+        "Research result: {}",
+        serde_json::to_string(&result).unwrap()
+    );
     if result.search_status == "web_search_success" {
         assert!(result.external_sources_count > 0);
     } else {
         assert_eq!(result.search_status, "web_search_failed");
         assert_eq!(result.external_sources_count, 0);
-        assert!(result
-            .synthesized_markdown
-            .contains("Web search returned no results"));
+        let warning = result
+            .stages
+            .iter()
+            .find(|stage| {
+                stage.stage == "searching"
+                    && stage.message.starts_with('⚠')
+                    && stage.message.contains("synthesized using local context")
+            })
+            .expect("Failed retrieval must explain the observed failure and local fallback");
+        assert!(result.synthesized_markdown.contains(&warning.message));
+        println!(
+            "SAFE LOCAL FALLBACK, not successful web grounding: {}",
+            warning.message
+        );
     }
     assert!(engine
         .get_artifact(&page.id)

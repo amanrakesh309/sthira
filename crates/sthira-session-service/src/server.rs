@@ -355,7 +355,9 @@ async fn handle_connection(
             return Ok(());
         }
     }
-    let (status, json_body) = match read_request(&mut stream, &state).await {
+    let request = read_request(&mut stream, &state).await;
+    let rejected_before_body = request.is_err();
+    let (status, json_body) = match request {
         Ok(req) => route(req, &state).await,
         Err((401, code @ ("session_revoked" | "session_expired" | "invalid_session"))) => {
             json_error(
@@ -390,6 +392,18 @@ async fn handle_connection(
     stream.write_all(header.as_bytes()).await?;
     stream.write_all(&payload).await?;
     stream.flush().await?;
+    // Send the complete response and FIN before discarding rejected uploads.
+    // Closing a socket with unread inbound bytes can reset the connection on
+    // Darwin and hide the authentication error from the client. Drain only a
+    // bounded amount/time, without allocating or parsing an unauthorized body.
+    stream.shutdown().await?;
+    if rejected_before_body {
+        let _ = timeout(
+            Duration::from_millis(100),
+            tokio::io::copy(&mut (&mut stream).take(1024 * 1024), &mut tokio::io::sink()),
+        )
+        .await;
+    }
     Ok(())
 }
 

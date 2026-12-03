@@ -71,6 +71,19 @@ async fn server() -> Server {
                 let input: Value =
                     serde_json::from_str(req["messages"][1]["content"].as_str().unwrap()).unwrap();
                 let mode = mode.lock().unwrap().clone();
+                if mode == "bad_request"
+                    || (mode == "schema_unsupported"
+                        && req["response_format"]["type"] == "json_schema")
+                {
+                    let message = if mode == "bad_request" {
+                        "Invalid document request"
+                    } else {
+                        "Unsupported response_format json_schema"
+                    };
+                    let body = json!({"error":{"message":message}}).to_string();
+                    stream.write_all(format!("HTTP/1.1 400 Bad Request\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
+                    return;
+                }
                 if mode == "delay" {
                     tokio::time::sleep(std::time::Duration::from_millis(400)).await;
                 }
@@ -85,6 +98,10 @@ async fn server() -> Server {
                     "bad_number" => p["text"] = json!("Latency improved to 999 ms."),
                     "bad_source" => p["evidence"][0]["source_id"] = json!("unselected"),
                     "no_evidence" => p["evidence"] = json!([]),
+                    "too_many_excerpts" => {
+                        let excerpt = p["evidence"][0].clone();
+                        p["evidence"] = json!([excerpt, excerpt, excerpt]);
+                    }
                     "upper_url" => {
                         p["text"] = json!("See HTTPS://unselected.example for the result.")
                     }
@@ -276,13 +293,68 @@ async fn both_outcomes_use_only_selected_snapshots_and_save_once_with_all_lineag
     assert_eq!(count(&e, "outcome_lineage"), 4);
     let seen = s.seen.lock().unwrap();
     assert_eq!(seen.len(), 2);
-    for req in seen.iter() {
+    for (index, req) in seen.iter().enumerate() {
         let raw = req.to_string();
         assert!(raw.contains(QUOTE));
         assert!(!raw.contains("PRIVATE_UNSELECTED_SENTINEL"));
         assert_eq!(req["model"], "fixture");
+        assert_eq!(req["response_format"]["type"], "json_schema");
+        assert_eq!(req["chat_template_kwargs"]["enable_thinking"], false);
+        assert!(req["max_tokens"]
+            .as_u64()
+            .is_some_and(|limit| (1..=8192).contains(&limit)));
+        let system = req["messages"][0]["content"].as_str().unwrap();
+        let schema: Value =
+            serde_json::from_str(system.split("schema:\n").nth(1).unwrap()).unwrap();
+        let count = [7, 5][index];
+        assert_eq!(schema["properties"]["sections"]["minItems"], count);
+        assert_eq!(schema["properties"]["sections"]["maxItems"], count);
+        assert_eq!(
+            schema["definitions"]["OutcomeParagraph"]["properties"]["evidence"]["maxItems"],
+            2
+        );
+        assert_eq!(
+            schema["definitions"]["OutcomeSection"]["properties"]["paragraphs"]["minItems"],
+            1
+        );
+        assert_eq!(
+            schema["definitions"]["OutcomeSection"]["properties"]["paragraphs"]["maxItems"],
+            3
+        );
+        assert_eq!(schema["properties"]["gaps"]["maxItems"], 12);
+        assert_eq!(
+            schema["definitions"]["OutcomeSection"]["properties"]["key"]["enum"]
+                .as_array()
+                .unwrap()
+                .len(),
+            count as usize
+        );
     }
 }
+#[tokio::test]
+async fn loopback_schema_negotiates_without_switching_model_or_retrying_unrelated_errors() {
+    let s = server().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (e, p, ids) = fixture(dir.path(), &s);
+    *s.mode.lock().unwrap() = "schema_unsupported".into();
+    let run = draft(&e, &p, &ids, OutcomeKind::TechnicalCaseStudy).await;
+    assert_eq!(run.status, "review");
+    {
+        let requests = s.seen.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0]["response_format"]["type"], "json_schema");
+        assert_eq!(requests[1]["response_format"]["type"], "json_object");
+        assert!(requests[1].get("chat_template_kwargs").is_none());
+        assert!(requests.iter().all(|req| req["model"] == "fixture"));
+    }
+    s.seen.lock().unwrap().clear();
+    *s.mode.lock().unwrap() = "bad_request".into();
+    let run = draft(&e, &p, &ids, OutcomeKind::TechnicalCaseStudy).await;
+    assert_eq!(run.status, "failed");
+    assert_eq!(s.seen.lock().unwrap().len(), 1);
+    assert_eq!(count(&e, "artifacts"), 3);
+}
+
 #[tokio::test]
 async fn malformed_or_unsupported_evidence_is_rejected_without_publishing_and_can_retry() {
     let s = server().await;
@@ -293,6 +365,7 @@ async fn malformed_or_unsupported_evidence_is_rejected_without_publishing_and_ca
         "bad_number",
         "bad_source",
         "no_evidence",
+        "too_many_excerpts",
         "bad_structure",
         "upper_url",
         "malformed",

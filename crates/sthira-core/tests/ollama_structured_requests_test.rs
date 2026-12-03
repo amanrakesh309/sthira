@@ -41,6 +41,7 @@ async fn native_json_sends_schema_and_disables_thinking_for_the_selected_model()
         assert_eq!(body["think"], false);
         assert_eq!(body["model"], "explicit-selected-model");
         assert_eq!(body["stream"], false);
+        assert_eq!(body["options"]["temperature"], 0);
         assert!(body["system"]
             .as_str()
             .unwrap()

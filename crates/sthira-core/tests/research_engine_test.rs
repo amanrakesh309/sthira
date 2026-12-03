@@ -799,6 +799,14 @@ fn test_default_web_search_capability_mapping() {
         default_web_search_capability("ollama", "phi3:mini"),
         WebSearchCapability::EngineAugmentedOnly
     );
+    // An alias or a model family name cannot enable native browsing in the
+    // Ollama generate adapter. Sthira must supply retrieved web evidence.
+    for alias in ["gemma4:31b", "sonar-local", "claude-local"] {
+        assert_eq!(
+            default_web_search_capability("ollama", alias),
+            WebSearchCapability::EngineAugmentedOnly
+        );
+    }
 
     // Cloud frontier & tool-capable models -> AgenticToolCall
     assert_eq!(

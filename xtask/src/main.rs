@@ -83,7 +83,7 @@ fn main() {
     {
         let content = fs::read_to_string(entry.path()).expect("Failed to read file");
         for pattern in &banned_patterns {
-            if content.contains(pattern) {
+            if contains_clock_call(&content, pattern) {
                 eprintln!(
                     "FAILED: Banned wall-clock call '{}' found in file: {}",
                     pattern,
@@ -183,5 +183,48 @@ fn record_success(phase: usize) {
             serde_json::to_string_pretty(&final_report).unwrap(),
         )
         .expect("Failed to write final report");
+    }
+}
+
+fn contains_clock_call(content: &str, pattern: &str) -> bool {
+    content.match_indices(pattern).any(|(index, _)| {
+        if pattern != "Instant::now" {
+            return true;
+        }
+        let prefix = &content[..index];
+        let Some(before_tokio) = prefix.strip_suffix("tokio::time::") else {
+            return true;
+        };
+        // Tokio deadlines are virtual-clock aware. Keep unqualified/std calls
+        // banned, and don't accidentally whitelist a different qualified path.
+        before_tokio
+            .chars()
+            .last()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == ':')
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::contains_clock_call;
+    #[test]
+    fn runtime_deadlines_are_allowed_but_wall_clock_calls_remain_banned() {
+        assert!(!contains_clock_call(
+            "tokio::time::Instant::now()",
+            "Instant::now"
+        ));
+        for source in [
+            "Instant::now()",
+            "std::time::Instant::now()",
+            "tokio::time::Instant::now(); std::time::Instant::now()",
+            "not_tokio::time::Instant::now()",
+        ] {
+            assert!(contains_clock_call(source, "Instant::now"));
+        }
+        assert!(contains_clock_call("SystemTime::now()", "SystemTime::now"));
+        assert!(contains_clock_call(
+            "SELECT CURRENT_TIMESTAMP",
+            "CURRENT_TIMESTAMP"
+        ));
     }
 }

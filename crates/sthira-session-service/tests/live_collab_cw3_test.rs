@@ -2499,6 +2499,7 @@ async fn cw3_finding_5_realtime_revocation_downgrade_removal_archive_and_expiry(
         .ok();
     let exp_out = recv_ws_until(&mut ws_b2, |v| v["type"] == "access_revoked").await;
     assert_eq!(exp_out["type"], "access_revoked");
+    assert_eq!(exp_out["code"], "session_expired");
     assert!(connect_ws(&base, &ws_id, Some(&cred_b2)).await.is_err());
 
     // Re-enroll Alice & Bob to test Page Archive and Member Removal cleanly.
