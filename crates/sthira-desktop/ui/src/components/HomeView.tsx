@@ -310,7 +310,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
         onProjectSelect={onOpenProject}
         onOpenArtifact={onOpenArtifact}
         onRefresh={onRefresh}
-        onOpenFlow={onOpenFlow}
         onOpenSettings={onOpenSettings}
         projects={homeState.projects}
         onStartResearch={onStartResearch}

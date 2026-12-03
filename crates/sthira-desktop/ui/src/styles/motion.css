@@ -84,7 +84,7 @@
 
 /* A. Controls: quiet background/border/color feedback and restrained press state without outline lag. */
 .sthira-control,
-.sthira-shell :is(.sidebar-nav-row, .sidebar-agent-tasks, .home-row-action, .home-icon-ctrl, .home-remove-ctrl, .home-icon-button, .focus-header-action, .focus-icon-button, .focus-home-button, .focus-save-status, .directory-icon-button, .directory-manage-button, .project-primary-button, .project-secondary-button, .project-icon-button, .agent-primary, .agent-secondary, .universal-add, .universal-submit, .universal-mode, .universal-model-trigger) {
+.sthira-shell :is(.sidebar-nav-row, .sidebar-agent-tasks, .home-row-action, .home-icon-ctrl, .home-remove-ctrl, .home-icon-button, .focus-header-action, .focus-icon-button, .focus-home-button, .focus-save-status, .directory-icon-button, .directory-manage-button, .project-primary-button, .project-secondary-button, .project-icon-button, .agent-primary, .agent-secondary, .universal-submit, .universal-mode, .universal-model-trigger) {
   transition:
     background-color var(--sthira-motion-instant) var(--sthira-ease-layout),
     border-color var(--sthira-motion-instant) var(--sthira-ease-layout),
@@ -95,7 +95,7 @@
 }
 
 .sthira-control:active:not(:disabled),
-.sthira-shell :is(.sidebar-nav-row, .sidebar-agent-tasks, .home-row-action, .home-icon-ctrl, .home-remove-ctrl, .home-icon-button, .focus-header-action, .focus-icon-button, .focus-home-button, .directory-icon-button, .directory-manage-button, .project-primary-button, .project-secondary-button, .project-icon-button, .agent-primary, .agent-secondary, .universal-add, .universal-submit):active:not(:disabled) {
+.sthira-shell :is(.sidebar-nav-row, .sidebar-agent-tasks, .home-row-action, .home-icon-ctrl, .home-remove-ctrl, .home-icon-button, .focus-header-action, .focus-icon-button, .focus-home-button, .directory-icon-button, .directory-manage-button, .project-primary-button, .project-secondary-button, .project-icon-button, .agent-primary, .agent-secondary, .universal-submit):active:not(:disabled) {
   transform: scale(0.985);
 }
 
