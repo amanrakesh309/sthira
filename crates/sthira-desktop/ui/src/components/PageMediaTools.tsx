@@ -10,16 +10,18 @@ import '../styles/page-media.css';
 
 export interface PageMediaToolsHandle {
   openAttachment: (kind: 'image' | 'audio') => void;
+  openDictation: () => void;
 }
 interface Props {
   artifactId: string;
+  hideButton?: boolean;
   getEditor: () => DocumentEditorHandle | null;
   disabled: boolean;
   onReviewActive: (value: boolean) => void;
   isCurrent: () => boolean;
 }
 
-export const PageMediaTools = forwardRef<PageMediaToolsHandle, Props>(function PageMediaTools({ artifactId, getEditor, disabled, onReviewActive, isCurrent }, ref) {
+export const PageMediaTools = forwardRef<PageMediaToolsHandle, Props>(function PageMediaTools({ artifactId, getEditor, disabled, onReviewActive, isCurrent, hideButton }, ref) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [voice, setVoice] = useState(false);
@@ -70,7 +72,8 @@ export const PageMediaTools = forwardRef<PageMediaToolsHandle, Props>(function P
       (kind === 'image' ? image : audio).current?.click();
     } catch (e) { setError(String(e)); }
   };
-  useImperativeHandle(ref, () => ({ openAttachment: begin }));
+  const openDictation = () => { if (isPublicBeta() || disabled || busy || voice) return; try { insertion.current = capture(); setVoice(true); } catch (e) { setError(String(e)); } };
+  useImperativeHandle(ref, () => ({ openAttachment: begin, openDictation }));
 
   const add = async (bytes: Uint8Array, name: string, expected: 'image' | 'audio') => {
     if (!insertion.current) throw new Error('Choose an insertion point first.');
@@ -94,8 +97,8 @@ export const PageMediaTools = forwardRef<PageMediaToolsHandle, Props>(function P
   return <>
     <input ref={image} type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Choose image attachment" hidden onChange={e => { void selected(e.target.files?.[0], 'image'); e.target.value = ''; }} />
     <input ref={audio} type="file" accept=".wav,.mp3,.ogg,.webm,.m4a,audio/wav,audio/mpeg,audio/ogg,audio/webm,audio/mp4" aria-label="Choose audio attachment" hidden onChange={e => { void selected(e.target.files?.[0], 'audio'); e.target.value = ''; }} />
-    {(!isPublicBeta() || busy) && <div className="page-media-tools" role="group" aria-label="Page speech input">
-      {!isPublicBeta() && <button type="button" disabled={disabled || busy} onClick={() => { try { insertion.current = capture(); setVoice(true); } catch (e) { setError(String(e)); } }}><Mic size={16} />Dictate</button>}
+    {((!isPublicBeta() && !hideButton) || busy) && <div className="page-media-tools" role="group" aria-label="Page speech input">
+      {!isPublicBeta() && !hideButton && <button type="button" disabled={disabled || busy} onClick={openDictation}><Mic size={16} />Dictate</button>}
       {busy && <span role="status">Adding media…</span>}
     </div>}
     {error && <p role="alert" className="page-media-error">{error}</p>}

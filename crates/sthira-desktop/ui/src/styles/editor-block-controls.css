@@ -1,0 +1,47 @@
+.document-editor-shell { position: relative; min-width: 0; padding-inline-start: 56px; }
+.document-editor-shell > :first-child { min-width: 0; }
+.editor-block-controls { position: absolute; inset-inline-start: -4px; display: flex; align-items: center; gap: 0; z-index: 4; opacity: 0; transition: opacity var(--sthira-motion-fast) var(--sthira-ease-layout); }
+.document-editor-shell:hover .editor-block-controls, .document-editor-shell:focus-within .editor-block-controls, .document-editor-shell[data-empty] .editor-block-controls { opacity: 1; }
+.editor-block-controls button { width: 28px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: transparent; color: var(--sthira-text-muted); }
+.editor-block-controls button:last-child { cursor: grab; }
+.editor-block-controls button:last-child:active { cursor: grabbing; }
+.editor-block-controls button:hover, .editor-block-controls button[aria-expanded=true] { background: var(--sthira-surface-muted); color: var(--sthira-text); }
+.document-rich-editor .editor-empty-block::before { content: attr(data-placeholder); color: var(--sthira-text-subtle); float: left; pointer-events: none; height: 0; font-weight: 400; }
+.editor-block-menu, .editor-selection-toolbar { z-index: 100; border: 1px solid var(--sthira-border); background: var(--sthira-surface-raised); color: var(--sthira-text); border-radius: 10px; box-shadow: var(--sthira-shadow-popover); font-family: var(--sthira-font-ui); font-size: 13px; }
+.editor-block-menu { position: absolute; inset-inline-start: 0; width: 240px; max-width: calc(100vw - 24px); padding: 6px; }
+.editor-block-menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px; border-radius: 6px; text-align: start; }
+.editor-block-menu button:hover, .editor-block-menu button:focus-visible { background: var(--sthira-surface-muted); }
+.editor-block-menu button:disabled { color: var(--sthira-text-subtle); opacity: .6; }
+.editor-block-menu kbd { margin-inline-start: auto; color: var(--sthira-text-subtle); font: 11px var(--sthira-font-ui); }
+.editor-block-delete { color: var(--sthira-danger); }
+.editor-menu-label { display: block; padding: 6px 8px; color: var(--sthira-text-muted); font-size: 12px; }
+.editor-selection-toolbar { position: fixed; display: flex; align-items: center; gap: 2px; padding: 4px; max-width: calc(100vw - 16px); }
+.editor-selection-toolbar button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 6px; }
+.editor-selection-toolbar button:hover, .editor-selection-toolbar button[aria-pressed=true] { background: var(--sthira-primary-tint); color: var(--sthira-primary); }
+.editor-selection-toolbar select { width: 132px; min-width: 0; height: 36px; padding-inline: 8px; border-radius: 6px; border: 0; background: transparent; color: inherit; font-size: 13px; }
+.editor-drop-hint { position: absolute; top: -28px; inset-inline-start: 56px; z-index: 5; color: var(--sthira-primary); background: var(--sthira-surface); padding: 3px 8px; border: 1px solid var(--sthira-primary); border-radius: 5px; font-size: 12px; pointer-events: none; }
+.editor-block-controls button:focus-visible, .editor-block-menu button:focus-visible, .editor-selection-toolbar :is(button, select):focus-visible { outline: 2px solid var(--sthira-focus); outline-offset: 2px; }
+.focus-title-header, .focus-title-tools { margin-inline-start: 56px; }
+.focus-title-tools > .focus-page-actions { margin-inline-start: auto; }
+.focus-page-actions { position: relative; }
+.focus-page-actions .page-media-tools { min-height: 0; }
+.focus-page-actions [data-testid=page-action-dropdown] { max-height: min(70vh, 620px); overflow-y: auto; }
+@media (max-width: 700px) { .document-editor-shell { padding-inline-start: 48px; } .editor-block-controls button { width: 24px; } .focus-title-header, .focus-title-tools { margin-inline-start: 48px; } }
+@media (pointer: coarse) { .editor-block-controls { opacity: 1; } .editor-block-controls button { width: 32px; height: 44px; } .document-editor-shell { padding-inline-start: 64px; } }
+@media (prefers-reduced-motion: reduce) { .editor-block-controls { transition: none; } }
+.page-editor-actions { padding: 6px; border-block: 1px solid var(--sthira-border); }
+.page-editor-actions > button, .page-editor-actions .focus-ai-actions button { min-height: 40px; width: 100%; display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding: 8px 10px; background: transparent; color: var(--sthira-text); border: 0; box-shadow: none; border-radius: 6px; font: 13px var(--sthira-font-ui); }
+.page-editor-actions .focus-ai-actions { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.page-editor-actions button:hover { background: var(--sthira-surface-muted); }
+.page-editor-actions button:disabled { opacity: .5; }
+.focus-page-actions [data-testid=derive-dropdown-menu] { position: static; width: 100%; min-width: 0; margin: 0; box-shadow: none; border: 0; background: var(--sthira-surface-muted); }
+.editor-block-search { display: block; width: calc(100% - 24px); margin: 12px; padding: 8px 10px; border: 1px solid var(--sthira-border); border-radius: 6px; background: var(--sthira-surface); color: var(--sthira-text); font-size: 14px; }
+.page-editor-actions:empty { display: none; }
+.editor-block-menu { position: fixed; }
+.editor-drop-line { position: absolute; inset-inline: 56px 0; height: 2px; background: var(--sthira-primary); pointer-events: none; z-index: 5; }
+.editor-page-popover { max-height: min(70vh, 620px); overflow-y: auto; }
+.editor-page-popover [data-testid=derive-dropdown-menu] { position: static; width: 100%; min-width: 0; margin: 0; box-shadow: none; border: 0; background: var(--sthira-surface-muted); }
+.focus-document-sheet .focus-title-tools { margin-inline-start: 56px; }
+.editor-selection-toolbar { flex-wrap: wrap; }
+@media (max-width: 700px) { .focus-document-sheet .focus-title-tools { margin-inline-start: 48px; } }
+@media (pointer: coarse) { .editor-block-controls button { width: 44px; height: 44px; } .document-editor-shell { padding-inline-start: 88px; } .focus-document-sheet :is(.focus-title-header, .focus-title-tools) { margin-inline-start: 88px; } .editor-selection-toolbar button, .editor-selection-toolbar select { min-height: 44px; } }

@@ -236,6 +236,7 @@ interface SlashCommandMenuProps {
   activeModelName?: string;
   customObjectTypes?: ObjectType[];
   mediaEnabled?: boolean;
+  onFilterChange?: (value: string) => void;
 }
 
 export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
@@ -247,6 +248,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
   activeModelName = 'Active Model',
   customObjectTypes = [],
   mediaEnabled = true,
+  onFilterChange,
 }) => {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const workflows = useWorkflowSettings();
@@ -388,6 +390,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
         </span>
       </div>
 
+      {onFilterChange && <input autoFocus className="editor-block-search" aria-label="Search blocks" placeholder="Search blocks…" value={filterQuery} onChange={event => onFilterChange(event.target.value)} />}
       <div className="sthira-slash-options p-1.5 space-y-2">
         {filteredCommands.length === 0 && <p className="sthira-slash-empty" role="status">No matching commands. Press Escape to return to your document.</p>}
         {CATEGORIES.map((cat) => {

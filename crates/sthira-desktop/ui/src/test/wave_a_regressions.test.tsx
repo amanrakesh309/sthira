@@ -1,3 +1,4 @@
+import { pageEditorAction } from './editor-helpers';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -646,7 +647,7 @@ describe('Wave A End-to-End UI Regressions (A1, A3, A5)', () => {
       />
     );
 
-    await user.click(await screen.findByTestId('btn-refine-artifact'));
+    await user.click(await pageEditorAction('btn-refine-artifact'));
     await user.type(await screen.findByTestId('textarea-critique-prompt'), 'Improve clarity');
     saveCalls.length = 0;
     await user.click(screen.getByTestId('btn-run-refinement'));
@@ -668,7 +669,7 @@ describe('Wave A End-to-End UI Regressions (A1, A3, A5)', () => {
     customRefineHandler = () => new Promise((resolve) => (resolveLateRefine = resolve));
     customCancelHandler = async () => false;
 
-    await user.click(screen.getByTestId('btn-refine-artifact'));
+    await user.click(await pageEditorAction('btn-refine-artifact'));
     await user.type(await screen.findByTestId('textarea-critique-prompt'), 'Conflict case');
     await user.click(screen.getByTestId('btn-run-refinement'));
     await user.click(await screen.findByTestId('btn-cancel-refine-modal'));
@@ -720,7 +721,7 @@ describe('Wave A End-to-End UI Regressions (A1, A3, A5)', () => {
     await waitFor(() => expect(screen.getByTestId('input-artifact-title')).toHaveValue('Alpha Brief'));
 
     // Start derive on Alpha
-    await user.click(screen.getByTestId('btn-derive-menu'));
+    await user.click(await pageEditorAction('btn-derive-menu'));
     await user.click(screen.getByTestId('btn-derive-plan'));
 
     await waitFor(() => expect(deriveCalls).toHaveLength(1));
@@ -765,7 +766,7 @@ describe('Wave A End-to-End UI Regressions (A1, A3, A5)', () => {
     await user.click((await screen.findAllByRole('button', { name: /Alpha Brief/i }))[0]);
     await waitFor(() => expect(screen.getByTestId('input-artifact-title')).toHaveValue('Alpha Brief'));
 
-    await user.click(screen.getByTestId('btn-derive-menu'));
+    await user.click(await pageEditorAction('btn-derive-menu'));
     await user.click(screen.getByTestId('btn-derive-plan'));
     await waitFor(() => expect(deriveCalls).toHaveLength(1));
 
@@ -810,7 +811,7 @@ describe('Wave A End-to-End UI Regressions (A1, A3, A5)', () => {
     // Must show Pages breadcrumb, NOT Project Alpha (even though recent_items has project_id='proj-a')
     expect(screen.getByTitle('Browse standalone pages')).toHaveTextContent('Pages');
 
-    await user.click(screen.getByTestId('btn-derive-menu'));
+    await user.click(await pageEditorAction('btn-derive-menu'));
     await user.click(screen.getByTestId('btn-derive-plan'));
     await waitFor(() => expect(deriveCalls).toHaveLength(1));
     expect(deriveCalls[0].targetProjectId).toBeNull();
@@ -826,7 +827,7 @@ describe('Wave A End-to-End UI Regressions (A1, A3, A5)', () => {
     await waitFor(() => {
       expect(screen.getByTitle('Open project: Project Beta')).toHaveTextContent('Project Beta');
     });
-    await user.click(screen.getByTestId('btn-derive-menu'));
+    await user.click(await pageEditorAction('btn-derive-menu'));
     await user.click(screen.getByTestId('btn-derive-ideas'));
     await waitFor(() => expect(deriveCalls).toHaveLength(2));
     expect(deriveCalls[1].targetProjectId).toBe('proj-b');
@@ -838,7 +839,7 @@ describe('Wave A End-to-End UI Regressions (A1, A3, A5)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('input-artifact-title')).toHaveValue('Beta Brief');
     });
-    await user.click(screen.getByTestId('btn-derive-menu'));
+    await user.click(await pageEditorAction('btn-derive-menu'));
     await user.click(screen.getByTestId('btn-derive-tasks'));
     await waitFor(() => expect(deriveCalls).toHaveLength(3));
     expect(deriveCalls[2].targetProjectId).toBe('proj-b');

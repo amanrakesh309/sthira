@@ -49,6 +49,7 @@ interface PageActionMenuProps {
   /** When provided, a `Rename` item is rendered (the parent owns inline-rename state). */
   onRename?: () => void;
   onOpenEvidence?: () => void;
+  editorActions?: React.ReactNode;
   /**
    * When provided, `Link to Project...` delegates to the parent (e.g. LeftSidebar's
    * existing `AddToProjectModal`) instead of rendering the built-in picker.
@@ -99,6 +100,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
   triggerTestId,
   onRename,
   onOpenEvidence,
+  editorActions,
   onLinkProjectRequested,
   onChanged,
   onOpenArtifact,
@@ -119,10 +121,10 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const popoverPosition = useAnchoredPopover(isOpen && variant === 'row', triggerRef, panelRef, view);
+  const popoverPosition = useAnchoredPopover(isOpen && (variant === 'row' || !!editorActions), triggerRef, panelRef, view);
   useOverlayExitGhost(isOpen, panelRef, 'popover', `page-action:${artifactId}`);
   useEffect(() => {
-    if (isOpen && variant === 'row') panelRef.current?.querySelector<HTMLElement>('button:not(:disabled), input')?.focus();
+    if (isOpen && (variant === 'row' || editorActions)) panelRef.current?.querySelector<HTMLElement>('button:not(:disabled), input')?.focus();
   }, [isOpen, view, variant]);
 
   const isStandalone = !projectId;
@@ -204,6 +206,10 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
   const renderRoot = () => (
     <>
       {onOpenEvidence && <div className="py-1"><button type="button" className={itemClass} onClick={() => { close(); onOpenEvidence(); }}><Search className="w-3.5 h-3.5" /><span>Sources &amp; insights</span></button></div>}
+      {editorActions && <div className="page-editor-actions" onClick={event => {
+        const button = (event.target as HTMLElement).closest('button');
+        if (button && !button.hasAttribute('aria-expanded')) close();
+      }}>{editorActions}</div>}
       {/* Group 1: Project Management */}
       <div className="py-1">
         <div className="px-3 py-1 text-[10px] font-bold text-[#8C8A82] dark:text-[#7A786F] uppercase tracking-wider">
@@ -611,7 +617,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
   const dropdown = (
         <div
           ref={panelRef}
-          style={variant === 'row' ? popoverPosition : undefined}
+          style={variant === 'row' || editorActions ? popoverPosition : undefined}
           role="menu"
           onKeyDown={(event) => {
             if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
@@ -624,7 +630,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
             }
           }}
           data-testid="page-action-dropdown"
-          className={variant === 'row' ? 'directory-page-popover sthira-motion-popover' : `sthira-motion-popover absolute z-50 mt-1 w-64 max-w-[calc(100vw-16px)] bg-white dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-xl shadow-2xl overflow-hidden text-xs font-sans ${
+          className={variant === 'row' || editorActions ? `directory-page-popover sthira-motion-popover ${editorActions ? 'editor-page-popover' : ''}` : `sthira-motion-popover absolute z-50 mt-1 w-64 max-w-[calc(100vw-16px)] bg-white dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-xl shadow-2xl overflow-hidden text-xs font-sans ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >
@@ -674,7 +680,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
         <MoreHorizontal className="w-4 h-4" />
       </button>
 
-      {isOpen && (variant === 'row' ? createPortal(dropdown, document.body) : dropdown)}
+      {isOpen && (variant === 'row' || editorActions ? createPortal(dropdown, document.body) : dropdown)}
 
       {/* Result toast with [Open] */}
       {toast && (

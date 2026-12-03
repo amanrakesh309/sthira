@@ -1,3 +1,4 @@
+import { pageEditorAction } from './editor-helpers';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -500,7 +501,7 @@ describe('Corrective Wave B Follow-up UI Regressions (WB-R3 & WB-R4)', () => {
     await waitFor(() => expect(screen.getByTestId('input-artifact-title')).toHaveValue('Recovery Spec'));
 
     // Case 1: Same-artifact reload during failed refinement Undo -> unlocks cleanly & preserves toast
-    await user.click(screen.getByTestId('btn-refine-artifact'));
+    await user.click(await pageEditorAction('btn-refine-artifact'));
     await user.type(screen.getByTestId('textarea-critique-prompt'), 'Refine spec');
     await user.click(screen.getByTestId('btn-run-refinement'));
     await screen.findByTestId('undo-toast');
@@ -786,7 +787,7 @@ describe('Corrective Wave B Follow-up UI Regressions (WB-R3 & WB-R4)', () => {
     await waitFor(() => expect(screen.getByTestId('input-artifact-title')).toHaveValue('Alpha'));
 
     // Start Undo on Alpha, then navigate to Beta mid-flight
-    await user.click(screen.getByTestId('btn-refine-artifact'));
+    await user.click(await pageEditorAction('btn-refine-artifact'));
     await user.type(screen.getByTestId('textarea-critique-prompt'), 'Refine Alpha');
     await user.click(screen.getByTestId('btn-run-refinement'));
     await screen.findByTestId('undo-toast');
@@ -835,7 +836,7 @@ describe('Corrective Wave B Follow-up UI Regressions (WB-R3 & WB-R4)', () => {
     view.rerender(<FocusView projectId="proj-1" artifactId="art-alpha" onBack={vi.fn()} onOpenCanvas={vi.fn()} />);
     await waitFor(() => expect(screen.getByTestId('input-artifact-title')).toHaveValue('Alpha'));
     deferredAlphaUndo = deferred<unknown>();
-    await user.click(screen.getByTestId('btn-refine-artifact'));
+    await user.click(await pageEditorAction('btn-refine-artifact'));
     await user.type(screen.getByTestId('textarea-critique-prompt'), 'Refine Alpha 2');
     await user.click(screen.getByTestId('btn-run-refinement'));
     await screen.findByTestId('undo-toast');

@@ -24,6 +24,10 @@ Warm Stone + Forest Sage defines light mode; Deep Obsidian Stone defines dark mo
 
 - Use Pages as the shared document navigation label. Keep generated plans and research in the same rich-text typography as other page content. Generative UI cards and widget/raw-mode toggles are deferred; legacy content must remain readable and selectable.
 
+## Editor block controls
+
+Use the inline + and grip beside the active or hovered block, with a quiet “Press / to insert blocks” hint on empty paragraphs. Keep the document free of a persistent formatting toolbar; text selection opens a compact contextual formatting menu. Retain keyboard-reachable controls and single-pointer Move up/down alternatives to dragging. Keep page-wide Structure, Dictate, Refine and Derive inside Page actions. Follow the [inline editor contract](../features/editor-block-controls.md).
+
 ## Text, labels, and controls
 
 - Serif is for editorial headings and appropriate prose, not dense controls or metadata. UI text uses the established local/system sans-serif stack. Scale headings down at constrained widths and zoom. Essential labels remain at least 12px and readable in both themes.
@@ -64,7 +68,7 @@ Visual changes require the fresh rendered comparison and behavior checks in [ver
 
 ## Media and voice surfaces
 
-Keep page media in the document flow, with proportionate images, native audio controls, readable captions and a clear unavailable state. Offer Image and Audio through the editor slash menu and Insert Block, without separate attachment toolbar buttons. Keep Dictate as a quiet speech-input action beside formatting, and wrap controls deliberately at narrow widths. Voice actions are speech input only; do not expose Read aloud/text-to-speech. Dictation uses one contained, focus-managed review dialog with explicit record/stop, setup state, retained transcript and Insert actions; opening the dialog never starts recording. Preserve existing stone/sage tokens and editorial headings.
+Keep page media in the document flow, with proportionate images, native audio controls, readable captions and a clear unavailable state. Offer Image and Audio through the editor slash menu and inline + picker, without separate attachment toolbar buttons. Keep Dictate as an explicit speech-input action in Page actions. Keep block controls and selection formatting usable at narrow widths. Voice actions are speech input only; do not expose Read aloud/text-to-speech. Dictation uses one contained, focus-managed review dialog with explicit record/stop, setup state, retained transcript and Insert actions; opening the dialog never starts recording. Preserve existing stone/sage tokens and editorial headings.
 
 ## Custom Home composition
 

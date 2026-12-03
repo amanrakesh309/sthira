@@ -1,4 +1,4 @@
-import { act } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import type { Editor } from '@tiptap/core';
 
 /** Tiptap attaches its editor instance to the contenteditable DOM element. */
@@ -15,4 +15,12 @@ export function setEditorMarkdown(element: HTMLElement, markdown: string) {
     editor.commands.setContent(body, { contentType: 'markdown' });
     editor.commands.setTextSelection(Math.max(1, editor.state.doc.content.size - 1));
   });
+}
+
+/** Follow the page-wide actions entry point before using a relocated editor tool. */
+export async function pageEditorAction(testId: string): Promise<HTMLElement> {
+  const visible = screen.queryByTestId(testId);
+  if (visible) return visible;
+  fireEvent.click(await screen.findByTestId('page-action-menu-trigger'));
+  return screen.findByTestId(testId);
 }

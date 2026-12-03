@@ -1,3 +1,4 @@
+import { pageEditorAction } from './editor-helpers';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -135,7 +136,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     });
 
     // 1. Locate and click [Refine] toolbar button
-    const refineBtn = screen.getByTestId('btn-refine-artifact');
+    const refineBtn = await pageEditorAction('btn-refine-artifact');
     expect(refineBtn).toBeInTheDocument();
     await user.click(refineBtn);
 
@@ -199,7 +200,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     });
 
     // 1. Click Derive dropdown trigger
-    const deriveMenuBtn = screen.getByTestId('btn-derive-menu');
+    const deriveMenuBtn = await pageEditorAction('btn-derive-menu');
     expect(deriveMenuBtn).toBeInTheDocument();
     await user.click(deriveMenuBtn);
 
@@ -238,7 +239,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     render(<FocusView artifactId="test-art-1" onBack={vi.fn()} onOpenCanvas={vi.fn()} onOpenArtifact={onOpen} />);
     const editor = await screen.findByRole('textbox', { name: 'Document content' });
     setEditorMarkdown(editor, 'Latest findings');
-    await user.click(screen.getByTestId('btn-derive-menu'));
+    await user.click(await pageEditorAction('btn-derive-menu'));
     await user.click(screen.getByTestId('btn-derive-plan'));
     expect(ipc.deriveArtifact).not.toHaveBeenCalled();
     expect(ipc.saveArtifact).toHaveBeenCalledWith('test-art-1', expect.stringContaining('Latest findings'), expect.anything(), 'proj-1');
@@ -251,7 +252,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     vi.mocked(ipc.saveArtifact).mockRejectedValueOnce(new Error('Disk unavailable'));
     render(<FocusView artifactId="test-art-1" onBack={vi.fn()} onOpenCanvas={vi.fn()} onOpenArtifact={onOpen} />);
     await screen.findByRole('textbox', { name: 'Document content' });
-    await user.click(screen.getByTestId('btn-derive-menu'));
+    await user.click(await pageEditorAction('btn-derive-menu'));
     await user.click(screen.getByTestId('btn-derive-plan'));
     expect(await screen.findByText('Couldn’t save your changes. Try saving again.')).toBeInTheDocument();
     expect(ipc.deriveArtifact).not.toHaveBeenCalled(); expect(onOpen).not.toHaveBeenCalled();
@@ -320,7 +321,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
       />
     );
 
-    const refineBtn = await screen.findByTestId('btn-refine-artifact');
+    const refineBtn = await pageEditorAction('btn-refine-artifact');
     await user.click(refineBtn);
 
     expect(await screen.findByTestId('refine-artifact-modal')).toBeInTheDocument();
@@ -354,7 +355,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     );
 
     await screen.findByRole('textbox', { name: 'Document content' });
-    await user.click(screen.getByTestId('btn-derive-menu'));
+    await user.click(await pageEditorAction('btn-derive-menu'));
     await user.click(screen.getByTestId('btn-derive-plan'));
 
     // Verify action error is rendered
@@ -385,7 +386,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
       />
     );
 
-    const refineBtn = await screen.findByTestId('btn-refine-artifact');
+    const refineBtn = await pageEditorAction('btn-refine-artifact');
     await user.click(refineBtn);
 
     expect(await screen.findByTestId('refine-artifact-modal')).toBeInTheDocument();
@@ -450,7 +451,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     );
 
     // 1. Open modal and start first refinement
-    const refineBtn = await screen.findByTestId('btn-refine-artifact');
+    const refineBtn = await pageEditorAction('btn-refine-artifact');
     await user.click(refineBtn);
     const critiqueInput = screen.getByTestId('textarea-critique-prompt');
     await user.type(critiqueInput, 'First critique');
@@ -465,8 +466,8 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     expect(ipc.cancelRequest).toHaveBeenCalledWith(firstRequestId);
     expect(screen.queryByTestId('refine-artifact-modal')).not.toBeInTheDocument();
 
-    // 3. Immediately reopen and start second refinement
-    await user.click(refineBtn);
+    // 3. Reopen through Page actions and start a distinct refinement.
+    await user.click(await pageEditorAction('btn-refine-artifact'));
     expect(await screen.findByTestId('refine-artifact-modal')).toBeInTheDocument();
     await user.click(screen.getByTestId('btn-run-refinement'));
 
@@ -504,7 +505,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
       />
     );
 
-    await user.click(await screen.findByTestId('btn-refine-artifact'));
+    await user.click(await pageEditorAction('btn-refine-artifact'));
     const critiqueInput = screen.getByTestId('textarea-critique-prompt');
     await user.type(critiqueInput, 'Keep this critique across attempts');
     const runBtn = screen.getByTestId('btn-run-refinement');
@@ -562,7 +563,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     const props = { projectId: 'proj-1', onBack: vi.fn(), onOpenCanvas: vi.fn(), onContentUpdate };
     const view = render(<FocusView {...props} artifactId="test-art-1" />);
 
-    await user.click(await screen.findByTestId('btn-refine-artifact'));
+    await user.click(await pageEditorAction('btn-refine-artifact'));
     await user.type(screen.getByTestId('textarea-critique-prompt'), 'Refine A only');
     await user.click(screen.getByTestId('btn-run-refinement'));
 
@@ -616,14 +617,14 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     );
 
     // 1. Open modal and start first refinement
-    await user.click(await screen.findByTestId('btn-refine-artifact'));
+    await user.click(await pageEditorAction('btn-refine-artifact'));
     await user.type(screen.getByTestId('textarea-critique-prompt'), 'Initial critique');
     await user.click(screen.getByTestId('btn-run-refinement'));
     expect(screen.getByText('Refining…')).toBeInTheDocument();
 
     // 2. Cancel first refinement and immediately start second
     await user.click(screen.getByTestId('btn-cancel-refine-modal'));
-    await user.click(await screen.findByTestId('btn-refine-artifact'));
+    await user.click(await pageEditorAction('btn-refine-artifact'));
     await user.click(screen.getByTestId('btn-run-refinement'));
     expect(screen.getByText('Refining…')).toBeInTheDocument();
 
@@ -662,7 +663,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
       />
     );
 
-    await user.click(await screen.findByTestId('btn-refine-artifact'));
+    await user.click(await pageEditorAction('btn-refine-artifact'));
     await user.type(screen.getByTestId('textarea-critique-prompt'), 'Refine committed result');
     await user.click(screen.getByTestId('btn-run-refinement'));
 
@@ -711,7 +712,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
       />
     );
 
-    await user.click(await screen.findByTestId('btn-refine-artifact'));
+    await user.click(await pageEditorAction('btn-refine-artifact'));
     await user.type(screen.getByTestId('textarea-critique-prompt'), 'Refine committed result');
     await user.click(screen.getByTestId('btn-run-refinement'));
     await user.click(screen.getByTestId('btn-cancel-refine-modal'));
@@ -831,7 +832,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     );
 
     await screen.findByTestId('input-artifact-title');
-    await user.click(await screen.findByTestId('btn-refine-artifact'));
+    await user.click(await pageEditorAction('btn-refine-artifact'));
     const critiqueInput = await screen.findByTestId('textarea-critique-prompt');
     await user.type(critiqueInput, 'Refine source');
     await user.click(screen.getByTestId('btn-run-refinement'));
@@ -1340,10 +1341,10 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     // Title input must be disabled
     expect(screen.getByTestId('input-artifact-title')).toBeDisabled();
 
-    // Toolbar actions and save button must be disabled
+    // Page actions and save must remain disabled during the pending write
     expect(screen.getByTestId('btn-save-artifact')).toBeDisabled();
-    expect(screen.getByTestId('btn-refine-artifact')).toBeDisabled();
-    expect(screen.getByTestId('btn-derive-menu')).toBeDisabled();
+    expect(await pageEditorAction('btn-refine-artifact')).toBeDisabled();
+    expect(await pageEditorAction('btn-derive-menu')).toBeDisabled();
 
     // Conflict action buttons show disabled and busy status
     const applyBtn = screen.getByTestId('btn-apply-pending-refinement');
@@ -1525,7 +1526,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
       />
     );
 
-    const refineBtn = await screen.findByTestId('btn-refine-artifact');
+    const refineBtn = await pageEditorAction('btn-refine-artifact');
     refineBtn.focus();
     await user.click(refineBtn);
 
@@ -1570,7 +1571,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('refine-artifact-modal')).not.toBeInTheDocument();
     });
-    expect(refineBtn).toHaveFocus();
+    expect(screen.getByTestId('page-action-menu-trigger')).toHaveFocus();
   });
 
   it('Refine 1-click Undo restores exact pre-refine state, guards dirty drafts, and surfaces server conflict errors (F-B5-007)', async () => {
@@ -1640,7 +1641,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     });
 
     // 1. Trigger Refine -> returns RefineArtifactOutcome -> Undo toast surfaces
-    await user.click(screen.getByTestId('btn-refine-artifact'));
+    await user.click(await pageEditorAction('btn-refine-artifact'));
     await user.type(screen.getByTestId('textarea-critique-prompt'), 'Add BFT benchmarks');
     await user.click(screen.getByTestId('btn-run-refinement'));
 
@@ -1710,7 +1711,7 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
       'The document changed after this refinement. Undo would overwrite newer work.'
     );
 
-    await user.click(screen.getByTestId('btn-refine-artifact'));
+    await user.click(await pageEditorAction('btn-refine-artifact'));
     await user.type(screen.getByTestId('textarea-critique-prompt'), 'Second refinement pass');
     await user.click(screen.getByTestId('btn-run-refinement'));
     await screen.findByTestId('undo-toast');
