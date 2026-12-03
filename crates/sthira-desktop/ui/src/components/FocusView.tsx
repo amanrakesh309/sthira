@@ -15,11 +15,7 @@ import {
   Quote,
   Search,
   Loader2,
-  Bold,
-  Italic,
   CheckSquare,
-  Code as CodeIcon,
-  Table as TableIcon,
   Info,
   X,
   Globe,
@@ -31,6 +27,7 @@ import {
   ExternalLink,
   BookOpen,
   LibraryBig,
+  Mic,
   Lightbulb,
   Link2,
   MessageSquare,
@@ -54,7 +51,7 @@ import { WorkspaceCreationDialog } from './WorkspaceCreationDialog';
 import { TemplateSelectorPopover } from './objects/TemplateSelectorPopover';
 import { DocumentPropertyHeader } from './objects/DocumentPropertyHeader';
 import { PageActionMenu } from './PageActionMenu';
-import { DocumentEditor, type DocumentEditorHandle, type DocumentFormat } from './DocumentEditor';
+import { DocumentEditor, type DocumentEditorHandle } from './DocumentEditor';
 import { useDelayedPending } from '../utils/motion';
 import {
   getArtifactContext,
@@ -429,6 +426,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
     filterQuery: string;
     position: { top: number; left: number };
     caretIndex: number;
+    fromButton?: boolean;
   }>({
     isOpen: false,
     filterQuery: '',
@@ -1291,7 +1289,6 @@ export const FocusView: React.FC<FocusViewProps> = ({
     }
   };
 
-  const handleApplyFormat = (format: DocumentFormat) => documentEditorRef.current?.format(format);
 
   const isMutationInFlight = () =>
     chatApplyingRef.current || isAiStreamingRef.current || isDerivingRef.current || isSavingConflictRef.current;
@@ -1932,103 +1929,16 @@ export const FocusView: React.FC<FocusViewProps> = ({
               />
             </div>
 
-            <div className="focus-title-tools" data-guide-target="editor">{!isPublicBeta() && <button type="button" className="focus-brief-source" disabled={!context?.artifact.id || isLoadingDocument || chatApplying || isSavingConflict || !!documentRun && documentRun.status === 'running'} aria-expanded={showTitleSuggestions} onClick={() => setShowTitleSuggestions(value => !value)}><Sparkles size={14}/> Suggest a title</button>}
+            <div className="focus-title-tools">{!isPublicBeta() && <button type="button" className="focus-brief-source" disabled={!context?.artifact.id || isLoadingDocument || chatApplying || isSavingConflict || !!documentRun && documentRun.status === 'running'} aria-expanded={showTitleSuggestions} onClick={() => setShowTitleSuggestions(value => !value)}><Sparkles size={14}/> Suggest a title</button>}
               {onOpenInNewTab && <button type="button" className="focus-brief-source" onClick={onOpenInNewTab}>Open another document</button>}
-            </div>
-            {showTitleSuggestions && context?.artifact.id && <TitleSuggestionsPanel key={context.artifact.id} artifactId={context.artifact.id} current={{content:editorContent,title}} snapshot={() => ({content:currentContentRef.current,title:currentTitleRef.current})} beforeRequest={async () => {
-              if (hasUnsavedChanges()) return handleSave();
-              return true;
-            }} onApply={applySuggestedTitle} onClose={() => setShowTitleSuggestions(false)}/>}
-
-            {/* Phase 16: Notion-style interactive property tray for typed objects */}
-            {!isPublicBeta() && objectInstance && objectTypeForInstance && (
-              <DocumentPropertyHeader
-                artifactId={context?.artifact?.id || artifactId || objectInstance.artifact_id}
-                objectType={objectTypeForInstance}
-                instance={objectInstance}
-                onInstanceUpdated={(updated) => setObjectInstance(updated)}
-              />
-            )}
-
-            {/* Notion-Style Formatting Toolbar & Rich Preview Toggle */}
-            <div className="focus-format-toolbar">
-              {/* Left: Quick Formatting Actions */}
-              <div className="focus-format-actions" role="group" aria-label="Document formatting">
-                <div className="focus-format-buttons">
-                <button
-                  type="button"
-                  onClick={() => handleApplyFormat('bold')}
-                  className="p-1.5 rounded-lg hover:bg-sthira-surface-muted hover:text-sthira-text transition-colors cursor-pointer"
-                  title="Bold (Cmd+B)"
-                >
-                  <Bold className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleApplyFormat('italic')}
-                  className="p-1.5 rounded-lg hover:bg-sthira-surface-muted hover:text-sthira-text transition-colors cursor-pointer"
-                  title="Italic (Cmd+I)"
-                >
-                  <Italic className="w-3.5 h-3.5" />
-                </button>
-                <div className="w-px h-4 bg-sthira-border-strong mx-1" />
-                <button
-                  type="button"
-                  onClick={() => handleApplyFormat('h1')}
-                  className="px-2 py-1 rounded-lg hover:bg-sthira-surface-muted hover:text-sthira-text font-semibold text-xs transition-colors cursor-pointer"
-                  title="Heading 1"
-                >
-                  H1
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleApplyFormat('h2')}
-                  className="px-2 py-1 rounded-lg hover:bg-sthira-surface-muted hover:text-sthira-text font-semibold text-xs transition-colors cursor-pointer"
-                  title="Heading 2"
-                >
-                  H2
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleApplyFormat('todo')}
-                  className="p-1.5 rounded-lg hover:bg-sthira-surface-muted hover:text-sthira-text transition-colors cursor-pointer"
-                  title="Checklist Item"
-                >
-                  <CheckSquare className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleApplyFormat('code')}
-                  className="p-1.5 rounded-lg hover:bg-sthira-surface-muted hover:text-sthira-text transition-colors cursor-pointer"
-                  title="Code Block"
-                >
-                  <CodeIcon className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleApplyFormat('table')}
-                  className="p-1.5 rounded-lg hover:bg-sthira-surface-muted hover:text-sthira-text transition-colors cursor-pointer"
-                  title="Markdown Table"
-                >
-                  <TableIcon className="w-3.5 h-3.5" />
-                </button>
-
-                <div className="w-px h-4 bg-sthira-border-strong mx-1" />
-
-                </div>
-                <div className="focus-insert-actions">
-                <button
-                  type="button"
-                  onClick={() => handleApplyFormat('slash')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sthira-surface-muted hover:bg-sthira-surface-muted text-sthira-text font-medium transition-colors cursor-pointer"
-                  title="Open Slash Command Popover"
-                >
-                  <span className="font-mono font-bold">/</span>
-                  <span>Insert Block</span>
-                </button>
+              {(context?.artifact?.id || artifactId) && <div className="focus-page-actions">
+                  <PageActionMenu
+                    variant="toolbar"
+                    editorActions={<>
                 {!isPublicBeta() && <button
                   type="button"
                   data-testid="btn-capture-structure"
+                  disabled={isLoadingDocument || isAiStreaming || chatApplying || isSavingConflict}
                   onClick={() => setCaptureStructureOpen(true)}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sthira-surface-muted hover:bg-sthira-surface-muted text-sthira-text font-medium transition-colors cursor-pointer"
                   title="Insert an optional Capture structure (no model used)"
@@ -2036,15 +1946,8 @@ export const FocusView: React.FC<FocusViewProps> = ({
                   <LibraryBig className="w-3.5 h-3.5" />
                   <span>Structure</span>
                 </button>}
-                </div>
-              </div>
-
-              <div className="focus-secondary-tools">
-              {context?.artifact?.id && <PageMediaTools ref={pageMediaRef} key={context.artifact.id} artifactId={context.artifact.id} getEditor={()=>documentEditorRef.current} disabled={isLoadingDocument||isAiStreaming||chatApplying||isSavingConflict} onReviewActive={mediaReviewChanged} isCurrent={()=>isMountedRef.current&&!vaultResetRef.current}/>}
-              {/* Right: Clean Binary Mode Switcher & Page Action Menu */}
-              <div className="focus-document-actions">
-                {!isPublicBeta() && <>
-                {/* Chained Synthesis: Refine & Derive Toolbar Actions */}
+{!isPublicBeta() && <button type="button" onClick={() => pageMediaRef.current?.openDictation()} disabled={isLoadingDocument || isAiStreaming || chatApplying || isSavingConflict}><Mic size={15}/><span>Dictate</span></button>}
+{!isPublicBeta() && <>
                 <div className="focus-ai-actions">
                   <button
                     type="button"
@@ -2142,11 +2045,9 @@ export const FocusView: React.FC<FocusViewProps> = ({
                   </div>
                 </div>
 
-                </>}
-                {/* Phase 17: Page Action Menu (top-right, beside the Edit ⟷ Preview toggle) */}
-                {(context?.artifact?.id || artifactId) && (
-                  <PageActionMenu
-                    variant="toolbar"
+
+</>}
+</>}
                     onOpenEvidence={() => { setShowMargin(true); setShowChat(false); closeConnections(); }}
                     artifactId={context?.artifact?.id || artifactId || ''}
                     artifactTitle={title || context?.artifact?.title || 'Untitled Note'}
@@ -2176,10 +2077,24 @@ export const FocusView: React.FC<FocusViewProps> = ({
                       onBack();
                     }}
                   />
-                )}
-              </div>
-              </div>
+              </div>}
             </div>
+            {showTitleSuggestions && context?.artifact.id && <TitleSuggestionsPanel key={context.artifact.id} artifactId={context.artifact.id} current={{content:editorContent,title}} snapshot={() => ({content:currentContentRef.current,title:currentTitleRef.current})} beforeRequest={async () => {
+              if (hasUnsavedChanges()) return handleSave();
+              return true;
+            }} onApply={applySuggestedTitle} onClose={() => setShowTitleSuggestions(false)}/>}
+
+            {/* Phase 16: Notion-style interactive property tray for typed objects */}
+            {!isPublicBeta() && objectInstance && objectTypeForInstance && (
+              <DocumentPropertyHeader
+                artifactId={context?.artifact?.id || artifactId || objectInstance.artifact_id}
+                objectType={objectTypeForInstance}
+                instance={objectInstance}
+                onInstanceUpdated={(updated) => setObjectInstance(updated)}
+              />
+            )}
+
+            {context?.artifact?.id && <PageMediaTools ref={pageMediaRef} hideButton key={context.artifact.id} artifactId={context.artifact.id} getEditor={()=>documentEditorRef.current} disabled={isLoadingDocument||isAiStreaming||chatApplying||isSavingConflict} onReviewActive={mediaReviewChanged} isCurrent={()=>isMountedRef.current&&!vaultResetRef.current}/>}
 
             {/* Inline AI Streaming Status Banner */}
             {isAiStreaming && (
@@ -2192,19 +2107,20 @@ export const FocusView: React.FC<FocusViewProps> = ({
               </div>
             )}
 
-            <div className="focus-editor-body" ref={editorBodyRef}>
+            <div className="focus-editor-body" ref={editorBodyRef} data-guide-target="editor">
               <DocumentEditor
                 key={context?.artifact?.id || artifactId || 'draft'}
                 ref={documentEditorRef}
                 content={editorContent}
                 title={title}
                 objectTypes={objectTypes}
-                disabled={isAiStreaming || chatApplying || isSavingConflict}
+                disabled={isLoadingDocument || !!loadError || isAiStreaming || chatApplying || isSavingConflict}
                 onChange={handleEditorChange}
                 onBlur={() => { if (isDirty && !isLoadingDocument) void handleSave(); }}
                 onOpenEntity={openReference}
+                blockControls
                 slashOpen={slashMenu.isOpen}
-                onSlash={(query, position) => setSlashMenu({ isOpen: query !== null, filterQuery: query || '', position, caretIndex: 0 })}
+                onSlash={(query, position, fromButton) => setSlashMenu({ isOpen: query !== null, filterQuery: query || '', position, caretIndex: 0, fromButton })}
                 onRecordDecision={async (text) => {
                   try {
                     await createTypedObject('decision', text.slice(0, 60).replace(/[*_#`]/g, '').trim() || 'Recorded Decision', { status: 'Recorded', rationale: text });
@@ -2212,7 +2128,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                   } catch { setActionError('Couldn’t record this decision. Your page is still saved.'); }
                 }}
               />
-              {slashMenu.isOpen && <SlashCommandMenu mediaEnabled={!!context?.artifact?.id && !isLoadingDocument && !isAiStreaming && !chatApplying && !isSavingConflict} anchorElement={editorBodyRef.current} filterQuery={slashMenu.filterQuery} customObjectTypes={objectTypes} onSelect={handleSelectSlashCommand} onClose={() => setSlashMenu((prev) => ({ ...prev, isOpen: false }))} position={slashMenu.position} activeModelName={activeModelName} />}
+              {slashMenu.isOpen && <SlashCommandMenu mediaEnabled={!!context?.artifact?.id && !isLoadingDocument && !isAiStreaming && !chatApplying && !isSavingConflict} anchorElement={editorBodyRef.current} filterQuery={slashMenu.filterQuery} onFilterChange={slashMenu.fromButton ? value => setSlashMenu(prev => ({ ...prev, filterQuery: value })) : undefined} customObjectTypes={objectTypes} onSelect={handleSelectSlashCommand} onClose={() => { setSlashMenu(prev => ({ ...prev, isOpen: false })); documentEditorRef.current?.getEditor()?.view.focus(); }} position={slashMenu.position} activeModelName={activeModelName} />}
               {captureStructureOpen && <CaptureTemplateDialog hasContent={editorContent.trim().length > 0} suggestedTitle={title} onClose={() => setCaptureStructureOpen(false)} onInsert={(markdown) => { documentEditorRef.current?.insertMarkdown(markdown); setCaptureStructureOpen(false); }} />}
               {templateSelector?.isOpen && <TemplateSelectorPopover objectType={templateSelector.objectType} position={templateSelector.position} onSelect={(templateId) => {
                 setPendingTemplateId(templateId);

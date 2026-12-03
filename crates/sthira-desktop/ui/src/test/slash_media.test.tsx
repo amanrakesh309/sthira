@@ -65,8 +65,8 @@ it('leaves slash text untouched on cancellation and failed import, then retries'
   choose('image');expect(await screen.findByRole('alert')).toHaveTextContent('Invalid image fixture');
   expect(editor.getMarkdown()).toBe(original);
   invoke.mockImplementation(implementation);
-  // Insert Block reopens the existing slash command without duplicating it.
-  await userEvent.setup().click(screen.getByRole('button',{name:/Insert Block/}));
+  // The inline + reopens the existing slash command without duplicating it.
+  await userEvent.setup().click(screen.getByRole('button',{name:'Insert block'}));
   await userEvent.setup().click(screen.getByTestId('slash-cmd-image'));
   choose('image');await waitFor(()=>expect(editor.getMarkdown()).toContain(ids.image));
   expect(editor.getMarkdown()).not.toContain('/image');

@@ -1,10 +1,13 @@
+import { DocumentBlockControls } from './DocumentBlockControls';
+import { Plugin } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { LocalAudio } from '../editor/localAudio';
 import { MediaAsset } from './MediaAsset';
 import { EditorImage } from './EditorImage';
 import { mediaId } from '../api/pageMedia';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { EditorContent, NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type NodeViewProps } from '@tiptap/react';
-import { Node, type Editor } from '@tiptap/core';
+import { Extension, Node, type Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { CodeBlock } from '@tiptap/extension-code-block';
 import { Markdown } from '@tiptap/markdown';
@@ -66,8 +69,9 @@ interface Props {
   onChange: (markdown: string) => void;
   onBlur: () => void;
   onOpenEntity: (entity: EntityRef) => void;
-  onSlash: (query: string | null, position: { top: number; left: number }) => void;
+  onSlash: (query: string | null, position: { top: number; left: number }, fromButton?: boolean) => void;
   slashOpen?: boolean;
+  blockControls?: boolean;
   objectTypes: ObjectType[];
   onRecordDecision?: (text: string) => void;
   disabled?: boolean;
@@ -100,6 +104,19 @@ const RawInlineHtml = Node.create({
   },
   parseMarkdown: (token, helpers) => helpers.createNode('rawInlineHtml', { raw: token.raw || token.text || '' }),
   renderMarkdown: (node) => node.attrs?.raw || '',
+});
+
+const EmptyBlockHint = Extension.create({
+  name: 'emptyBlockHint',
+  addProseMirrorPlugins() {
+    const editor = this.editor;
+    return [new Plugin({ props: { decorations(state) {
+      if (!editor.isEditable || !state.selection.empty) return null;
+      const { $from } = state.selection;
+      if ($from.parent.type.name !== 'paragraph' || $from.parent.content.size) return null;
+      return DecorationSet.create(state.doc, [Decoration.node($from.before(), $from.after(), { class: 'editor-empty-block', 'data-placeholder': 'Press / to insert blocks' })]);
+    } } })];
+  },
 });
 
 function removeSlash(editor: Editor) {
@@ -164,7 +181,7 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, Props>(function D
           link: props.collab ? false : documentLinkOptions,
           trailingNode: false,
         }),
-        Markdown, InternalReference, ...(props.collab ? [] : [LocalAudio]), TableKit, TaskList, TaskItem.configure({ nested: true }),
+        ...(props.blockControls ? [EmptyBlockHint] : []), Markdown, InternalReference, ...(props.collab ? [] : [LocalAudio]), TableKit, TaskList, TaskItem.configure({ nested: true }),
         props.collab ? CollaborativeImage : PersonalImage, RawHtml, RawInlineHtml,
         ...(props.collab ? [CollaborativeLink.configure(documentLinkOptions)] : []),
         Blockquote.extend({
@@ -372,5 +389,6 @@ export const DocumentEditor = forwardRef<DocumentEditorHandle, Props>(function D
     },
   }), [editor]);
 
-  return <EditorContent editor={editor} />;
+  if (!props.blockControls) return <EditorContent editor={editor} />;
+  return <div className="document-editor-shell" data-empty={editor?.isEmpty || undefined}><EditorContent editor={editor} />{editor && <DocumentBlockControls editor={editor} disabled={props.disabled} onInsert={position => latest.current.onSlash('', position, true)} />}</div>;
 });

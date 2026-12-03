@@ -2,7 +2,7 @@
 
 ## Local images and audio
 
-In an editable saved personal page, type `/image` or `/audio`, or open Insert Block and choose Image or Audio. Project pages use the same editor. The file picker opens at the current insertion point. Cancelling or a failed import preserves the typed slash command; a successful import replaces it with the attachment. Import copies the explicitly chosen file into the vault's managed media folder; originals are not modified. PNG, JPEG, WebP and GIF images are bounded to 10 MiB. WAV, MP3, Ogg, WebM and M4A audio is bounded to 20 MiB. Playback depends on the device's installed codecs; an unavailable attachment keeps its saved reference.
+In an editable saved personal page, type `/image` or `/audio`, or open the inline + block picker and choose Image or Audio. Project pages use the same editor. The file picker opens at the current insertion point. Cancelling or a failed import preserves the typed slash command; a successful import replaces it with the attachment. Import copies the explicitly chosen file into the vault's managed media folder; originals are not modified. PNG, JPEG, WebP and GIF images are bounded to 10 MiB. WAV, MP3, Ogg, WebM and M4A audio is bounded to 20 MiB. Playback depends on the device's installed codecs; an unavailable attachment keeps its saved reference.
 
 Media is addressed by its content hash, with type/size/path validation and no arbitrary local-file URL access. Images render proportionately; audio has native playback controls. Captions use the chosen filename. The files stay with this vault through personal backup/restore. Removing a block leaves its file available for Undo and older revisions. Automatic media deletion and a separate media-library manager are deferred.
 
