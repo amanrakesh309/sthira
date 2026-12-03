@@ -3,6 +3,7 @@ import { Plugin } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { LocalAudio } from '../editor/localAudio';
 import { MediaAsset } from './MediaAsset';
+import { EditorImage } from './EditorImage';
 import { mediaId } from '../api/pageMedia';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { EditorContent, NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type NodeViewProps } from '@tiptap/react';
@@ -31,7 +32,7 @@ import type { EmbeddedObjectData } from './objects/EmbeddedObjectCard';
 const PersonalImage = Image.extend({
   addNodeView() { return ReactNodeViewRenderer(({node}:NodeViewProps) => {
     const src=String(node.attrs.src||''), id=mediaId(src), label=String(node.attrs.alt||'Image');
-    return <NodeViewWrapper contentEditable={false}>{id ? <MediaAsset id={id} label={label} kind="image"/> : <img src={src} alt={label}/>}</NodeViewWrapper>;
+    return <NodeViewWrapper contentEditable={false}>{id ? <MediaAsset id={id} label={label} kind="image" editorImage/> : <EditorImage src={src} alt={label}/>}</NodeViewWrapper>;
   }); },
 });
 const documentLinkOptions = {

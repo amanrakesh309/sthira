@@ -13,12 +13,19 @@ vi.mock('../api/ipc',async original=>({...await original<typeof import('../api/i
 const id='a'.repeat(64)+'.png', audioId='b'.repeat(64)+'.wav';
 const props={content:'# Test\n\nKeep this text.',title:'Test',objectTypes:[],onChange:vi.fn(),onBlur:vi.fn(),onOpenEntity:vi.fn(),onSlash:vi.fn()};
 beforeEach(()=>{invoke.mockReset();props.onChange.mockClear();vi.stubEnv('VITE_STHIRA_PUBLIC_BETA','');URL.createObjectURL=vi.fn(()=> 'blob:qa-media');URL.revokeObjectURL=vi.fn();invoke.mockImplementation(async cmd=>cmd==='cmd_read_page_media'?{info:{id,mime:'image/png',kind:'image',bytes:12},dataBase64:btoa('fixture data')}:undefined);});
-afterEach(()=>{vi.unstubAllEnvs();});
-it('retains vault references through rich editing and a read-only reopen',async()=>{
+afterEach(()=>{vi.restoreAllMocks();vi.unstubAllEnvs();vi.unstubAllGlobals();});
+it.each(['Linux','Macintosh'])('retains vault references through rich editing and a read-only reopen on %s',async platform=>{
+  vi.spyOn(navigator,'userAgent','get').mockReturnValue(platform);
+  vi.stubGlobal('Image', class {
+    src=''; naturalWidth=320; naturalHeight=180;
+    onload:(()=>void)|null=null; onerror:(()=>void)|null=null;
+    constructor(){queueMicrotask(()=>this.onload?.());}
+  });
   const ref=createRef<DocumentEditorHandle>();
   const p={...props,content:'# Test\n\n![Architecture](sthira-media:'+id+')'};
   const view=render(<DocumentEditor ref={ref} {...p}/>);
-  expect(await screen.findByRole('img',{name:'Architecture'})).toHaveAttribute('src','blob:qa-media');
+  if(platform==='Linux') expect(await screen.findByRole('group',{name:'Image: Architecture'})).toHaveStyle({backgroundImage:'url("blob:qa-media")'});
+  else expect(await screen.findByRole('img',{name:'Architecture'})).toHaveAttribute('src','blob:qa-media');
   act(()=>{const ed=ref.current!.getEditor()!;ed.commands.insertContentAt(ed.state.doc.content.size,{type:'paragraph',content:[{type:'text',text:'After image.'}]});});
   const saved=props.onChange.mock.calls.at(-1)?.[0] as string;
   expect(saved).toContain('sthira-media:'+id);expect(saved).not.toContain('blob:');

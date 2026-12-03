@@ -1,12 +1,15 @@
 name: Prepare private beta draft
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/draft-github-release]
-    paths:
-      - .github/workflows/draft-release.yml
-      - tools/prepare-draft-release.py
-      - docs/release/draft-notes.md
+    inputs:
+      candidate_sha:
+        description: Exact 40-character source SHA from a passing macOS candidate build
+        required: true
+        type: string
+      candidate_run:
+        description: Successful macOS candidate workflow run ID covering both architectures
+        required: true
+        type: string
 concurrency:
   group: sthira-private-beta-draft
   cancel-in-progress: false
@@ -25,4 +28,6 @@ jobs:
       - name: Prepare draft with verified candidate assets
         env:
           GH_TOKEN: ${{ github.token }}
+          STHIRA_CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          STHIRA_CANDIDATE_RUN: ${{ inputs.candidate_run }}
         run: python3 tools/prepare-draft-release.py

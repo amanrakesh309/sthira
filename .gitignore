@@ -118,3 +118,4 @@ tmp/
 /docs/design/visual-audit/
 /gate_reports/
 /fixtures/qa_vault/
+__pycache__/

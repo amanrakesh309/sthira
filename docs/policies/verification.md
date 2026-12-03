@@ -79,6 +79,8 @@ Measure rendered bounds, text anchors, overflow, actual contrast pairs, and keyb
 
 ## Commands and repair discipline
 
+Master integration combines the platform fixes without enabling development-only workflows in public beta. Validate the combined source on Linux and macOS before pushing master; local Mac execution does not certify Linux. Master and pull-request CI must exercise native tests, both renderer profiles and beta command gates. Candidate packaging never grants public-release approval.
+
 Discover scripts/tooling first. In the actual UI package run `npm test` and `npm run build`. From the root run `cargo test --workspace`, available phase gates (inspect xtask mapping; currently 1–7 and 9), `cargo clippy --workspace -- -D warnings`, `cargo fmt --all -- --check`, and `git diff --check` as appropriate. Do not invent a lint script or treat whitespace validation as Clippy/rustfmt.
 
 Record unavailable tools separately. Run timing-sensitive frozen Rust checks without unrelated heavy builds; retain an initial timing failure and subsequent retests rather than silently discarding it. A provider-injecting fake test is deterministic evidence only.

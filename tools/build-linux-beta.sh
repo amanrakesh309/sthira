@@ -18,6 +18,11 @@ for beta_arg in "$@"; do
     *) echo "Unknown option: $beta_arg" >&2; exit 2 ;;
   esac
 done
+beta_cli=(cargo tauri)
+if [[ -n "${STHIRA_TAURI_CLI:-}" ]]; then
+  [[ -x "$STHIRA_TAURI_CLI" ]] || { echo 'STHIRA_TAURI_CLI must name an executable Tauri CLI.' >&2; exit 2; }
+  beta_cli=("$STHIRA_TAURI_CLI")
+fi
 
 if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
   echo 'The initial beta build is verified only for Linux x86_64.' >&2
@@ -36,7 +41,7 @@ export VITE_STHIRA_PUBLIC_BETA=1
 beta_started="$(date +%s)"
 npm ci --prefix crates/sthira-desktop/ui "${beta_npm_args[@]}"
 cd crates/sthira-desktop
-cargo tauri build --ci --config tauri.beta.conf.json --features public-beta "${beta_tauri_args[@]}" -- "${beta_cargo_args[@]}"
+"${beta_cli[@]}" build --ci --config tauri.beta.conf.json --features public-beta "${beta_tauri_args[@]}" -- "${beta_cargo_args[@]}"
 cd "$beta_root"
 
 python3 - "$beta_root" "$beta_profile" "$beta_started" <<'PY'

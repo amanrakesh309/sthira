@@ -1,0 +1,129 @@
+name: Desktop validation
+on:
+  workflow_dispatch:
+  push:
+    branches: [master, codex/master-integration]
+  pull_request:
+    branches: [master]
+permissions:
+  contents: read
+concurrency:
+  group: desktop-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+      - name: Install Linux desktop and speech build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config cmake ninja-build clang libclang-dev libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev dbus-x11 xvfb fonts-dejavu-core
+      - name: Set up Rust and native toolchain
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal --component rustfmt --component clippy
+          rustup default 1.99.0
+          cmake --version
+          clang --version
+          npm install --prefix "$RUNNER_TEMP/sthira-tauri-cli" --no-audit --no-fund @tauri-apps/cli@2.12.3
+          echo "STHIRA_TAURI_CLI=$RUNNER_TEMP/sthira-tauri-cli/node_modules/.bin/tauri" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/sthira-tauri-cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: native-cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: desktop-validation-v1-${{ runner.os }}-${{ runner.arch }}-rust1.99.0-${{ hashFiles('Cargo.lock') }}
+      - name: Test release tooling
+        run: python3 -m unittest discover -s tools/tests
+      - name: Install and test the interface
+        working-directory: crates/sthira-desktop/ui
+        run: |
+          npm ci
+          npm test 2>&1 | tee "$RUNNER_TEMP/sthira-ui.log"
+          npm run build
+      - name: Test native workspace with disposable fixtures
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a dbus-run-session -- cargo test --workspace --locked 2>&1 | tee "$RUNNER_TEMP/sthira-rust.log"
+          else
+            cargo test --workspace --locked 2>&1 | tee "$RUNNER_TEMP/sthira-rust.log"
+          fi
+      - name: Verify phase gates and code quality
+        run: |
+          for phase in 1 2 3 4 5 6 7 9; do cargo run --locked -p xtask -- gate "$phase"; done
+          cargo clippy --workspace --locked -- -D warnings
+          cargo fmt --all -- --check
+          git diff --check
+      - name: Build development executable
+        working-directory: crates/sthira-desktop
+        env:
+          VITE_STHIRA_PUBLIC_BETA: '0'
+          MACOSX_DEPLOYMENT_TARGET: '15.0'
+        run: '"$STHIRA_TAURI_CLI" build --debug --ci --no-bundle -- --locked 2>&1 | tee "$RUNNER_TEMP/sthira-dev-build.log"'
+      - name: Verify native beta command gates
+        run: cargo test -p sthira-desktop --locked --features public-beta release_profile::tests --lib
+      - name: Build beta interface
+        working-directory: crates/sthira-desktop/ui
+        env:
+          VITE_STHIRA_PUBLIC_BETA: '1'
+        run: npm run build
+      - name: Build macOS beta executable
+        if: runner.os == 'macOS'
+        working-directory: crates/sthira-desktop
+        env:
+          VITE_STHIRA_PUBLIC_BETA: '1'
+          MACOSX_DEPLOYMENT_TARGET: '15.0'
+        run: '"$STHIRA_TAURI_CLI" build --debug --ci --no-bundle --features public-beta -- --locked 2>&1 | tee "$RUNNER_TEMP/sthira-beta-build.log"'
+      - name: Build Linux beta package
+        if: runner.os == 'Linux'
+        run: bash tools/build-linux-beta.sh --debug 2>&1 | tee "$RUNNER_TEMP/sthira-beta-build.log"
+      - name: Expose bounded synthetic failure diagnostics
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import os, pathlib
+          # No model credentials or owner vaults are available in this workflow.
+          for path in sorted(pathlib.Path(os.environ['RUNNER_TEMP']).glob('sthira-*.log')):
+              with path.open('rb') as stream:
+                  stream.seek(max(0, path.stat().st_size - 10000))
+                  message = path.name + '\n' + stream.read().decode('utf-8', 'replace')
+              message = message.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              print('::error::' + message)
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: runner.os == 'Linux'
+        with:
+          name: sthira-linux-validation-candidate
+          path: target/beta/linux/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: ${{ success() && steps.native-cache.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: desktop-validation-v1-${{ runner.os }}-${{ runner.arch }}-rust1.99.0-${{ hashFiles('Cargo.lock') }}

@@ -6,6 +6,10 @@ macOS 15. Build Apple silicon and Intel separately on native Macs. Windows is de
 
 ## Build and CI
 
+`Desktop validation` runs on master, master pull requests and the integration branch. It checks the interface, native workspace, phase gates, code quality and both development/beta profiles on Linux and Apple silicon. The separate macOS candidate workflow also builds and validates native Apple-silicon and Intel packages. Both workflows use read-only repository permissions and explicitly check the CMake/Clang speech toolchain.
+
+Draft preparation is manual. Select the exact 40-character candidate source SHA and successful macOS candidate workflow run ID in **Prepare private beta draft**. Both architecture jobs and their source/checksums must match. The tool does not reuse a hardcoded old run, publish the draft, or replace assets from an existing draft targeting a different source. Review an existing draft separately before changing its candidate.
+
 Install Xcode command-line tools, Rust/Cargo, Node/npm, CMake, libclang (provided by Xcode), and Tauri CLI 2.12.3. The desktop binary now links the local speech runtime; speech UI remains development-only. From the repository root:
 
 ```sh
@@ -34,10 +38,9 @@ then verifies DMG integrity, copies the app from a read-only mount, checks its s
 architecture, launches the copied executable with an isolated empty vault, and checks packaged MCP
 entry denial. It retains candidates and `validation.json` for seven days. These process/database
 checks do not establish WebView rendering, Finder/Gatekeeper acceptance or interactive save/quit.
-It does not publish or provision signing credentials. Pushes to the dedicated
-`codex/macos-public-beta-validation` branch start validation without
-changing the default branch. Manual dispatch is also supported once GitHub registers the workflow
-on the default branch. Superseded validation runs are cancelled; artifacts are test candidates only.
+It does not publish or provision signing credentials. Master, its pull requests and the
+`codex/master-integration` / `codex/macos-public-beta-validation` branches trigger candidate checks.
+Manual dispatch is also supported. Superseded validation runs are cancelled; artifacts are test candidates only.
 
 To validate an existing clean candidate on a Mac, run `bash tools/validate-macos-beta.sh`
 (or add `--debug` for a debug candidate). The validator requires a candidate built from the current

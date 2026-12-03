@@ -4,16 +4,14 @@ import hashlib
 import io
 import json
 import os
+import re
 from pathlib import Path
 import urllib.parse
 import urllib.request
 import zipfile
 
 REPOSITORY = "amanrakesh309/sthira"
-SOURCE = "32861173c542f3bc4f03a0f400fc94d82ca5e506"
-RUN = 46279753527
 TAG = "v0.1.0-beta.1"
-MARKER = f"<!-- sthira-private-draft:{SOURCE} -->"
 API = f"https://api.github.com/repos/{REPOSITORY}"
 
 
@@ -30,7 +28,17 @@ def require(ok, message):
         raise RuntimeError(message)
 
 
+def candidate_selection(env):
+    source = env.get("STHIRA_CANDIDATE_SHA", "")
+    run = env.get("STHIRA_CANDIDATE_RUN", "")
+    require(bool(re.fullmatch(r"[0-9a-f]{40}", source)), "Select an exact candidate commit SHA.")
+    require(bool(re.fullmatch(r"[1-9][0-9]*", run)), "Select a positive candidate run ID.")
+    return source, int(run)
+
+
 def main():
+    source, candidate_run = candidate_selection(os.environ)
+    marker = f"<!-- sthira-private-draft:{source} -->"
     require(os.environ.get("GITHUB_REPOSITORY") == REPOSITORY, "Unexpected repository.")
     token = os.environ["GH_TOKEN"]
     opener = urllib.request.build_opener(ArtifactRedirect())
@@ -49,13 +57,13 @@ def main():
             result = response.read()
         return result if binary and method == "GET" else json.loads(result)
 
-    run = request(f"{API}/actions/runs/{RUN}")
-    require(run["head_sha"] == SOURCE and run["conclusion"] == "success", "Candidate run is not a passing exact source build.")
-    jobs = request(f"{API}/actions/runs/{RUN}/jobs?per_page=100")["jobs"]
+    run = request(f"{API}/actions/runs/{candidate_run}")
+    require(run["head_sha"] == source and run["conclusion"] == "success", "Candidate run is not a passing exact source build.")
+    jobs = request(f"{API}/actions/runs/{candidate_run}/jobs?per_page=100")["jobs"]
     require(len(jobs) == 2 and all(job["conclusion"] == "success" for job in jobs), "Both architecture jobs must pass.")
-    artifacts = request(f"{API}/actions/runs/{RUN}/artifacts?per_page=100")["artifacts"]
+    artifacts = request(f"{API}/actions/runs/{candidate_run}/artifacts?per_page=100")["artifacts"]
     require({a["name"] for a in artifacts} == {"sthira-macos-arm64-candidate", "sthira-macos-x86_64-candidate"}, "Expected both native artifacts.")
-    notes = Path("docs/release/draft-notes.md").read_text().partition("\n")[2].strip() + "\n\n" + MARKER
+    notes = Path("docs/release/draft-notes.md").read_text().partition("\n")[2].strip() + "\n\n" + marker
     uploads = {}
     for artifact in artifacts:
         require(not artifact["expired"], "Candidate artifact expired. Rebuild before preparing the draft.")
@@ -70,8 +78,8 @@ def main():
                 return matches[0], json.loads(zipped.read(matches[0]))
             manifest_path, manifest = report("candidate.json")
             _, validation = report("validation.json")
-            require(manifest["revision"] == SOURCE and not manifest["dirty"] and manifest["release_profile"] == "personal-public-beta", "Candidate source/profile mismatch.")
-            require(manifest["platform"] == "macos-" + arch and validation["platform"] == manifest["platform"] and validation["revision"] == SOURCE, "Architecture or validation source mismatch.")
+            require(manifest["revision"] == source and not manifest["dirty"] and manifest["release_profile"] == "personal-public-beta", "Candidate source/profile mismatch.")
+            require(manifest["platform"] == "macos-" + arch and validation["platform"] == manifest["platform"] and validation["revision"] == source, "Architecture or validation source mismatch.")
             require(not validation.get("failure") and not validation.get("cleanup_failure") and len(validation["checks"]) >= 4 and all(v == "PASS" for v in validation["checks"].values()), "Package validation failed.")
             require(validation["public_release_approved"] is False, "This action prepares test candidates only.")
             prefix = str(Path(manifest_path).parent)
@@ -91,11 +99,11 @@ def main():
     releases = request(f"{API}/releases?per_page=100")
     matches = [release for release in releases if release["tag_name"] == TAG]
     require(len(matches) <= 1, "Ambiguous release tag.")
-    payload = {"tag_name": TAG, "target_commitish": SOURCE, "name": "Sthira 0.1.0 beta 1",
+    payload = {"tag_name": TAG, "target_commitish": source, "name": "Sthira 0.1.0 beta 1",
                "body": notes, "draft": True, "prerelease": True, "make_latest": "false"}
     if matches:
         release = matches[0]
-        require(release["draft"] and release["target_commitish"] == SOURCE and MARKER in (release["body"] or ""), "Refusing to alter a published or unrelated release.")
+        require(release["draft"] and release["target_commitish"] == source and marker in (release["body"] or ""), "Refusing to alter a published or unrelated release.")
         release = request(f"{API}/releases/{release['id']}", "PATCH", payload)
     else:
         release = request(f"{API}/releases", "POST", payload)
@@ -117,7 +125,7 @@ def main():
     # This contains only the draft URL/state, not credentials or private project content.
     print("::notice title=Unpublished draft prepared::" + current["html_url"])
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-        summary.write(f"[Open the unpublished draft]({current['html_url']})\n\nDraft: true; pre-release: true; published: no. Candidate source: `{SOURCE}`.\n")
+        summary.write(f"[Open the unpublished draft]({current['html_url']})\n\nDraft: true; pre-release: true; published: no. Candidate source: `{source}`.\n")
 
 
 if __name__ == "__main__":

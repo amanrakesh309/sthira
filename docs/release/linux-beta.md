@@ -9,6 +9,10 @@ candidate, not evidence that Sthira is ready for public distribution. See the
 
 ## Build
 
+Build dependencies include the Tauri GTK/WebKit development packages, D-Bus headers, CMake and Clang/libclang for the bundled speech runtime. Speech controls remain development-only. `Desktop validation` installs these on Ubuntu 24.04 and tests both profiles before building a local beta package. It runs for master, master pull requests and the integration branch.
+
+`STHIRA_TAURI_CLI` may select an executable Tauri CLI (for example, the pinned npm-installed CLI in CI); without it the builder uses `cargo tauri`.
+
 Install the development prerequisites from the [README](../../README.md#prerequisites), including
 Tauri CLI 2, Python 3, `objdump` (binutils) and `dpkg-deb`. From the repository root:
 
@@ -106,6 +110,12 @@ revision/event history and Markdown mirrors. A synthetic legacy provider key mig
 private desktop keyring and remains readable after restart. The upgraded app exposes the connected
 first-use guide.
 
+The gated package was rechecked in an isolated overlay of that Ubuntu VM with fresh app state
+and a private QA keyring. Its runtime dependencies were already installed; this repeat is not a
+second clean operating-system provisioning test. The final package passes offline native capture
+and process restart, a versioned internal-candidate upgrade retaining history/mirrors/credentials,
+and purge retaining every recorded vault-file hash.
+
 Both internal candidates originally declared version 0.1.0, so only the predecessor's Debian Version
 was relabelled to `0.1.0~qa.previous` for this check. Its executable and UI assets were unchanged;
 this is an internal-candidate upgrade, not evidence of upgrading a previous public release.
@@ -125,11 +135,15 @@ and Intel for builds, core tests, Keychain persistence and copied-package integr
 Interactive Mac acceptance and signing/notarization remain open. Windows implementation is deferred.
 
 Both candidate scripts select the [personal public-beta profile](../features/public-beta.md).
-The earlier VM checks above predate these gates and do not certify the new candidate. Re-run
-connected acceptance against the exact package intended for distribution.
+The gated candidate now has the scoped VM acceptance above. Any later runtime/package change
+needs matching validation before distribution.
 
 The gated profile also has a separate Linux host native smoke check with embedded assets and an
 isolated vault: empty startup despite the demo flag, personal-only navigation/Settings, offline
 capture, guarded window close, restart persistence and constrained dark/light rendering. Desktop
-MCP entry modes reject before opening a vault. This is not a new installer/VM acceptance run or
-actual-provider outcome validation.
+MCP entry modes reject before opening a vault. Separate native host checks against the final
+extracted package cover Unicode/image caret regression, image/audio content, reviewed import,
+search/Help, Home/media backup and restore, and both real-model outcomes through a configured
+cloud gateway with source inspection and failed-save recovery. Earlier invalid model responses
+and timeouts remain reliability findings. These host checks are distinct from the offline VM
+journeys and do not certify all providers, assistive technologies or physical GPU/compositor paths.

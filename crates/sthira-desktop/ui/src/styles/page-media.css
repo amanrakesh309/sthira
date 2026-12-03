@@ -4,6 +4,7 @@
 .page-media-tools > button:disabled { opacity:.5;cursor:not-allowed; }
 .page-media { display:block; margin:20px 0;max-width:100%; }
 .page-media img { display:block;max-width:100%;max-height:640px;object-fit:contain;border-radius:var(--sthira-radius-md); }
+.document-editor-image { display:block;max-width:100%;background-size:contain;background-position:left top;background-repeat:no-repeat;border-radius:var(--sthira-radius-md);forced-color-adjust:none; }
 .page-media-audio { padding:16px;border:1px solid var(--sthira-border);border-radius:var(--sthira-radius-lg);background:var(--sthira-surface-muted); }
 .page-media audio { display:block;width:100%;max-width:640px; }
 .page-media-caption { display:block; margin-top:8px;font:400 12px/1.5 var(--sthira-font-ui);color:var(--sthira-text-muted);overflow-wrap:anywhere; }
