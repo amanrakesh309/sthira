@@ -18,7 +18,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, macos-15]
+        # The candidate workflow separately exercises arm64. Avoid a second
+        # arm64 allocation, which can be cancelled by hosted-runner capacity.
+        runner: [ubuntu-24.04, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:

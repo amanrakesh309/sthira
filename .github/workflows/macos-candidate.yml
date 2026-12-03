@@ -7,7 +7,9 @@ on:
     branches: [master]
 concurrency:
   group: macos-candidate-${{ github.ref }}
-  cancel-in-progress: true
+  # Let integration packaging finish and populate its cache before a follow-up
+  # CI-only correction; normal branch/PR runs still cancel superseded work.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/codex/master-integration' }}
 permissions:
   contents: read
 defaults:

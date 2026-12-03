@@ -6,7 +6,7 @@ macOS 15. Build Apple silicon and Intel separately on native Macs. Windows is de
 
 ## Build and CI
 
-`Desktop validation` runs on master, master pull requests and the integration branch. It checks the interface, native workspace, phase gates, code quality and both development/beta profiles on Linux and Apple silicon. The separate macOS candidate workflow also builds and validates native Apple-silicon and Intel packages. Both workflows use read-only repository permissions and explicitly check the CMake/Clang speech toolchain.
+`Desktop validation` runs on master, master pull requests and the integration branch. It checks the interface, native workspace, phase gates, code quality and both development/beta profiles on Linux and Intel macOS. The separate macOS candidate workflow builds and validates native Apple-silicon and Intel packages. Keeping the full suite on Intel avoids competing for a second capacity-limited arm64 runner. Both workflows use read-only repository permissions and explicitly check the CMake/Clang speech toolchain.
 
 Draft preparation is manual. Select the exact 40-character candidate source SHA and successful macOS candidate workflow run ID in **Prepare private beta draft**. Both architecture jobs and their source/checksums must match. The tool does not reuse a hardcoded old run, publish the draft, or replace assets from an existing draft targeting a different source. Review an existing draft separately before changing its candidate.
 
@@ -40,7 +40,7 @@ entry denial. It retains candidates and `validation.json` for seven days. These 
 checks do not establish WebView rendering, Finder/Gatekeeper acceptance or interactive save/quit.
 It does not publish or provision signing credentials. Master, its pull requests and the
 `codex/master-integration` / `codex/macos-public-beta-validation` branches trigger candidate checks.
-Manual dispatch is also supported. Superseded validation runs are cancelled; artifacts are test candidates only.
+Manual dispatch is also supported. Superseded normal branch/PR runs are cancelled; integration packaging finishes before its successor so expensive native compilation can populate the cache. Artifacts are test candidates only.
 
 To validate an existing clean candidate on a Mac, run `bash tools/validate-macos-beta.sh`
 (or add `--debug` for a debug candidate). The validator requires a candidate built from the current
