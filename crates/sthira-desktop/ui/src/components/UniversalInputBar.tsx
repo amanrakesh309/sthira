@@ -51,7 +51,6 @@ interface UniversalInputBarProps {
   onProjectSelect?: (projectId: string) => void;
   onOpenArtifact?: (artifactId: string, projectId?: string | null) => void;
   onRefresh?: () => void;
-  onOpenFlow?: (mode: 'research' | 'plan' | 'capture', initialPrompt?: string) => void;
   onOpenSettings?: () => void;
   projects?: ProjectCardView[];
   /**
@@ -78,7 +77,6 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
   onProjectSelect,
   onOpenArtifact,
   onRefresh,
-  onOpenFlow,
   onOpenSettings,
   projects = [],
   onStartResearch,
@@ -420,8 +418,6 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
   return (
     <div className="universal-input-card">
       <form onSubmit={handleRoute} className="universal-entry" aria-label="Capture or ask">
-        <button type="button" onClick={() => onOpenFlow?.('capture')}
-          aria-label="Add item" className="universal-add"><Plus size={20} /></button>
         <label htmlFor="home-universal-input" className="sr-only">Your thought or question</label>
         <textarea id="home-universal-input" ref={inputRef} rows={2} value={inputVal}
           onChange={(event) => setInputVal(event.target.value)} onKeyDown={handleKeyDown}
