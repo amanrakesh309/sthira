@@ -1,6 +1,20 @@
 //! Real stdio MCP subprocess against a loopback mock of the session service. The MCP transport and
 //! the shared tool surface are exercised here; the service authorization itself is covered by
 //! `sthira-session-service/tests/agent_access_test.rs`.
+#[cfg(target_os = "macos")]
+fn process_arguments(pid: u32) -> Vec<u8> {
+    let output = std::process::Command::new("/bin/ps")
+        .args(["-p", &pid.to_string(), "-o", "command="])
+        .output()
+        .expect("inspect MCP process arguments");
+    assert!(output.status.success(), "MCP process must still be running");
+    output.stdout
+}
+#[cfg(not(target_os = "macos"))]
+fn process_arguments(pid: u32) -> Vec<u8> {
+    std::fs::read(format!("/proc/{pid}/cmdline")).expect("inspect MCP process arguments")
+}
+
 use serde_json::{json, Value};
 use std::{
     io::{BufRead, BufReader, Read as _, Write},
@@ -302,9 +316,7 @@ fn shared_mcp_subprocess_scopes_tools_and_never_exposes_the_credential() {
     assert_eq!(invalid["error"]["code"], -32602);
 
     // The credential is never in the process arguments nor in any MCP output.
-    if let Ok(cmdline) = std::fs::read(format!("/proc/{}/cmdline", mcp.child.id())) {
-        assert!(!String::from_utf8_lossy(&cmdline).contains(token));
-    }
+    assert!(!String::from_utf8_lossy(&process_arguments(mcp.child.id())).contains(token));
     for (_, authorization) in mock.seen.lock().unwrap().iter() {
         assert_eq!(authorization, &format!("bearer {token}"));
     }
@@ -713,8 +725,7 @@ async fn two_accounts_review_and_disconnect_through_real_service_and_mcp() {
     )
     .await;
     assert_eq!(status["permission"], "read");
-    assert!(!std::fs::read(format!("/proc/{}/cmdline", mcp.child.id()))
-        .unwrap()
+    assert!(!process_arguments(mcp.child.id())
         .windows(credential.len())
         .any(|window| window == credential.as_bytes()));
     drop(mcp);

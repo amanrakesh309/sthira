@@ -476,3 +476,12 @@ describe('🧭 Explore & Plan Hub', () => {
     });
   });
 });
+
+it('opens a recent research page through a named keyboard action', async () => {
+  installMocks();
+  const open=vi.fn(),user=userEvent.setup();
+  render(<ExplorePlanView onOpenArtifact={open}/>);
+  const action=await screen.findByRole('button',{name:'Open Research: Zero-Copy Serialization in Rust'});
+  action.focus();await user.keyboard('{Enter}');
+  expect(open).toHaveBeenCalledWith('note-res-1','p1');
+});

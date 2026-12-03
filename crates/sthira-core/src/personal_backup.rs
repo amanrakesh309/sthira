@@ -222,6 +222,8 @@ fn schema_inventory(conn: &Connection) -> Result<(), CoreError> {
         if !TABLES.contains(&name.as_str())
             && name != "vault_meta"
             && name != "external_events"
+            && name != "external_tool_connections"
+            && name != "agent_tool_grants"
             && !name.starts_with("sqlite_")
             && !name.starts_with("artifacts_fts")
         {
@@ -553,7 +555,7 @@ impl PersonalBackup {
         db::migrations::run_migrations(&mut conn)?;
         let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if version != self.payload.schema_version
-            && !(version == 31 && self.payload.schema_version == 30)
+            && !(version == 32 && (30..=31).contains(&self.payload.schema_version))
         {
             return Err(invalid("This backup needs a Sthira version with the same database schema. No destination was published."));
         }
@@ -678,10 +680,27 @@ fn publish_directory(source: &Path, destination: &Path) -> Result<(), CoreError>
     }
     Ok(())
 }
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+fn publish_directory(source: &Path, destination: &Path) -> Result<(), CoreError> {
+    use std::os::unix::ffi::OsStrExt;
+    let source = std::ffi::CString::new(source.as_os_str().as_bytes())
+        .map_err(|_| invalid("Invalid staging path."))?;
+    let destination = std::ffi::CString::new(destination.as_os_str().as_bytes())
+        .map_err(|_| invalid("Invalid destination path."))?;
+    // Darwin's exclusive rename is atomic and refuses an existing destination,
+    // including an empty directory created after the preview. Fail closed on
+    // volumes without this operation; a check-then-rename fallback could replace data.
+    let code =
+        unsafe { libc::renamex_np(source.as_ptr(), destination.as_ptr(), libc::RENAME_EXCL) };
+    if code != 0 {
+        return Err(invalid("Could not publish the restored vault. The destination may exist or be unavailable; existing work was kept."));
+    }
+    Ok(())
+}
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn publish_directory(_source: &Path, _destination: &Path) -> Result<(), CoreError> {
     Err(invalid(
-        "Atomic personal restore is currently available on Linux.",
+        "Atomic personal restore is currently available on Linux and macOS.",
     ))
 }
 impl Engine {
@@ -795,7 +814,7 @@ impl Engine {
             safe_relative(&path, false)?;
             let mut options = fs::OpenOptions::new();
             options.read(true);
-            #[cfg(target_os = "linux")]
+            #[cfg(unix)]
             {
                 use std::os::unix::fs::OpenOptionsExt;
                 options.custom_flags(libc::O_NOFOLLOW);
@@ -855,7 +874,7 @@ impl Engine {
     }
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
 mod tests {
     use super::*;
     use std::sync::Arc;
@@ -1277,7 +1296,7 @@ mod tests {
     }
 
     #[test]
-    fn schema_30_personal_backups_restore_into_schema_31_with_empty_outcome_history() {
+    fn schema_30_personal_backups_restore_into_current_schema_with_empty_outcome_history() {
         let root = tempfile::tempdir().unwrap();
         let e = engine(&root.path().join("source"));
         let mut b = e.create_personal_backup(None).unwrap();
@@ -1297,7 +1316,7 @@ mod tests {
                 .unwrap()
                 .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
                 .unwrap(),
-            31
+            32
         );
         assert_eq!(
             restored
@@ -1522,5 +1541,24 @@ mod tests {
         assert!(b.restore(&parent.join("restored"), None).is_err());
         fs::set_permissions(&parent, fs::Permissions::from_mode(0o700)).unwrap();
         assert_eq!(fs::read_dir(&parent).unwrap().count(), 0);
+    }
+    #[test]
+    fn schema_31_backup_restores_without_reactivating_external_tool_connections() {
+        let root = tempfile::tempdir().unwrap();
+        let e = engine(&root.path().join("source"));
+        e.db().writer().execute("INSERT INTO external_tool_connections(id,name,config_json,enabled,revision) VALUES('private-tool','Private tool','{}',1,1)",[]).unwrap();
+        let mut backup = e.create_personal_backup(None).unwrap();
+        assert!(!backup
+            .payload
+            .tables
+            .iter()
+            .any(|table| table.name == "external_tool_connections"
+                || table.name == "agent_tool_grants"));
+        backup.payload.schema_version = 31;
+        resign(&mut backup);
+        let destination = root.path().join("restored");
+        backup.restore(&destination, None).unwrap();
+        let restored = engine(&destination);
+        assert!(restored.tool_connections().unwrap().is_empty());
     }
 }

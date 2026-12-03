@@ -4,7 +4,6 @@ import {
   Search,
   SlidersHorizontal,
   Maximize2,
-  MoreHorizontal,
   ExternalLink,
   Info,
   Check,
@@ -1057,13 +1056,6 @@ export const GraphView: React.FC<GraphViewProps> = ({
             <RotateCcw className="w-4 h-4" />
           </button>
 
-          <button
-            type="button"
-            title="More Options"
-            className="graph-btn-icon"
-          >
-            <MoreHorizontal className="w-4 h-4" />
-          </button>
         </div>
       </div>
 
@@ -1195,13 +1187,15 @@ export const GraphView: React.FC<GraphViewProps> = ({
             >
               −
             </button>
-            <span
+            <button
+              type="button"
               onClick={resetZoom}
+              aria-label="Reset zoom to 100%"
               title="Reset to 100%"
               className="graph-zoom-text"
             >
               {Math.round(zoomScale * 100)}%
-            </span>
+            </button>
             <button
               type="button"
               onClick={zoomIn}
@@ -1223,7 +1217,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
           </button>
 
           {/* Minimap Preview Card */}
-          <div
+          <button
+            type="button"
+            aria-label="Fit graph using minimap"
             className="graph-minimap"
             title="Minimap Radar View"
             onClick={fitToView}
@@ -1233,7 +1229,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
               width={100}
               height={68}
             />
-          </div>
+          </button>
         </div>
       </div>
     </div>

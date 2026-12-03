@@ -1,56 +1,29 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowLeft,
   ArrowRight,
-  ArrowUp,
   ArrowUpRight,
   BookOpen,
   ChevronDown,
-  Columns2,
   FileText,
   Folder,
   FolderPlus,
   Layers,
   LayoutGrid,
   Plus,
-  Rows2,
   Search,
-  Settings2,
   SlidersHorizontal,
-  Trash2,
 } from 'lucide-react';
 import {
   defaultHomeLayout,
   getHomeLayout,
-  saveHomeLayout,
   type HomeBlock,
   type HomeBlockView,
-  type HomeLayout,
   type HomeLayoutView,
 } from '../api/homeLayout';
-import {
-  addBlockToRows,
-  combineWithNextRow,
-  countHomeBlocks,
-  HomeAddBlockDialog,
-  HomeCustomizingBar,
-  MAX_HOME_BLOCKS,
-  MAX_HOME_ROWS,
-  moveBlockHorizontal,
-  moveBlockVertical,
-  moveRow,
-  removeBlock,
-  stackRow,
-} from './HomeCustomizer';
 import { UniversalInputBar } from './UniversalInputBar';
 import { Button } from './ui';
 import { isPublicBeta, spatialCanvasEnabled } from '../releaseProfile';
-import {
-  animateFlipGroup,
-  captureFlipRects,
-  useCreatedHighlight,
-} from '../utils/motion';
+import { useCreatedHighlight } from '../utils/motion';
 import type {
   HomeStateView,
   OperationalMode,
@@ -104,7 +77,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onStartPlan,
   onStartFirstUse,
   onOpenObjectCollection,
-  registerBeforeLeave,
   loadStatus = 'ready',
 }) => {
   const [layoutView, setLayoutView] = useState<HomeLayoutView>({
@@ -114,50 +86,30 @@ export const HomeView: React.FC<HomeViewProps> = ({
   });
   const [vaultGeneration, setVaultGeneration] = useState(0);
   const [layoutLoading, setLayoutLoading] = useState(true);
-  const [layoutReady, setLayoutReady] = useState(false);
   const [layoutError, setLayoutError] = useState('');
-  const [draft, setDraft] = useState<HomeLayout | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [editError, setEditError] = useState('');
-  const [pickerTargetRow, setPickerTargetRow] = useState<number | null | undefined>(undefined);
-  const [draftLabels, setDraftLabels] = useState<Map<string, string>>(() => new Map());
-
   const epoch = useRef(0);
-  const savingRef = useRef(false);
-  const draftRef = useRef<HomeLayout | null>(null);
-  draftRef.current = draft;
   const captureDraftRef = useRef<{ text: string; mode: OperationalMode }>({
     text: '',
     mode: 'capture',
   });
   const didMountHomeState = useRef(false);
   const prevHomeStateRef = useRef(homeState);
-  const rowsContainerRef = useRef<HTMLFieldSetElement>(null);
-  const pendingFlipRectsRef = useRef<Map<string, DOMRect> | null>(null);
-  const [recentAddedBlockId, markAddedBlock] = useCreatedHighlight();
+  const [recentAddedBlockId] = useCreatedHighlight();
 
   const savedLayout = layoutView.state.layout;
-  const activeLayout = draft ?? savedLayout;
-  const isCustomizing = draft !== null;
+  const activeLayout = savedLayout;
 
-  const refreshLayout = useCallback(async (replaceDraft = false) => {
+  const refreshLayout = useCallback(async () => {
     const request = ++epoch.current;
     setLayoutLoading(true);
     setLayoutError('');
-    setEditError('');
     try {
       const value = await getHomeLayout();
       if (request !== epoch.current) return;
       setLayoutView(value);
-      setLayoutReady(true);
-      if (replaceDraft) {
-        setDraft(structuredClone(value.state.layout));
-      }
-      setEditError('');
     } catch (error) {
       if (request === epoch.current) {
         setLayoutError(String(error));
-        setLayoutReady(false);
       }
     } finally {
       if (request === epoch.current) setLayoutLoading(false);
@@ -172,23 +124,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
         state: { revision: 0, layout: defaultHomeLayout() },
         blocks: [],
       });
-      setDraft(null);
-      setPickerTargetRow(undefined);
-      setSaving(false);
-      savingRef.current = false;
       captureDraftRef.current = { text: '', mode: 'capture' };
       setVaultGeneration(current => current + 1);
       void refreshLayout();
     };
     const refreshObjects = () => {
-      if (!draftRef.current) void refreshLayout();
+      void refreshLayout();
     };
     window.addEventListener('sthira:vault-reset', reset);
     window.addEventListener('sthira:refresh_objects', refreshObjects);
+    window.addEventListener('sthira:home-layout-changed', refreshObjects);
     return () => {
       epoch.current++;
       window.removeEventListener('sthira:vault-reset', reset);
       window.removeEventListener('sthira:refresh_objects', refreshObjects);
+      window.removeEventListener('sthira:home-layout-changed', refreshObjects);
     };
   }, [refreshLayout]);
 
@@ -200,53 +150,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
     if (prevHomeStateRef.current !== homeState) {
       prevHomeStateRef.current = homeState;
-      if (!draftRef.current) void refreshLayout();
+      void refreshLayout();
     }
   }, [homeState, refreshLayout]);
-
-  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(savedLayout);
-  useEffect(() => {
-    registerBeforeLeave?.(async () => {
-      if (savingRef.current || dirty) {
-        setEditError(
-          'Save or cancel your Home customization before leaving. Your edits are still open.',
-        );
-        return false;
-      }
-      return true;
-    });
-    return () => registerBeforeLeave?.(null);
-  }, [dirty, registerBeforeLeave]);
-
-  const cancelCustomizer = () => {
-    if (savingRef.current) return;
-    setDraft(null);
-    setPickerTargetRow(undefined);
-    setEditError('');
-    void refreshLayout();
-  };
-
-  const persistLayout = async () => {
-    if (!draft || savingRef.current || !layoutReady || layoutLoading) return;
-    const request = epoch.current;
-    savingRef.current = true;
-    setSaving(true);
-    setEditError('');
-    try {
-      const result = await saveHomeLayout(layoutView.vault_id, layoutView.state.revision, draft);
-      if (request !== epoch.current) return;
-      setLayoutView(result);
-      setDraft(null);
-      setPickerTargetRow(undefined);
-    } catch (error) {
-      if (request === epoch.current) setEditError(String(error));
-    } finally {
-      if (request === epoch.current) {
-        savingRef.current = false;
-        setSaving(false);
-      }
-    }
-  };
 
   const [isNewMenuOpen, setIsNewMenuOpen] = useState(false);
   const newMenuRef = useRef<HTMLDivElement>(null);
@@ -476,7 +382,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   ) => {
     const resolved = resolveBlockView(block.id);
     const detail = resolved?.kind === 'item' ? resolved : undefined;
-    const hintTitle = draftLabels.get(block.id);
+    const hintTitle = undefined;
     const title = block.label || detail?.title || hintTitle || 'Unavailable item';
     const deferred = isPublicBeta() && detail?.is_object;
     const unavailable = !detail?.available || deferred;
@@ -538,7 +444,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     const detail = resolved?.kind === 'object_list' ? resolved : undefined;
     const beta = isPublicBeta();
     const heading =
-      block.label || detail?.type_name || draftLabels.get(block.id) || 'Object collection';
+      block.label || detail?.type_name || 'Object collection';
     return (
       <section className="home-object-list-card" aria-label={heading}>
         <div className="home-object-list-header">
@@ -619,52 +525,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
   };
 
-  const updateDraft = useCallback(
-    (updater: (current: HomeLayout) => HomeLayout, animateMove = false) => {
-      if (savingRef.current || layoutLoading || !layoutReady) return;
-      if (animateMove) {
-        pendingFlipRectsRef.current = captureFlipRects(
-          rowsContainerRef.current,
-          '[data-home-block]',
-          'data-home-block',
-        );
-      }
-      setEditError('');
-      setDraft((current) => (current ? updater(current) : current));
-    },
-    [layoutLoading, layoutReady],
-  );
-
-  useLayoutEffect(() => {
-    const rects = pendingFlipRectsRef.current;
-    if (!rects) return;
-    pendingFlipRectsRef.current = null;
-    return animateFlipGroup(rowsContainerRef.current, '[data-home-block]', 'data-home-block', rects);
-  }, [draft]);
-
-  const totalBlocks = countHomeBlocks(activeLayout.rows);
-
   return (
-    <div className="sthira-home" data-home-customizing={isCustomizing ? 'true' : 'false'}>
+    <div className="sthira-home" aria-busy={layoutLoading}>
       <header className="home-toolbar" aria-label="Home actions">
         <span className="home-location">Workspace / Home</span>
         <div className="home-toolbar-actions">
-          <Button
-            type="button"
-            disabled={layoutLoading || isCustomizing}
-            icon={<Settings2 size={16} />}
-            onClick={() => {
-              setEditError('');
-              setDraft(structuredClone(savedLayout));
-            }}
-          >
-            Customize Home
-          </Button>
-          {onStartFirstUse && (
-            <Button type="button" onClick={onStartFirstUse}>
-              First outcome guide
-            </Button>
-          )}
           <Button
             type="button"
             data-testid="home-model-chip"
@@ -717,20 +582,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </header>
 
       <div className="home-content">
-        {isCustomizing ? (
-          <HomeCustomizingBar
-            draft={draft}
-            canSave={layoutReady}
-            saving={saving}
-            loading={layoutLoading}
-            error={editError || layoutError}
-            onAddSection={() => setPickerTargetRow(null)}
-            onReset={() => setDraft(defaultHomeLayout())}
-            onCancel={cancelCustomizer}
-            onSave={() => void persistLayout()}
-            onReload={() => void refreshLayout(true)}
-          />
-        ) : (
+        {(
           layoutError && (
             <div className="home-layout-error">
               <p role="alert">
@@ -744,35 +596,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         )}
 
         <section className="home-hero" aria-labelledby="home-title">
-          {isCustomizing ? (
-            <div className="home-hero-editor">
-              <label>
-                Home title
-                <input
-                  disabled={saving || layoutLoading || !layoutReady}
-                  aria-label="Home title"
-                  maxLength={100}
-                  value={draft.title}
-                  onChange={(e) =>
-                    updateDraft((cur) => ({ ...cur, title: e.target.value }))
-                  }
-                />
-              </label>
-              <label>
-                Description (optional)
-                <input
-                  disabled={saving || layoutLoading || !layoutReady}
-                  aria-label="Home description"
-                  maxLength={240}
-                  placeholder="Optional short note under your Home heading"
-                  value={draft.description}
-                  onChange={(e) =>
-                    updateDraft((cur) => ({ ...cur, description: e.target.value }))
-                  }
-                />
-              </label>
-            </div>
-          ) : (
+          {(
             <>
               <h1 id="home-title">{activeLayout.title}</h1>
               {activeLayout.description && (
@@ -798,97 +622,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </p>
         )}
 
-        <fieldset ref={rowsContainerRef} key={vaultGeneration} className="home-rows" data-testid="home-rows" disabled={isCustomizing && (saving || layoutLoading || !layoutReady)} aria-label="Home layout">
-          {activeLayout.rows.map((row, rowIndex) => !isCustomizing && row.hidden ? null : (
+        <fieldset key={vaultGeneration} className="home-rows" data-testid="home-rows"  aria-label="Home layout">
+          {activeLayout.rows.map((row) => row.hidden ? null : (
             <div
               key={row.id}
               className="home-row"
               data-home-row={row.id}
               data-columns={row.blocks.length}
             >
-              {isCustomizing && (
-                <div className="home-row-controls" role="region" aria-label={`Row ${rowIndex + 1} arrangement`}>
-                  <label className="home-row-visibility"><input type="checkbox" aria-label={`Show row ${rowIndex + 1} on Home`} checked={!row.hidden} onChange={event => {
-                    const hidden = !event.target.checked;
-                    updateDraft(cur => ({...cur, rows:cur.rows.map(r => r.id === row.id ? {...r, hidden} : r)}));
-                  }}/>Show on Home</label>
-                  <span className="home-row-badge">
-                    Row {rowIndex + 1} · {row.blocks.length === 2 ? 'Two columns' : 'Full width'}
-                  </span>
-                  <div className="home-row-buttons">
-                    {row.blocks.length === 2 && (
-                      <button
-                        type="button"
-                        className="home-row-action"
-                        disabled={activeLayout.rows.length >= MAX_HOME_ROWS}
-                        onClick={() =>
-                          updateDraft((cur) => ({
-                            ...cur,
-                            rows: stackRow(cur.rows, rowIndex),
-                          }), true)
-                        }
-                      >
-                        <Rows2 size={14} /> Stack
-                      </button>
-                    )}
-                    {row.blocks.length === 1 &&
-                      activeLayout.rows[rowIndex + 1]?.blocks.length === 1 && !!row.hidden === !!activeLayout.rows[rowIndex + 1]?.hidden && (
-                        <button
-                          type="button"
-                          className="home-row-action"
-                          onClick={() =>
-                            updateDraft((cur) => ({
-                              ...cur,
-                              rows: combineWithNextRow(cur.rows, rowIndex),
-                            }), true)
-                          }
-                        >
-                          <Columns2 size={14} /> Two columns
-                        </button>
-                      )}
-                    {row.blocks.length === 1 && totalBlocks < MAX_HOME_BLOCKS && (
-                      <button
-                        type="button"
-                        className="home-row-action"
-                        onClick={() => setPickerTargetRow(rowIndex)}
-                      >
-                        <Plus size={14} /> Add item
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="home-icon-ctrl"
-                      aria-label={`Move row ${rowIndex + 1} up`}
-                      disabled={rowIndex === 0}
-                      onClick={() =>
-                        updateDraft((cur) => ({
-                          ...cur,
-                          rows: moveRow(cur.rows, rowIndex, rowIndex - 1),
-                        }), true)
-                      }
-                    >
-                      <ArrowUp size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      className="home-icon-ctrl"
-                      aria-label={`Move row ${rowIndex + 1} down`}
-                      disabled={rowIndex === activeLayout.rows.length - 1}
-                      onClick={() =>
-                        updateDraft((cur) => ({
-                          ...cur,
-                          rows: moveRow(cur.rows, rowIndex, rowIndex + 1),
-                        }), true)
-                      }
-                    >
-                      <ArrowDown size={14} />
-                    </button>
-                  </div>
-                </div>
-              )}
 
               <div className="home-row-grid">
-                {row.blocks.map((block, blockIndex) => (
+                {row.blocks.map((block) => (
                   <div
                     key={block.id}
                     className="home-block sthira-motion-reveal"
@@ -896,159 +640,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     data-block-kind={block.kind}
                     data-just-created={recentAddedBlockId === block.id ? 'true' : undefined}
                   >
-                    {isCustomizing && (
-                      <div className="home-block-controls">
-                        <div className="home-block-edit-meta">
-                          {(block.kind === 'item' || block.kind === 'object_list') && (
-                            <input
-                              className="home-block-label-input"
-                              aria-label={`Label for block ${blockIndex + 1} in row ${rowIndex + 1}`}
-                              maxLength={100}
-                              placeholder="Optional section label"
-                              value={block.label}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                updateDraft((cur) => ({
-                                  ...cur,
-                                  rows: cur.rows.map((r, rIdx) =>
-                                    rIdx === rowIndex
-                                      ? {
-                                          ...r,
-                                          blocks: r.blocks.map((b, bIdx) =>
-                                            bIdx === blockIndex &&
-                                            (b.kind === 'item' || b.kind === 'object_list')
-                                              ? { ...b, label: val }
-                                              : b,
-                                          ),
-                                        }
-                                      : r,
-                                  ),
-                                }));
-                              }}
-                            />
-                          )}
-                          {block.kind === 'object_list' && (
-                            <select
-                              className="home-block-limit-select"
-                              aria-label={`Items shown for ${block.label || 'object list'} in row ${rowIndex + 1}`}
-                              value={block.limit}
-                              onChange={(e) => {
-                                const limit = Number(e.target.value);
-                                updateDraft((cur) => ({
-                                  ...cur,
-                                  rows: cur.rows.map((r, rIdx) =>
-                                    rIdx === rowIndex
-                                      ? {
-                                          ...r,
-                                          blocks: r.blocks.map((b, bIdx) =>
-                                            bIdx === blockIndex && b.kind === 'object_list'
-                                              ? { ...b, limit }
-                                              : b,
-                                          ),
-                                        }
-                                      : r,
-                                  ),
-                                }));
-                              }}
-                            >
-                              <option value={3}>3 items</option>
-                              <option value={5}>5 items</option>
-                              <option value={8}>8 items</option>
-                            </select>
-                          )}
-                          {block.kind !== 'item' && block.kind !== 'object_list' && (
-                            <span className="home-block-kind-label">
-                              {block.kind === 'capture'
-                                ? 'Capture and ask'
-                                : block.kind === 'projects'
-                                  ? 'Your projects'
-                                  : 'Recent work'}
-                            </span>
-                          )}
-                        </div>
-                        <div className="home-block-buttons">
-                          {row.blocks.length === 2 && (
-                            <>
-                              <button
-                                type="button"
-                                className="home-icon-ctrl"
-                                title="Move left"
-                                aria-label={`Move column ${blockIndex + 1} left in row ${rowIndex + 1}`}
-                                disabled={blockIndex === 0}
-                                onClick={() =>
-                                  updateDraft((cur) => ({
-                                    ...cur,
-                                    rows: moveBlockHorizontal(cur.rows, rowIndex, blockIndex, -1),
-                                  }), true)
-                                }
-                              >
-                                <ArrowLeft size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                className="home-icon-ctrl"
-                                title="Move right"
-                                aria-label={`Move column ${blockIndex + 1} right in row ${rowIndex + 1}`}
-                                disabled={blockIndex === 1}
-                                onClick={() =>
-                                  updateDraft((cur) => ({
-                                    ...cur,
-                                    rows: moveBlockHorizontal(cur.rows, rowIndex, blockIndex, 1),
-                                  }), true)
-                                }
-                              >
-                                <ArrowRight size={14} />
-                              </button>
-                            </>
-                          )}
-                          <button
-                            type="button"
-                            className="home-icon-ctrl"
-                            title="Move up"
-                            aria-label={`Move block ${blockIndex + 1} up from row ${rowIndex + 1}`}
-                            disabled={rowIndex === 0 || !!row.hidden !== !!activeLayout.rows[rowIndex - 1]?.hidden || (activeLayout.rows.length >= MAX_HOME_ROWS && row.blocks.length === 2 && activeLayout.rows[rowIndex - 1]?.blocks.length === 2)}
-                            onClick={() =>
-                              updateDraft((cur) => ({
-                                ...cur,
-                                rows: moveBlockVertical(cur.rows, rowIndex, blockIndex, -1),
-                              }), true)
-                            }
-                          >
-                            <ArrowUp size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            className="home-icon-ctrl"
-                            title="Move down"
-                            aria-label={`Move block ${blockIndex + 1} down from row ${rowIndex + 1}`}
-                            disabled={rowIndex === activeLayout.rows.length - 1 || !!row.hidden !== !!activeLayout.rows[rowIndex + 1]?.hidden || (activeLayout.rows.length >= MAX_HOME_ROWS && row.blocks.length === 2 && activeLayout.rows[rowIndex + 1]?.blocks.length === 2)}
-                            onClick={() =>
-                              updateDraft((cur) => ({
-                                ...cur,
-                                rows: moveBlockVertical(cur.rows, rowIndex, blockIndex, 1),
-                              }), true)
-                            }
-                          >
-                            <ArrowDown size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            className="home-remove-ctrl"
-                            aria-label={`Remove from Home: ${block.kind === 'item' || block.kind === 'object_list' ? block.label || block.kind : block.kind} (row ${rowIndex + 1} block ${blockIndex + 1})`}
-                            onClick={() => {
-                              updateDraft((cur) => ({
-                                ...cur,
-                                rows: removeBlock(cur.rows, rowIndex, blockIndex),
-                              }), true);
-                            }}
-                          >
-                            <Trash2 size={14} />
-                            <span>Remove from Home</span>
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                    {renderBlockContent(block)}
+                          {renderBlockContent(block)}
                   </div>
                 ))}
               </div>
@@ -1060,41 +652,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="home-empty-layout">
             <p className="home-customizer-note">
               Your Home has no visible blocks.{' '}
-              {isCustomizing
-                ? 'Show a row, add a section or reset the layout above.'
-                : 'Choose Customize Home to show or add sections.'}
+              {'Choose Home layout in Settings to show or add sections.'}
             </p>
-            {isCustomizing && (
-              <button
-                type="button"
-                className="sthira-button-secondary"
-                onClick={() => setPickerTargetRow(null)}
-              >
-                <Plus size={15} /> Add section
-              </button>
-            )}
           </div>
         )}
       </div>
 
-      {isCustomizing && pickerTargetRow !== undefined && (
-        <HomeAddBlockDialog
-          draft={draft}
-          targetRowIndex={pickerTargetRow}
-          onClose={() => setPickerTargetRow(undefined)}
-          onAdd={(block, labelHint) => {
-            if (labelHint) {
-              setDraftLabels((prev) => new Map(prev).set(block.id, labelHint));
-            }
-            markAddedBlock(block.id);
-            updateDraft((cur) => ({
-              ...cur,
-              rows: addBlockToRows(cur.rows, block, pickerTargetRow),
-            }), true);
-            setPickerTargetRow(undefined);
-          }}
-        />
-      )}
+
     </div>
   );
 };

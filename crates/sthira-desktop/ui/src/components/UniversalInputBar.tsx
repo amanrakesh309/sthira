@@ -442,9 +442,6 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
                   const next = modes[(index + (event.key === 'ArrowRight' ? 1 : modes.length - 1)) % modes.length].mode;
                   setCurrentMode(next);
                   document.querySelector<HTMLButtonElement>(`[data-testid="mode-btn-${next}"]`)?.focus();
-                } else if (event.key === 'Enter' && inputVal.trim()) {
-                  event.preventDefault();
-                  handleRoute(undefined, mode);
                 }
               }}><Icon size={16} /><span>{label}</span></button>
           ))}

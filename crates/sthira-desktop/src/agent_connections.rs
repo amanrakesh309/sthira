@@ -57,11 +57,11 @@ impl Client {
     }
 
     fn supports_config(self) -> bool {
-        !matches!(self, Self::Codex | Self::Antigravity)
+        true
     }
 
     fn executable(self) -> Option<PathBuf> {
-        if !cfg!(target_os = "linux") {
+        if !cfg!(any(target_os = "linux", target_os = "macos")) {
             return None;
         }
         let name = match self {
@@ -286,6 +286,8 @@ pub(crate) struct ConfigSnippet {
     label: &'static str,
     instructions: &'static str,
     json: Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
 }
 
 fn install_args(client: Client, name: &str) -> Vec<&str> {
@@ -324,14 +326,20 @@ fn config_snippets(
         .collect();
     let local = json!({ "type": "local", "command": command });
     let (label, instructions, json) = match client {
+        Client::Codex => {
+            let text = format!("[mcp_servers.{}]\ncommand = {}\nargs = {}\n", serde_json::to_string(name).unwrap_or_default(), serde_json::to_string(executable).unwrap_or_default(), serde_json::to_string(args).unwrap_or_default());
+            return vec![ConfigSnippet { label:"Codex", instructions:"Add this TOML entry to your Codex config.toml. Keep existing settings and restart the client to load the connection.", json: json!({"mcp_servers":{name:stdio}}), text:Some(text) }];
+        }
         Client::OpenCode => {
             return vec![
                 ConfigSnippet {
+                    text: None,
                     label: "OpenCode 1",
                     instructions: "Add the entry under mcp in your opencode.json or opencode.jsonc.",
                     json: json!({ "mcp": { name: local } }),
                 },
                 ConfigSnippet {
+                    text: None,
                     label: "OpenCode 2",
                     instructions: "Add the entry under mcp.servers in your opencode.json or opencode.jsonc.",
                     json: json!({ "mcp": { "servers": { name: local } } }),
@@ -360,6 +368,7 @@ fn config_snippets(
         ),
     };
     vec![ConfigSnippet {
+        text: None,
         label,
         instructions,
         json,
@@ -394,7 +403,7 @@ pub(crate) async fn cmd_get_agent_connections<R: Runtime>(
 ) -> Result<Setup, String> {
     let directory = connection_dir(&app, &state.engine)?;
     Ok(Setup {
-        supported: cfg!(target_os = "linux"),
+        supported: cfg!(any(target_os = "linux", target_os = "macos")),
         apps: Client::ALL
             .into_iter()
             .map(|client| AvailableApp {
@@ -417,8 +426,8 @@ pub(crate) async fn cmd_connect_agent<R: Runtime>(
     use_config: Option<bool>,
 ) -> Result<String, String> {
     let _change = CHANGE.lock().await;
-    if !cfg!(target_os = "linux") {
-        return Err("Agent connections are available on Linux.".into());
+    if !cfg!(any(target_os = "linux", target_os = "macos")) {
+        return Err("Agent connections are available on macOS and Linux.".into());
     }
     let binary = client.executable();
     let manual = client.supports_config() && (binary.is_none() || use_config.unwrap_or(false));
@@ -625,6 +634,22 @@ fn run_mcp(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn codex_can_connect_manually_with_a_valid_toml_entry() {
+        assert!(Client::Codex.supports_config());
+        let snippets = config_snippets(
+            Client::Codex,
+            "sthira-qa",
+            "/Applications/Sthira.app/Contents/MacOS/sthira",
+            &[SERVE, "/tmp/QA vault", "/tmp/QA connections", "qa-id"],
+        );
+        let value = serde_json::to_value(snippets).unwrap();
+        let text = value[0]["text"].as_str().expect("manual Codex TOML");
+        assert!(text.contains("[mcp_servers."));
+        assert!(text.contains("/tmp/QA vault"));
+        assert!(text.contains("command = "));
+    }
 
     #[test]
     fn local_configs_match_each_client_schema_and_reference_only_the_launcher() {

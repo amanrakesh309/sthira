@@ -284,5 +284,8 @@ describe('Knowledge Graph Fidelity & Interaction Tests', () => {
     expect(screen.getByTitle('Fit to View')).toBeInTheDocument();
     expect(screen.getByTitle('Reset View')).toBeInTheDocument();
     expect(screen.getByTitle('Minimap Radar View')).toBeInTheDocument();
+    expect(screen.queryByTitle('More Options')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reset zoom to 100%' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fit graph using minimap' })).toBeInTheDocument();
   });
 });

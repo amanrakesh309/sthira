@@ -1,0 +1,32 @@
+import '../styles/tool-connections.css';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { listExternalTools, discoverExternalTools, connectExternalTools, revokeExternalTools, type ExternalTool, type ToolConnection, type ToolLaunch } from '../api/externalTools';
+type LeaveGuard=(()=>Promise<boolean>)|null;
+export function ToolConnectionsSettings({registerBeforeLeave}: {registerBeforeLeave?:(guard:LeaveGuard)=>void}) {
+  const [connections,setConnections]=useState<ToolConnection[]>([]),[name,setName]=useState(''),[command,setCommand]=useState(''),[args,setArgs]=useState('[]');
+  const [tools,setTools]=useState<ExternalTool[]>([]),[selected,setSelected]=useState<string[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+  const epoch=useRef(0),alive=useRef(true);
+  const refresh=useCallback(async()=>{const generation=epoch.current;const rows=await listExternalTools();if(alive.current&&generation===epoch.current)setConnections(rows);},[]);
+  useEffect(()=>{alive.current=true;void refresh().catch(reason=>{if(alive.current)setError(String(reason));});const reset=()=>{++epoch.current;setConnections([]);setName('');setCommand('');setArgs('[]');setTools([]);setSelected([]);setBusy(false);setError('');setNotice('');void refresh().catch(reason=>{if(alive.current)setError(String(reason));});};window.addEventListener('sthira:vault-reset',reset);return()=>{alive.current=false;++epoch.current;window.removeEventListener('sthira:vault-reset',reset);};},[refresh]);
+  const dirty=!!name||!!command||args.trim()!=='[]'||selected.length>0;
+  useEffect(()=>{registerBeforeLeave?.(async()=>{if(busy||dirty){setError('Finish or cancel your tool connection setup before leaving. Your entries are still here.');return false;}return true;});return()=>registerBeforeLeave?.(null);},[busy,dirty,registerBeforeLeave]);
+  const invalidate=()=>{++epoch.current;setTools([]);setSelected([]);setNotice('');};
+  const launch=():ToolLaunch=>{const value:unknown=JSON.parse(args);if(!Array.isArray(value)||!value.every(item=>typeof item==='string'))throw new Error('Arguments must be a JSON array of strings.');return {command:command.trim(),args:value};};
+  const discover=async()=>{const generation=++epoch.current;setBusy(true);setError('');setTools([]);setSelected([]);try{const rows=await discoverExternalTools(launch());if(alive.current&&generation===epoch.current){setTools(rows);if(!rows.length)setNotice('The server returned no tools.');}}catch(reason){if(alive.current&&generation===epoch.current)setError(String(reason));}finally{if(alive.current&&generation===epoch.current)setBusy(false);}};
+  const connect=async()=>{if(busy)return;const generation=epoch.current;setBusy(true);setError('');try{await connectExternalTools({name:name.trim(),launch:launch(),selected_tools:selected});if(!alive.current||generation!==epoch.current)return;setTools([]);setSelected([]);setName('');setCommand('');setArgs('[]');setNotice('Connection saved. Choose it on a new Agent request; every call requires your review.');await refresh();}catch(reason){if(alive.current&&generation===epoch.current)setError(String(reason));}finally{if(alive.current&&generation===epoch.current)setBusy(false);}};
+  return <section className="settings-tool-connections" aria-label="Tools Sthira can use">
+    <h4>Tools Sthira can use</h4><p>Connect a local MCP server, choose its tools, then allow the connection on an Agent request. Every call shows its arguments for your review before it runs. This version supports local stdio servers.</p>
+    <p className="settings-tool-notice">Local servers run with your macOS or Linux user permissions. Connect software you trust. Discovery starts the server; Sthira does not sandbox it. Keep API keys out of names and arguments.</p>
+    <form onSubmit={event=>{event.preventDefault();void discover();}}><fieldset disabled={busy}>
+      <label>Connection name<input aria-label="Connection name" maxLength={120} value={name} onChange={event=>setName(event.target.value)}/></label>
+      <label>Server executable<input aria-label="Server executable" value={command} placeholder="/absolute/path/to/server" onChange={event=>{setCommand(event.target.value);invalidate();}}/></label>
+      <label>Server arguments as JSON<textarea aria-label="Server arguments as JSON" value={args} onChange={event=>{setArgs(event.target.value);invalidate();}} rows={3}/></label>
+      <button type="submit" className="settings-btn-secondary" disabled={busy||!command.trim()}>Discover tools</button>
+    </fieldset></form>
+    {dirty&&<button type="button" className="settings-btn-secondary" disabled={busy} onClick={()=>{invalidate();setName('');setCommand('');setArgs('[]');setError('');}}>Cancel setup</button>}
+    {busy&&<p role="status">Checking the MCP server…</p>}
+    {tools.length>0&&<fieldset disabled={busy}><legend>Choose up to 16 tools</legend>{tools.map(tool=><label className="settings-tool-choice" key={tool.name}><input type="checkbox" aria-label={`${tool.name} — ${tool.description}`} checked={selected.includes(tool.name)} disabled={!selected.includes(tool.name)&&selected.length>=16} onChange={event=>setSelected(value=>event.target.checked?[...value,tool.name]:value.filter(name=>name!==tool.name))}/><span><strong>{tool.name}</strong><span>{tool.description}</span><details><summary>Input schema</summary><pre>{JSON.stringify(tool.inputSchema,null,2)}</pre></details></span></label>)}<button type="button" className="sthira-button-primary" disabled={busy||!name.trim()||!selected.length} onClick={()=>void connect()}>Connect selected tools</button></fieldset>}
+    {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+    <h4>Saved tool connections</h4>{connections.length===0?<p>No tool connections yet.</p>:connections.map(connection=><article className="settings-tool-saved" key={connection.id}><strong>{connection.name}</strong><p>{connection.tools.map(tool=>tool.name).join(', ')} · {connection.enabled?'Available for new requests':'Revoked'}</p>{connection.enabled&&<button type="button" className="settings-btn-secondary" disabled={busy} onClick={()=>{setBusy(true);setError('');void revokeExternalTools(connection.id).then(refresh).catch(reason=>{if(alive.current)setError(String(reason));}).finally(()=>{if(alive.current)setBusy(false);});}}>Revoke {connection.name}</button>}</article>)}
+  </section>;
+}

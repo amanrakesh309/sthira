@@ -66,7 +66,7 @@ describe('personal public-beta presentation with mocked native API',()=>{
  it('coerces a stale deferred Settings link and never loads search-provider configuration',async()=>{
   render(<ModelSettingsModal isOpen onClose={vi.fn()} onVaultMutated={vi.fn()} initialTab="agents"/>);
   await screen.findByRole('navigation',{name:'Settings categories'});
-  for(const name of ['Agent connections','Templates','Web Search'])expect(screen.queryByRole('button',{name})).not.toBeInTheDocument();
+  for(const name of ['Agent connections','Templates','Web Search','Speech input'])expect(screen.queryByRole('button',{name})).not.toBeInTheDocument();
   expect(screen.getByRole('button',{name:'AI & Models'})).toHaveAttribute('aria-current','page');
   await waitFor(()=>expect(invoke).toHaveBeenCalledWith('cmd_get_provider_catalog'));
   expect(invoke.mock.calls.some(([name])=>name==='cmd_get_search_providers')).toBe(false);

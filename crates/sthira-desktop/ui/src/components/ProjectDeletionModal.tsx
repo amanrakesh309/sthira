@@ -78,6 +78,8 @@ export const ProjectDeletionModal: React.FC<ProjectDeletionModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close project deletion"
+            disabled={isDeleting}
             className="p-1 rounded-lg text-[#8C8A82] dark:text-[#6E6D66] hover:text-[#1E201C] dark:hover:text-[#EDEAE2] hover:bg-[#EFECE4] dark:hover:bg-[#252820] transition-colors cursor-pointer"
           >
             ✕
@@ -137,6 +139,7 @@ export const ProjectDeletionModal: React.FC<ProjectDeletionModalProps> = ({
                   <input
                     type="radio"
                     name="cascadeChoice"
+                    aria-label="Keep all pages as unassociated notes"
                     data-testid="radio-keep-unassociated"
                     checked={!cascadeExclusive}
                     onChange={() => setCascadeExclusive(false)}
@@ -167,6 +170,7 @@ export const ProjectDeletionModal: React.FC<ProjectDeletionModalProps> = ({
                   <input
                     type="radio"
                     name="cascadeChoice"
+                    aria-label="Delete the project and its exclusive pages"
                     data-testid="radio-cascade-exclusive"
                     checked={cascadeExclusive}
                     onChange={() => setCascadeExclusive(true)}

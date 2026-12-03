@@ -2,9 +2,9 @@
 
 ## Start and resume
 
-On personal desktop Home, choose **First outcome guide**, or choose **First outcome** from the
+Open **Settings → Help & updates → Create a case study or self-review**, or choose **First outcome** from the
 welcome. Sign-in, Firebase and a team service are not required. Continue later keeps the guide;
-reopen it from Home. Closing Settings returns to the same guide. Existing projects and pages stay
+reopen it from Help & updates. Closing Settings returns to the same guide. Existing projects and pages stay
 available independently of onboarding.
 
 The guide uses the existing stone/sage surfaces, editorial headings and sans-serif controls. Its
@@ -26,7 +26,7 @@ windows and enlarged text; the existing dark tokens provide equivalent surfaces.
   externally authored source pages. It never attributes sample achievements to the owner or overwrites
   existing work. It can be kept or removed through ordinary project actions. A performance self-review
   must preserve uncertainty about individual ownership of this example.
-- Open the project to edit or add pages, then return using Home → First outcome guide. The guide
+- Open the project to edit or add pages, then return using Settings → Help & updates → Create a case study or self-review. The guide
   rechecks actual saved-page counts; viewing a step never fabricates a completed operation.
 
 ## Connect a model

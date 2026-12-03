@@ -30,6 +30,7 @@ walkdir = { workspace = true }
 tempfile = { workspace = true }
 async-trait = { workspace = true }
 base64 = "0.22"
+whisper-rs = { version = "=0.16.0", default-features = false }
 futures-util = "0.3"
 keyring = { version = "3.6.3" }
 dirs = "7.0"

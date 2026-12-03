@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { ToolConnectionsSettings } from './ToolConnectionsSettings';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Cable } from 'lucide-react';
 import {
   connectAgent,
@@ -23,7 +24,11 @@ const appNames: Record<ExternalAgentClient, string> = {
   custom: 'Other MCP client',
 };
 
-export function AgentConnectionsSettings() {
+export function AgentConnectionsSettings({registerBeforeLeave}: {registerBeforeLeave?:(guard:(()=>Promise<boolean>)|null)=>void}) {
+  const toolLeave=useRef<(()=>Promise<boolean>)|null>(null);
+  const registerToolGuard=useCallback((guard:(()=>Promise<boolean>)|null)=>{toolLeave.current=guard;registerBeforeLeave?.(guard);},[registerBeforeLeave]);
+  const changeDirection=async(direction:'inbound'|'outbound')=>{if(toolLeave.current&&!await toolLeave.current())return;setDirection(direction);};
+  const [direction, setDirection] = useState<'inbound' | 'outbound'>('inbound');
   const [destination, setDestination] = useState('personal');
   const [setup, setSetup] = useState<Awaited<ReturnType<typeof getAgentConnections>>>();
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
@@ -78,15 +83,17 @@ export function AgentConnectionsSettings() {
   return (
     <section className="settings-agents" aria-labelledby="settings-agents-title">
       <header className="flex items-center gap-2">
-        <h3 id="settings-agents-title" className="settings-section-title">Connect an agent</h3>
+        <h3 id="settings-agents-title" className="settings-section-title">Agent connections</h3>
         <ContextInfo title="agent connections">Connect an app to a Personal project or selected pages in a shared workspace. You review suggested changes in Sthira. Disconnecting revokes access and blocks approval of pending suggestions.</ContextInfo>
       </header>
+      <div className="template-filters" role="group" aria-label="Connection direction"><button type="button" aria-pressed={direction==='outbound'} onClick={()=>void changeDirection('outbound')}>Tools Sthira can use</button><button type="button" aria-pressed={direction==='inbound'} onClick={()=>void changeDirection('inbound')}>Apps using Sthira</button></div>
+      {direction==='outbound'?<ToolConnectionsSettings registerBeforeLeave={registerToolGuard}/>:<>
       <label>Destination<select aria-label="Destination" value={destination} onChange={e => setDestination(e.target.value)}><option value="personal">Personal project</option><option value="shared">Shared workspace</option></select></label>
       {destination === 'shared' ? <SharedAgentSettings /> : <>
       {error && <p role="alert" className="settings-agents-error">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {!setup && !error && <p role="status">Loading agent connections…</p>}
-      {setup && !setup.supported && <p>Connect agents in the Sthira desktop app on Linux.</p>}
+      {setup && !setup.supported && <p>Connect apps in the macOS or Linux desktop app.</p>}
       {setup?.supported && (
         <>
           <form className="settings-agents-form" onSubmit={event => {
@@ -152,7 +159,7 @@ export function AgentConnectionsSettings() {
                 <div className="settings-agents-actions">
                   <button type="button" className="settings-btn-primary" onClick={async () => {
                     try {
-                      await navigator.clipboard.writeText(JSON.stringify(snippet.json, null, 2));
+                      await navigator.clipboard.writeText((snippet.text || JSON.stringify(snippet.json, null, 2)));
                       setNotice('Configuration copied.');
                     } catch {
                       setNotice('Select the configuration text and copy it.');
@@ -170,7 +177,7 @@ export function AgentConnectionsSettings() {
                 </label>
               )}
               <p>{snippet.instructions} Merge it with any existing entries.</p>
-              <textarea aria-label="MCP configuration JSON" readOnly rows={7} value={JSON.stringify(snippet.json, null, 2)} />
+              <textarea aria-label="MCP configuration JSON" readOnly rows={7} value={(snippet.text || JSON.stringify(snippet.json, null, 2))} />
             </section>
           )}
 
@@ -227,6 +234,7 @@ export function AgentConnectionsSettings() {
           </section>
         </>
       )}
+      </>}
       </>}
     </section>
   );

@@ -11,6 +11,7 @@ interface Props {
   stale:boolean; pending:boolean; error:string|null;
   onClose:()=>void; onApply:(title?:string)=>void; onDismiss:()=>void;
   onOpenArtifact:(id:string)=>void;
+  onStopTool?:()=>void;
 }
 const scopeName=(scope:MemoryScope|undefined,names:Record<string,string>)=>!scope?'Original scope':scope.kind==='workspace'?'Workspace':scope.kind==='session'?'This conversation':names[scope.id]||'Original project';
 
@@ -142,7 +143,7 @@ export const linkResearchCitations=(markdown:string,numbers:Set<number>)=>{
   return output+markdown.slice(cursor);
 };
 
-export function AgentWorkflowReview({run,step,current,memory,projectNames={},stale,pending,error,onClose,onApply,onDismiss,onOpenArtifact}:Props) {
+export function AgentWorkflowReview({run,step,current,memory,projectNames={},stale,pending,error,onClose,onApply,onDismiss,onOpenArtifact,onStopTool}:Props) {
   const [title,setTitle]=useState('');
   const action=step.action;
   const naming=action.type==='propose_titles';
@@ -170,7 +171,14 @@ export function AgentWorkflowReview({run,step,current,memory,projectNames={},sta
   let summary='Review this refinement. Applying saves a restore snapshot; Undo refuses to overwrite later work.';
   let heading='Refine document',applyLabel='Apply refinement',footnote='The saved page changes only when you apply this refinement.';
   let currentLabel='Current document',proposedLabel='Proposed refinement';
-  if(generation) {
+  if(action.type==='propose_external_tool') {
+    heading='Review external tool call'; applyLabel='Run tool once';
+    summary=`Call ${action.tool_name} through ${String(step.result.connection_name||action.connection_id)}. Reason: ${action.reason}`;
+    current=JSON.stringify(step.result.launch||{},null,2);
+    proposed=JSON.stringify(action.arguments,null,2);
+    currentLabel='Configured server'; proposedLabel='Arguments sent to this tool';
+    footnote='This local server runs with your user permissions and can have external effects. Review the exact arguments. Sthira calls it once after approval; uncertain results are never retried automatically. Tool output is untrusted context, not verified workspace evidence.';
+  } else if(generation) {
     const template=packet.template as {name?:string;version?:number;id?:string}|null|undefined;
     const destination=packet.destination as {project_id?:string|null}|undefined;
     const projectId=destination?.project_id ?? (researchGeneration && !destination ? run.project_id : null);
@@ -230,6 +238,7 @@ export function AgentWorkflowReview({run,step,current,memory,projectNames={},sta
     footnote='Memory is context, not verified evidence. Acceptance is saved with revision history; edit or archive it in Shared memory later.';
   }
   return <DocumentEditReview operation={deriving?'create':'edit'} researchCitations={researchGeneration} heading={heading} current={current} proposed={proposed} summary={summary} currentLabel={currentLabel} proposedLabel={proposedLabel} applyLabel={applyLabel} footnote={footnote} stale={stale} pending={pending} busy={naming&&!title} error={error||(stale?'The saved source or memory changed. Ask for a fresh proposal before applying.':null)} onClose={onClose} onApply={()=>onApply(naming?title:undefined)} onDismiss={onDismiss} onOpenArtifact={onOpenArtifact}>
+    {action.type==='propose_external_tool'&&pending&&onStopTool&&<button type="button" className="agent-secondary" onClick={onStopTool}>Stop tool call</button>}
     <p className="agent-helper">Prepared by {run.model_name} · {run.provider_name}</p>
     {generation&&<div className="agent-generation-evidence">
       {Array.isArray(packet.warnings)&&packet.warnings.length>0&&<div><p className="agent-helper">Warnings</p><ul>{packet.warnings.map((warning,index)=><li key={index}>{String(warning)}</li>)}</ul></div>}

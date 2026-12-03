@@ -1,3 +1,4 @@
+import exampleCatalog from '../../../../sthira-core/src/models/template_examples.json?raw';
 import { invoke } from '@tauri-apps/api/core';
 import { isTauri } from './ipc';
 
@@ -81,7 +82,8 @@ function readPreview(): SynthesisTemplate[] {
   } catch {
     // fall through to the fixture seed
   }
-  return PREVIEW_SEED.map(template => ({ ...template }));
+  const extra = JSON.parse(exampleCatalog) as SynthesisTemplateDraft[];
+  return [...PREVIEW_SEED, ...extra.map(row => ({ ...row, id: row.id!, is_builtin: true, is_default: false, version: 1, created_at: 0, updated_at: 0, archived_at: null }))];
 }
 function writePreview(templates: SynthesisTemplate[]) {
   localStorage.setItem(previewKey, JSON.stringify(templates));

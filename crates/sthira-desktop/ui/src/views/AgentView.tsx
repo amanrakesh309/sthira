@@ -1,3 +1,4 @@
+import { listExternalTools, cancelExternalTool, type ToolConnection } from '../api/externalTools';
 import { HelpTopicButton } from '../components/HelpTopicButton';
 import { ContextInfo } from '../components/ContextInfo';
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -22,7 +23,7 @@ interface Props {onVisibleRunChange?:(id:string|null)=>void;initialRunId?:string
 const message=(value:unknown)=>value instanceof Error?value.message:String(value);
 const statusLabel:Record<string,string>={queued:'Ready to start',running:'Working',review:'Ready for review',completed:'Finished',failed:'Stopped with an error',cancelled:'Stopped by you',interrupted:'Interrupted'};
 const workflowLabels:Record<string,string>={propose_project_create:'New project proposal',propose_project_purpose:'Project direction proposal',propose_move:'Page move proposal',search_projects:'Search projects',read_project:'Read project overview',read_connections:'Read page references',propose_membership:'Project membership proposal',propose_connection:'Page reference proposal',propose_refine:'Refine document',propose_derive:'Derive a new page',propose_titles:'Title suggestions',list_templates:'List Research/Plan templates',read_template:'Read template structure',propose_research:'Research proposal',propose_plan:'Plan proposal',read_memory:'Read shared memory',propose_memory_create:'New shared memory',propose_memory_update:'Shared memory revision'};
-const actionLabel=(step:AgentStep)=>workflowLabels[step.action.type] || (step.action.type==='search'?`Search · ${step.action.query}`:step.action.type==='read_page'?'Read saved page':step.action.type==='propose_create'?`New page · ${step.action.title}`:step.action.type==='propose_edit'?'Suggested document edit':'Summary and handoff');
+const actionLabel=(step:AgentStep)=>workflowLabels[step.action.type] || (step.action.type==='propose_external_tool'?`External tool · ${step.action.tool_name}`:step.action.type==='search'?`Search · ${step.action.query}`:step.action.type==='read_page'?'Read saved page':step.action.type==='propose_create'?`New page · ${step.action.title}`:step.action.type==='propose_edit'?'Suggested document edit':'Summary and handoff');
 function Prose({children,onOpen,onOpenProject}:{children:string;onOpen:(id:string)=>void;onOpenProject?:(id:string)=>void}) {return <div className="agent-prose"><ReactMarkdown remarkPlugins={[remarkGfm]} urlTransform={url=>url.startsWith('sthira://artifact/')||url.startsWith('sthira://project/')?url:defaultUrlTransform(url)} components={{a:({href,children})=>href?.startsWith('sthira://artifact/')?<button type="button" className="agent-link" onClick={()=>onOpen(href.slice('sthira://artifact/'.length))}>{children}</button>:href?.startsWith('sthira://project/')?<button type="button" className="agent-link" disabled={!onOpenProject} onClick={()=>onOpenProject?.(href.slice('sthira://project/'.length))}>{children}</button>:<a href={href} target="_blank" rel="noreferrer">{children}</a>}}>{children}</ReactMarkdown></div>;}
 
 const goalsPerPage = 8;
@@ -82,7 +83,7 @@ function RecordedActions({ run, busy, onOpenArtifact, onOpenProject, onReview, o
             <th scope="row"><button type="button" className="agent-table-trigger" aria-expanded={expanded} aria-controls={detailsId} onClick={toggle}>
               <ChevronRight size={15} aria-hidden="true" /><span>{actionLabel(step)}</span>
             </button></th>
-            <td>{step.result.error ? 'Tool error' : stepStatus[step.state] ?? step.state}</td>
+            <td>{step.action.type==='propose_external_tool'&&step.state==='applied'?String(step.result.execution_status||'Execution status unknown'):step.result.error ? 'Tool error' : stepStatus[step.state] ?? step.state}</td>
             <td><div className="agent-row-actions">
               {step.state === 'pending' && <>
                 <button className="agent-primary" disabled={busy || !['review', 'completed'].includes(run.status)} onClick={() => onReview(step)}>Review proposal</button>
@@ -114,6 +115,7 @@ function ActivityDetails({ step, onOpen, onOpenProject }: {step: AgentStep; onOp
   return <>
     {Boolean(result.error) && <p role="alert">{String(result.error)}</p>}
     {Boolean(result.mirror_warning) && <p role="alert">Page saved with a mirror warning: {String(result.mirror_warning)}</p>}
+    {action.type==='propose_external_tool'&&<><p>External tool · {String(result.execution_status||'Awaiting review')}</p>{typeof result.execution_notice==='string'&&<p role="status">{result.execution_notice}</p>}{result.tool_output!=null&&<pre aria-label="Untrusted tool output">{JSON.stringify(result.tool_output,null,2)}</pre>}</>}
     {typeof result.title === 'string' && <p><strong>{result.title}</strong></p>}
     {result.truncated === true && <p>Showing the saved excerpt.</p>}
     {prose && <Prose onOpen={onOpen} onOpenProject={onOpenProject}>{prose}</Prose>}
@@ -136,6 +138,8 @@ export function AgentView({initialRunId,onOpenArtifact,onOpenProject,registerBef
   const tasks=useAgentTasks();
   const [goal,setGoal]=useState(''),[project,setProject]=useState(''),[workspaceMemory,setWorkspaceMemory]=useState(false),[model,setModel]=useState('');
   const [allowWeb,setAllowWeb]=useState(false);
+  const [toolConnections,setToolConnections]=useState<ToolConnection[]>([]),[toolIds,setToolIds]=useState<string[]>([]),[toolError,setToolError]=useState('');
+
   const [researchTemplateMode,setResearchTemplateMode]=useState<'inherit'|'none'|'explicit'>('inherit');
   const [researchTemplateId,setResearchTemplateId]=useState('');
   const [planTemplateMode,setPlanTemplateMode]=useState<'inherit'|'none'|'explicit'>('inherit');
@@ -144,6 +148,7 @@ export function AgentView({initialRunId,onOpenArtifact,onOpenProject,registerBef
   const [searchProviders,setSearchProviders]=useState<{id:string;display_name:string;is_enabled:boolean;is_default:boolean}[]>([]);
   const [providers,setProviders]=useState<ProviderEntry[]>([]),[projects,setProjects]=useState<WorkspaceTreeProject[]>([]);
   const [loading,setLoading]=useState(true),[loadError,setLoadError]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
+  useEffect(()=>{let current=true;listExternalTools().then(value=>{if(current)setToolConnections(Array.isArray(value)?value.filter(connection=>connection.enabled):[]);}).catch(reason=>{if(current)setToolError(String(reason));});return()=>{current=false;};},[reload]);
   const [review,setReview]=useState<{step:AgentStep;current:string;stale:boolean;memory?:MemoryEntry}|null>(null);
   const workflows=useWorkflowSettings(),alive=useRef(true),selection=useRef(0),selectedId=useRef<string|null>(null);
   const models=getEnabledModels(providers);
@@ -182,7 +187,7 @@ export function AgentView({initialRunId,onOpenArtifact,onOpenProject,registerBef
     if(planTemplateMode==='explicit'&&!planTemplateId){setError('Choose a Plan template, or switch that tool to inherit or no template.');return;}
     setBusy(true);setError('');const epoch=selection.current;
     try {
-      const run=await createAgentRun({goal:goal.trim(),project_id:project||null,workspace_memory:workspaceMemory,model_id:chosen,allow_web:allowWeb,research_template_mode:researchTemplateMode,research_template_id:researchTemplateMode==='explicit'?researchTemplateId:null,plan_template_mode:planTemplateMode,plan_template_id:planTemplateMode==='explicit'?planTemplateId:null});
+      const run=await createAgentRun({goal:goal.trim(),project_id:project||null,workspace_memory:workspaceMemory,model_id:chosen,allow_web:allowWeb,research_template_mode:researchTemplateMode,research_template_id:researchTemplateMode==='explicit'?researchTemplateId:null,plan_template_mode:planTemplateMode,plan_template_id:planTemplateMode==='explicit'?planTemplateId:null},toolIds);
       if(!alive.current||epoch!==selection.current)return;
       selectedId.current=run.id;setSelected(run);setGoal('');accept(run);setBusy(false);
       try{accept(await executeAgentRun(run.id));}catch(e){if(alive.current&&selectedId.current===run.id){setError(message(e));try{accept(await getAgentRun(run.id));}catch{/* The saved run remains inspectable after reconnecting. */}}}
@@ -230,6 +235,7 @@ export function AgentView({initialRunId,onOpenArtifact,onOpenProject,registerBef
             <div className="agent-tools-body">
               <div className="context-info-heading"><label className="agent-check"><input type="checkbox" aria-label="Allow web research" data-testid="agent-allow-web" checked={allowWeb} disabled={busy} onChange={e=>setAllowWeb(e.target.checked)}/> Allow web research for this request</label><ContextInfo title="web research">Search providers receive search terms. The selected model receives the approved context. Follow-ups inherit this grant.</ContextInfo></div>
               {allowWeb && <p className="agent-helper">{searchProviders.find(provider=>provider.is_enabled)?.display_name ? `Search provider: ${searchProviders.find(provider=>provider.is_enabled)?.display_name}.` : 'No enabled search provider is configured yet.'}</p>}
+              <fieldset disabled={busy}><legend>External tools for this request</legend><p className="agent-helper">Each proposed call waits for your review. External servers have their own filesystem and network access, independent of Sthira’s web research setting. Follow-ups inherit this selection; revoking a connection blocks pending calls.</p>{toolConnections.map(connection=><label className="agent-check" key={connection.id}><input type="checkbox" checked={toolIds.includes(connection.id)} disabled={busy||(!toolIds.includes(connection.id)&&toolIds.length>=4)} onChange={event=>setToolIds(value=>event.target.checked?[...value,connection.id]:value.filter(id=>id!==connection.id))}/>{connection.name} · {connection.tools.length} tools</label>)}{!toolConnections.length&&<p className="agent-helper">Connect tools in Settings → Agent connections → Tools Sthira can use.</p>}{toolError&&<p className="agent-helper">Tool connections could not load: {toolError}</p>}</fieldset>
               <div className="agent-options">
                 <label>Research template
                   <select aria-label="Agent research template" data-testid="agent-research-template" value={researchTemplateMode==='explicit'?researchTemplateId:researchTemplateMode} disabled={busy}
@@ -277,7 +283,7 @@ export function AgentView({initialRunId,onOpenArtifact,onOpenProject,registerBef
       </>}</div>
     </div>
     {review&&selected&&['propose_create','propose_edit'].includes(review.step.action.type)&&<DocumentEditReview operation={review.step.action.type==='propose_create'?'create':'edit'} current={review.current} proposed={'content_md' in review.step.action?review.step.action.content_md:''} summary={review.step.action.type==='propose_create'?`Create **${review.step.action.title}** as an AI-authored page${selected.project_id?' in the selected project':''}.`:'Review this agent proposal against the current saved document.'} stale={review.stale} pending={busy} busy={false} error={error||null} onClose={()=>setReview(null)} onApply={()=>void decide(review.step,true)} onDismiss={()=>void decide(review.step,false)}/>}
-    {review&&selected&&!['propose_create','propose_edit'].includes(review.step.action.type)&&!isOrganizationProposal(review.step.action)&&!isProjectProposal(review.step.action)&&<AgentWorkflowReview run={selected} step={review.step} current={review.current} memory={review.memory} projectNames={Object.fromEntries(projects.map(project=>[project.id,project.name]))} stale={review.stale} pending={busy} error={error||null} onClose={()=>setReview(null)} onApply={title=>void decide(review.step,true,title)} onDismiss={()=>void decide(review.step,false)} onOpenArtifact={onOpenArtifact}/>}
+    {review&&selected&&!['propose_create','propose_edit'].includes(review.step.action.type)&&!isOrganizationProposal(review.step.action)&&!isProjectProposal(review.step.action)&&<AgentWorkflowReview onStopTool={()=>{void cancelExternalTool(review.step.id).catch(reason=>setError(message(reason)));}} run={selected} step={review.step} current={review.current} memory={review.memory} projectNames={Object.fromEntries(projects.map(project=>[project.id,project.name]))} stale={review.stale} pending={busy} error={error||null} onClose={()=>setReview(null)} onApply={title=>void decide(review.step,true,title)} onDismiss={()=>void decide(review.step,false)} onOpenArtifact={onOpenArtifact}/>}
     {review&&selected&&isOrganizationProposal(review.step.action)&&<AgentOrganizationReview run={selected} step={review.step} pending={busy} error={error||null} onClose={()=>setReview(null)} onApply={()=>void decide(review.step,true)} onDismiss={()=>void decide(review.step,false)} onOpenArtifact={onOpenArtifact}/>}
     {review&&selected&&isProjectProposal(review.step.action)&&<AgentProjectReview run={selected} step={review.step} pending={busy} error={error||null} onClose={()=>setReview(null)} onApply={()=>void decide(review.step,true)} onDismiss={()=>void decide(review.step,false)} onOpenProject={onOpenProject} onOpenArtifact={onOpenArtifact}/>}
   </section>;

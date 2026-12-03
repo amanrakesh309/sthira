@@ -390,6 +390,19 @@ async fn handle_connection(
     stream.write_all(header.as_bytes()).await?;
     stream.write_all(&payload).await?;
     stream.flush().await?;
+    // Send the response and FIN before draining rejected uploads. Closing a socket
+    // with unread bytes can reset it on macOS, losing the actual 401/403/413.
+    // Never buffer or admit the rejected body, and bound both time and work.
+    stream.shutdown().await?;
+    if status >= 400 {
+        let mut remaining =
+            (&mut stream).take((sthira_backup_format::MAX_BYTES + 64 * 1024) as u64);
+        let _ = timeout(
+            Duration::from_secs(1),
+            tokio::io::copy(&mut remaining, &mut tokio::io::sink()),
+        )
+        .await;
+    }
     Ok(())
 }
 

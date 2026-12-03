@@ -6,6 +6,7 @@ pub mod commands;
 pub mod connections;
 pub mod conversation;
 pub mod events;
+pub mod external_tools;
 pub mod first_use;
 pub mod home_layout;
 mod live_collab;
@@ -26,10 +27,12 @@ mod shared_agents;
 pub mod shared_drafts;
 pub mod shared_memory;
 pub mod speech;
+pub mod speech_pack;
 pub mod state;
 pub mod vault_location;
 pub mod workflow_settings;
 pub mod workspace_agent;
+pub mod workspace_answers;
 mod workspace_backups;
 pub mod workspace_session;
 mod workspaces;
@@ -108,7 +111,14 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
         Box::new(tauri::generate_handler![
             page_media::cmd_import_page_media,
             page_media::cmd_read_page_media,
+            external_tools::cmd_list_external_tools,
+            external_tools::cmd_discover_external_tools,
+            external_tools::cmd_connect_external_tools,
+            external_tools::cmd_revoke_external_tools,
             speech::cmd_speech_status,
+            speech_pack::cmd_speech_pack_status,
+            speech_pack::cmd_install_speech_pack,
+            speech_pack::cmd_remove_speech_pack,
             speech::cmd_choose_speech_model,
             speech::cmd_transcribe,
             speech::cmd_cancel_speech,
@@ -300,6 +310,7 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
             commands::cmd_search_all,
             commands::cmd_synthesize_and_create_research,
             commands::cmd_answer_question,
+            workspace_answers::cmd_ask_workspace,
             commands::cmd_get_provider_catalog,
             commands::cmd_list_available_models,
             commands::cmd_update_model_search_capability,

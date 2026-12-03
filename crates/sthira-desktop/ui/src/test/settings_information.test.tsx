@@ -5,6 +5,14 @@ import { WorkspaceGuide } from '../components/WorkspaceGuide';
 import { helpArticles, getLinkedHelpArticle } from '../components/workspaceHelpArticles';
 
 afterEach(() => vi.unstubAllEnvs());
+it('explains the outcome guide and starts it only from an explicit Help action', () => {
+  const start = vi.fn();
+  render(<HelpUpdatesSettings onStartFirstUse={start} />);
+  expect(screen.getByText(/choose saved project pages/i)).toBeInTheDocument();
+  expect(start).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Create a case study or self-review' }));
+  expect(start).toHaveBeenCalledOnce();
+});
 it('explains personal device limits without exposing beta sign-in, and opens backups explicitly', () => {
   vi.stubEnv('VITE_STHIRA_PUBLIC_BETA', '1');
   const account = vi.fn(), backup = vi.fn();

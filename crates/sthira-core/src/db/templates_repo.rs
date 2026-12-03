@@ -612,6 +612,19 @@ pub fn seed_default_synthesis_templates(conn: &Connection, now_ms: i64) -> Resul
             ],
         )?;
     }
+    let examples: Vec<SynthesisTemplateDraft> =
+        serde_json::from_str(include_str!("../models/template_examples.json"))?;
+    for example in examples {
+        validate_template_draft(&example).map_err(invariant)?;
+        let id = example
+            .id
+            .as_deref()
+            .ok_or_else(|| invariant("A built-in example needs an ID."))?;
+        conn.execute(
+            "INSERT INTO synthesis_templates (id,name,target_mode,description,is_default,template_skeleton_md,created_at,is_builtin,version,guidance,updated_at,archived_at) VALUES(?1,?2,?3,?4,0,?5,?6,1,1,?7,?6,NULL) ON CONFLICT(id) DO NOTHING",
+            params![id, example.name, example.target_mode, example.description, example.template_skeleton_md, now_ms, example.guidance],
+        )?;
+    }
     Ok(())
 }
 

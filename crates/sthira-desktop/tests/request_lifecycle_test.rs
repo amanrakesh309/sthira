@@ -86,24 +86,43 @@ async fn write_chunk(socket: &mut tokio::net::TcpStream, data: &[u8]) -> std::io
 struct LifecycleFixture {
     pub base: String,
     pub mode: Arc<Mutex<LifecycleResponse>>,
-    request_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::UnboundedReceiver<()>>>,
+    request_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::UnboundedReceiver<String>>>,
     pub request_count: Arc<std::sync::atomic::AtomicUsize>,
     task: tokio::task::JoinHandle<()>,
+    clock_driver: tokio::task::JoinHandle<()>,
 }
 
 impl Drop for LifecycleFixture {
     fn drop(&mut self) {
         self.task.abort();
+        self.clock_driver.abort();
     }
 }
 
 impl LifecycleFixture {
     pub async fn wait_for_request(&self) {
+        self.wait_for_request_containing("").await;
+    }
+
+    async fn wait_for_request_containing(&self, text: &str) {
         let mut rx = self.request_rx.lock().await;
-        let _ = rx.recv().await;
+        while let Some(body) = rx.recv().await {
+            if body.contains(text) {
+                return;
+            }
+        }
+        panic!("fixture closed before the expected request");
     }
 
     async fn start(initial: LifecycleResponse) -> Self {
+        // Paused Tokio time otherwise auto-advances a connect/deadline timer
+        // while macOS is still delivering real loopback I/O. Keep a runnable
+        // task so only the test's explicit advance calls move virtual time.
+        let clock_driver = tokio::spawn(async {
+            loop {
+                tokio::task::yield_now().await;
+            }
+        });
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let mode = Arc::new(Mutex::new(initial));
@@ -154,8 +173,10 @@ impl LifecycleFixture {
                         bytes.extend_from_slice(&buf[..n]);
                     }
 
+                    let response_start = tokio::time::Instant::now();
                     // Synchronize: notify that request headers and body have been completely received
-                    let _ = current_tx.send(());
+                    let _ = current_tx
+                        .send(String::from_utf8_lossy(&bytes[end..end + len]).into_owned());
 
                     let is_openai = String::from_utf8_lossy(&bytes).contains("/chat/completions");
 
@@ -222,9 +243,12 @@ impl LifecycleFixture {
                             let headers = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n";
                             let _ = socket.write_all(headers.as_bytes()).await;
                             let _ = socket.flush().await;
-                            for c in chunks {
+                            for (index, c) in chunks.into_iter().enumerate() {
                                 if interval > Duration::ZERO {
-                                    tokio::time::sleep(interval).await;
+                                    tokio::time::sleep_until(
+                                        response_start + interval * (index as u32 + 1),
+                                    )
+                                    .await;
                                 }
                                 let payload = if is_openai {
                                     format!(
@@ -394,6 +418,7 @@ impl LifecycleFixture {
             request_rx: Arc::new(tokio::sync::Mutex::new(request_rx)),
             request_count,
             task,
+            clock_driver,
         }
     }
 }
@@ -1340,6 +1365,7 @@ async fn test_f5_switch_documents_concurrent_cancellation_isolation() {
     assert!(cancelled);
 
     // Advance 50s for Doc 2 request to finish
+    fixture.wait_for_request_containing("Doc 2 Pristine").await;
     tokio::time::advance(Duration::from_secs(50)).await;
 
     let res1 = handle1.await.expect("join 1");
@@ -1964,6 +1990,7 @@ async fn test_g_concurrent_requests_remain_isolated() {
     cancel1.cancel();
 
     // Advance virtual time by 50 seconds to let Request 2 finish
+    fixture.wait_for_request_containing("Doc 2").await;
     tokio::time::advance(Duration::from_secs(50)).await;
 
     let res1 = handle1.await.expect("join 1");
@@ -2438,7 +2465,7 @@ async fn test_s3_streaming_stalled_body_after_first_chunk_times_out() {
     .await;
     let (_tmp, engine) = setup_test_engine(&fixture.base);
 
-    let (sender, _receiver) = tokio::sync::mpsc::channel(64);
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(64);
     let engine_clone = Arc::clone(&engine);
 
     let task = tokio::spawn(async move {
@@ -2453,9 +2480,42 @@ async fn test_s3_streaming_stalled_body_after_first_chunk_times_out() {
     });
 
     fixture.wait_for_request().await;
+    // Let loopback delivery and any short transport timers progress in small
+    // steps, then prove a real token arrived before measuring inactivity.
+    let mut first = None;
+    for _ in 0..1000 {
+        tokio::time::advance(Duration::from_millis(1)).await;
+        tokio::task::yield_now().await;
+        if let Ok(chunk) = receiver.try_recv() {
+            first = Some(chunk);
+            break;
+        }
+        if task.is_finished() {
+            break;
+        }
+    }
+    assert!(
+        matches!(
+            first,
+            Some(sthira_core::llm::streaming::ProgressiveStreamChunk::TextToken(_))
+        ),
+        "fixture must deliver the first token before the stall; task finished: {}",
+        task.is_finished()
+    );
 
-    // Advance virtual time by 31 seconds (past 30s stream inactivity timeout)
-    tokio::time::advance(Duration::from_secs(31)).await;
+    // Advance in small steps so the consumer can arm the next read timeout
+    // after delivering the first token, rather than racing a single large jump.
+    for _ in 0..310 {
+        tokio::task::yield_now().await;
+        tokio::time::advance(Duration::from_millis(100)).await;
+        if task.is_finished() {
+            break;
+        }
+    }
+    assert!(
+        task.is_finished(),
+        "stream must terminate within 31 seconds of inactivity"
+    );
 
     let res = task.await.expect("join task");
     assert!(
@@ -2542,8 +2602,17 @@ async fn test_s5_streaming_successful_slow_stream() {
 
     fixture.wait_for_request().await;
 
-    // Advance virtual time by 55s
-    tokio::time::advance(Duration::from_secs(55)).await;
+    // Observe each delivered chunk before advancing to the next one. A single
+    // large jump lets the deadline win before real socket I/O is delivered.
+    let mut received_any = false;
+    for _ in 0..5 {
+        tokio::time::advance(Duration::from_secs(10)).await;
+        let chunk = receiver.recv().await.expect("stream chunk");
+        assert!(
+            matches!(chunk, sthira_core::llm::streaming::ProgressiveStreamChunk::TextToken(ref text) if !text.is_empty())
+        );
+        received_any = true;
+    }
 
     let res = task.await.expect("join task");
     assert!(
@@ -2552,7 +2621,6 @@ async fn test_s5_streaming_successful_slow_stream() {
         res.err()
     );
 
-    let mut received_any = false;
     while receiver.try_recv().is_ok() {
         received_any = true;
     }

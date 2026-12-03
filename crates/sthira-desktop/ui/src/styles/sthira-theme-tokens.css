@@ -162,6 +162,7 @@ html.dark, html[data-theme="dark"] {
   color: var(--sthira-text);
 }
 .sthira-button-primary:focus-visible, .sthira-button-secondary:focus-visible,
+[role="dialog"] :is(button, a, input, select, textarea, [tabindex]):focus-visible,
 .sthira-shell :is(button, a, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--sthira-focus); outline-offset: 2px;
 }
@@ -177,3 +178,6 @@ html.dark, html[data-theme="dark"] {
   }
   .sthira-button-primary, .sthira-button-secondary { transition: none; transform: none; }
 }
+
+/* Numeric metadata keeps a shared baseline beside month names and labels. */
+time, .template-revision, .home-row-badge { font-variant-numeric: lining-nums tabular-nums; }

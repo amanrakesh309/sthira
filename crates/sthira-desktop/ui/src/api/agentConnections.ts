@@ -28,6 +28,7 @@ export interface AgentConfigSnippet {
   label: string;
   instructions: string;
   json: Record<string, unknown>;
+  text?: string;
 }
 
 export function connectAgent(client: ExternalAgentClient, projectId: string, canPropose: boolean, useConfig: boolean): Promise<string> {

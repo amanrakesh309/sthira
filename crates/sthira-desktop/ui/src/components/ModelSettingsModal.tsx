@@ -1,3 +1,4 @@
+import { SpeechSetup } from './SpeechSetup';
 import { AccountDeviceSettings, HelpUpdatesSettings } from './SettingsInformation';
 import type { HelpArticleId } from './workspaceHelpArticles';
 import type { GoogleSession } from './AccountModal';
@@ -7,8 +8,8 @@ import { MigrationPanel } from './MigrationPanel';
 import { PersonalBackupsPanel } from './PersonalBackupsPanel';
 import { getCredentialStorageStatus } from '../api/credentials';
 import { useOverlayExitGhost } from '../utils/motion';
-import React, { useState, useEffect, useRef } from 'react';
-import {
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Mic,
   X,
   Server,
   RefreshCw,
@@ -34,6 +35,7 @@ import {
 import { AIModelsSettings } from './AIModelsSettings';
 import { WorkflowSettingsPanel } from './WorkflowSettingsPanel';
 import { TemplateLibraryManager } from './TemplateLibraryManager';
+import { HomeLayoutSettings } from './HomeLayoutSettings';
 import { ThemeToggle } from './ThemeToggle';
 import {
   getProviderCatalog,
@@ -49,17 +51,19 @@ import type {
   WebSearchResultItem,
 } from '../types/sthira';
 
-export type SettingsSection = 'models' | 'workflows' | 'templates' | 'search' | 'agents' | 'appearance' | 'account' | 'help' | 'vault';
+export type SettingsSection = 'models' | 'workflows' | 'templates' | 'search' | 'agents' | 'appearance' | 'home' | 'speech' | 'account' | 'help' | 'vault';
 
 interface ModelSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onVaultMutated: () => void;
   onBeforeBackup?: () => Promise<boolean>;
+  registerBeforeLeave?: (guard: (()=>Promise<boolean>)|null) => void;
   onCatalogChanged?: () => void;
   onOpenTour?: () => void;
   onOpenAccount?: () => void;
   onOpenHelp?: (article?: HelpArticleId) => void;
+  onStartFirstUse?: () => void;
   googleSession?: GoogleSession | null;
   initialTab?: SettingsSection;
   tabRequest?: number;
@@ -70,18 +74,23 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
   onClose,
   onVaultMutated,
   onBeforeBackup,
+  registerBeforeLeave,
   onCatalogChanged,
   onOpenTour,
   initialTab,
   tabRequest,
   onOpenAccount,
   onOpenHelp,
+  onStartFirstUse,
   googleSession,
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   useOverlayExitGhost(isOpen, dialogRef, 'dialog', 'settings-modal');
   const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  const leaveSection = useRef<(() => Promise<boolean>) | null>(null);
+  const registerSectionGuard = useCallback((guard: (() => Promise<boolean>) | null) => { leaveSection.current = guard; }, []);
+  const requestClose = () => { void (async () => { if (!leaveSection.current || await leaveSection.current()) onClose(); })(); };
+  closeRef.current = requestClose;
   const mountedRef = useRef(true);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -120,7 +129,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get('tab') || params.get('settings_tab');
-      if ((!isPublicBeta() || betaSettings.has(tabParam || '')) && (tabParam === 'workflows' || tabParam === 'agents' || tabParam === 'search' || tabParam === 'appearance' || tabParam === 'vault' || tabParam === 'account' || tabParam === 'help')) {
+      if ((!isPublicBeta() || betaSettings.has(tabParam || '')) && (tabParam === 'workflows' || tabParam === 'agents' || tabParam === 'search' || tabParam === 'appearance' || tabParam === 'home' || tabParam === 'speech' || tabParam === 'templates' || tabParam === 'vault' || tabParam === 'account' || tabParam === 'help')) {
         return tabParam;
       }
     }
@@ -140,7 +149,13 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
   const [testErrorMap, setTestErrorMap] = useState<Record<string, string | null>>({});
   const testRequestSeqRef = useRef<Record<string, number>>({});
 
-  useEffect(() => { if (isOpen && initialTab) setActiveTab(isPublicBeta() && !betaSettings.has(initialTab) ? 'models' : initialTab); }, [initialTab, isOpen, tabRequest]);
+  useEffect(()=>{if(!isOpen)return;registerBeforeLeave?.(async()=>leaveSection.current?leaveSection.current():true);return()=>registerBeforeLeave?.(null);},[isOpen,registerBeforeLeave]);
+  const selectSection = async (section: SettingsSection) => {
+    if (section === activeTab) return;
+    if (leaveSection.current && !await leaveSection.current()) return;
+    setActiveTab(section);
+  };
+  useEffect(() => { if (isOpen && initialTab) void selectSection(isPublicBeta() && !betaSettings.has(initialTab) ? 'models' : initialTab); }, [initialTab, isOpen, tabRequest]);
   useEffect(() => {
     if (!isOpen) {
       setSearchKeyInputs({});
@@ -300,6 +315,8 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
     dialogRef.current?.querySelector<HTMLButtonElement>('.settings-close-btn')?.focus();
     const keyboard = (event: KeyboardEvent) => {
       if (document.activeElement?.closest('dialog[open], [role="menu"]')) return;
+      const focusedDialog = document.activeElement?.closest('[role="dialog"]');
+      if (focusedDialog && focusedDialog !== dialogRef.current) return;
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeRef.current(); return; }
       if (event.key !== 'Tab') return;
       const controls = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex="0"]') || []).filter(element => {
@@ -357,7 +374,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
           <div className="settings-header-left">
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               aria-label="Back to workspace"
               data-testid="settings-back-btn"
               className="settings-back-btn"
@@ -390,7 +407,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
             </div>
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               aria-label="Close Settings"
               className="settings-close-btn"
             >
@@ -434,25 +451,27 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
             {[
               { label: 'Your workspace', items: [
                 ['models', 'AI & Models', Server], ['workflows', 'Workflows', Sparkles],
-                ['templates', 'Templates', LibraryBig], ['search', 'Web Search', Globe], ['agents', 'Agent connections', Cable],
+                ['templates', 'Templates', LibraryBig], ['speech', 'Speech input', Mic], ['search', 'Web Search', Globe], ['agents', 'Agent connections', Cable],
               ] },
               { label: 'App & data', items: [
-                ['appearance', 'Appearance', Sun], ['account', 'Account & devices', ShieldCheck],
+                ['appearance', 'Appearance', Sun], ['home', 'Home layout', Layers], ['account', 'Account & devices', ShieldCheck],
                 ['vault', 'Workspace & Data', Layers], ['help', 'Help & updates', Compass],
               ] },
             ].map(group => <div className="settings-navigation-group" key={group.label}>
               <p className="settings-navigation-label">{group.label}</p>
               {(group.items as [SettingsSection, string, typeof Server][]).filter(([id]) => !isPublicBeta() || betaSettings.has(id)).map(([id, label, Icon]) =>
-                <button key={id} type="button" data-settings-section={id} data-guide-target={`${id}-settings`} aria-current={activeTab === id ? 'page' : undefined} className={activeTab === id ? 'active' : ''} onClick={() => setActiveTab(id)}><Icon size={17} aria-hidden="true" /><span>{label}</span></button>)}
+                <button key={id} type="button" data-settings-section={id} data-guide-target={`${id}-settings`} aria-current={activeTab === id ? 'page' : undefined} className={activeTab === id ? 'active' : ''} onClick={() => { void selectSection(id); }}><Icon size={17} aria-hidden="true" /><span>{label}</span></button>)}
             </div>)}
           </nav>
 
           <div className="settings-content-col" key={activeTab}>
             {activeTab === 'account' && <AccountDeviceSettings session={googleSession} onOpenAccount={onOpenAccount} onOpenHelp={onOpenHelp} onOpenBackups={() => setActiveTab('vault')} />}
-            {activeTab === 'help' && <HelpUpdatesSettings onOpenHelp={onOpenHelp} />}
+            {activeTab === 'help' && <HelpUpdatesSettings onOpenHelp={onOpenHelp} onStartFirstUse={onStartFirstUse} />}
+            {activeTab === 'speech' && <section><div className="settings-section-header"><h3 className="settings-section-title">Speech input</h3><p className="settings-section-sub">Local English dictation with review before insertion.</p></div><SpeechSetup /></section>}
+            {activeTab === 'home' && <HomeLayoutSettings registerBeforeLeave={registerSectionGuard} />}
             {activeTab === 'workflows' && <WorkflowSettingsPanel providers={providers} onNavigateTab={(tab) => setActiveTab(tab as SettingsSection)} />}
             {activeTab === 'templates' && <TemplateLibraryManager />}
-            {activeTab === 'agents' && <AgentConnectionsSettings />}
+            {activeTab === 'agents' && <AgentConnectionsSettings registerBeforeLeave={registerSectionGuard} />}
             {activeTab === 'models' && <AIModelsSettings providers={providers} loading={loading} reload={fetchCatalog} onCatalogChanged={onCatalogChanged} />}
 
           {/* 4. WEB SEARCH PROVIDERS TAB */}
@@ -770,8 +789,8 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
     </div>
 
         <footer className={['agents', 'account', 'help'].includes(activeTab) ? 'settings-footer settings-footer-actions-only' : 'settings-footer'}>
-          {!['agents', 'account', 'help'].includes(activeTab) && <p>Workflow preferences save automatically. Connection changes use their Save button.</p>}
-          <button type="button" onClick={onClose} className="settings-btn-primary" data-testid="btn-save-settings">Done</button>
+          {!['agents', 'account', 'help'].includes(activeTab) && <p>Workflow preferences save automatically. Other sections use their save or confirmation actions.</p>}
+          <button type="button" onClick={requestClose} className="settings-btn-primary" data-testid="btn-save-settings">Done</button>
         </footer>
       </div>
     </div>

@@ -1,0 +1,173 @@
+[
+  {
+    "id": "capture-meeting-notes",
+    "name": "Page: Meeting notes",
+    "target_mode": "capture",
+    "description": "Record discussion, decisions and follow-up without inventing attendees.",
+    "template_skeleton_md": "# {{title}}\n\n## Purpose\n\n## Participants\n\n## Discussion notes\n\n## Decisions (record what was agreed)\n\n## Follow-up\n- [ ] \n\n## Open questions\n",
+    "guidance": "Blank starting structure. Capture is model-free; fill this in using your own words.",
+    "expected_version": null
+  },
+  {
+    "id": "capture-daily-note",
+    "name": "Page: Daily note",
+    "target_mode": "capture",
+    "description": "A quiet place for thoughts, observations and next steps.",
+    "template_skeleton_md": "# {{title}}\n\n## On my mind\n\n## Notes\n\n## Things to follow up\n- [ ] \n\n## Links and references\n",
+    "guidance": "Blank starting structure. Capture is model-free; fill this in using your own words.",
+    "expected_version": null
+  },
+  {
+    "id": "capture-decision-record",
+    "name": "Page: Decision record",
+    "target_mode": "capture",
+    "description": "Keep the decision, alternatives and reasons together.",
+    "template_skeleton_md": "# {{title}}\n\n## Context\n\n## Decision\n\n## Options considered\n\n## Reasons and evidence\n\n## Consequences\n\n## Revisit when\n",
+    "guidance": "Blank starting structure. Capture is model-free; fill this in using your own words.",
+    "expected_version": null
+  },
+  {
+    "id": "capture-project-brief",
+    "name": "Page: Project brief",
+    "target_mode": "capture",
+    "description": "Describe the problem, scope and evidence before work begins.",
+    "template_skeleton_md": "# {{title}}\n\n## Problem and audience\n\n## Intended outcome\n\n## Scope\n\n## Constraints\n\n## Evidence and references\n\n## Open decisions\n",
+    "guidance": "Blank starting structure. Capture is model-free; fill this in using your own words.",
+    "expected_version": null
+  },
+  {
+    "id": "capture-learning-log",
+    "name": "Page: Learning log",
+    "target_mode": "capture",
+    "description": "Record what you tried and what changed your understanding.",
+    "template_skeleton_md": "# {{title}}\n\n## Question\n\n## What I tried\n\n## Observations\n\n## What I learned\n\n## Evidence\n\n## Next experiment\n",
+    "guidance": "Blank starting structure. Capture is model-free; fill this in using your own words.",
+    "expected_version": null
+  },
+  {
+    "id": "capture-interview-notes",
+    "name": "Page: Interview notes",
+    "target_mode": "capture",
+    "description": "Separate verbatim quotes from interpretations.",
+    "template_skeleton_md": "# {{title}}\n\n## Purpose and consent\n\n## Participant context\n\n## Questions\n\n## Verbatim quotes to verify\n\n## Observations\n\n## Interpretations and uncertainties\n\n## Follow-up\n",
+    "guidance": "Blank starting structure. Capture is model-free; fill this in using your own words.",
+    "expected_version": null
+  },
+  {
+    "id": "capture-weekly-review",
+    "name": "Page: Weekly review",
+    "target_mode": "capture",
+    "description": "Reflect on saved work without fabricated progress or scores.",
+    "template_skeleton_md": "# {{title}}\n\n## What changed\n\n## Work to carry forward\n\n## Decisions to revisit\n\n## What helped\n\n## Open loops\n- [ ] \n\n## Next focus\n",
+    "guidance": "Blank starting structure. Capture is model-free; fill this in using your own words.",
+    "expected_version": null
+  },
+  {
+    "id": "research-literature-review",
+    "name": "Research: Literature review",
+    "target_mode": "research",
+    "description": "Compare supplied literature and identify gaps.",
+    "template_skeleton_md": "# {{title}}\n\n## Research question\n\n## Inclusion and exclusion criteria\n\n## Source inventory\n\n## Themes and evidence\n\n## Disagreements and limitations\n\n## Gaps and next questions\n\n## Sources\n",
+    "guidance": "Use only supplied evidence. Preserve uncertainty, source attribution and open questions; do not invent facts, metrics, people or completed work.",
+    "expected_version": null
+  },
+  {
+    "id": "research-technical-evaluation",
+    "name": "Research: Technical evaluation",
+    "target_mode": "research",
+    "description": "Evaluate technical options against stated constraints.",
+    "template_skeleton_md": "# {{title}}\n\n## Problem and constraints\n\n## Options\n\n## Evaluation criteria\n\n## Evidence by criterion\n\n## Trade-offs\n\n## Unknowns and validation needed\n\n## Sources\n",
+    "guidance": "Use only supplied evidence. Preserve uncertainty, source attribution and open questions; do not invent facts, metrics, people or completed work.",
+    "expected_version": null
+  },
+  {
+    "id": "research-market-landscape",
+    "name": "Research: Market landscape",
+    "target_mode": "research",
+    "description": "Map evidenced alternatives without invented market sizes.",
+    "template_skeleton_md": "# {{title}}\n\n## Question and audience\n\n## Boundaries\n\n## Alternatives and positioning\n\n## Evidence comparison\n\n## Gaps and uncertainty\n\n## Implications to test\n\n## Sources\n",
+    "guidance": "Use only supplied evidence. Preserve uncertainty, source attribution and open questions; do not invent facts, metrics, people or completed work.",
+    "expected_version": null
+  },
+  {
+    "id": "research-experiment-review",
+    "name": "Research: Experiment review",
+    "target_mode": "research",
+    "description": "Distinguish observations, conclusions and uncertainty.",
+    "template_skeleton_md": "# {{title}}\n\n## Question and hypothesis\n\n## Method and constraints\n\n## Recorded observations\n\n## Analysis\n\n## Alternative explanations\n\n## Limits\n\n## Next experiment\n\n## Sources\n",
+    "guidance": "Use only supplied evidence. Preserve uncertainty, source attribution and open questions; do not invent facts, metrics, people or completed work.",
+    "expected_version": null
+  },
+  {
+    "id": "research-source-brief",
+    "name": "Research: Source brief",
+    "target_mode": "research",
+    "description": "Make a concise brief from source material.",
+    "template_skeleton_md": "# {{title}}\n\n## Question and scope\n\n## Key findings with citations\n\n## What is contested\n\n## What is missing\n\n## Follow-up questions\n\n## Sources\n",
+    "guidance": "Use only supplied evidence. Preserve uncertainty, source attribution and open questions; do not invent facts, metrics, people or completed work.",
+    "expected_version": null
+  },
+  {
+    "id": "plan-project-delivery",
+    "name": "Plan: Project delivery",
+    "target_mode": "plan",
+    "description": "Plan owners, dependencies and checks for a bounded project.",
+    "template_skeleton_md": "# {{title}}\n\n## Goal and definition of done\n\n## Deliverables\n\n## Sequence and dependencies\n\n## Ownership (confirm assignments)\n\n## Risks and mitigations\n\n## Verification and handover\n",
+    "guidance": "Use only supplied evidence. Preserve uncertainty, source attribution and open questions; do not invent facts, metrics, people or completed work.",
+    "expected_version": null
+  },
+  {
+    "id": "plan-learning-path",
+    "name": "Plan: Learning path",
+    "target_mode": "plan",
+    "description": "Sequence learning around practice and evidence of understanding.",
+    "template_skeleton_md": "# {{title}}\n\n## Learning goal\n\n## Starting knowledge and constraints\n\n## Topics and sequence\n\n## Practice tasks\n- [ ] \n\n## Resources to verify\n\n## Review and next steps\n",
+    "guidance": "Use only supplied evidence. Preserve uncertainty, source attribution and open questions; do not invent facts, metrics, people or completed work.",
+    "expected_version": null
+  },
+  {
+    "id": "plan-experiment-plan",
+    "name": "Plan: Experiment plan",
+    "target_mode": "plan",
+    "description": "Plan a test with a falsifiable question and clear observations.",
+    "template_skeleton_md": "# {{title}}\n\n## Question and hypothesis\n\n## Method\n\n## Materials and constraints\n\n## Steps\n- [ ] \n\n## Observations to record\n\n## Analysis criteria\n\n## Risks and stopping conditions\n",
+    "guidance": "Use only supplied evidence. Preserve uncertainty, source attribution and open questions; do not invent facts, metrics, people or completed work.",
+    "expected_version": null
+  },
+  {
+    "id": "plan-event-plan",
+    "name": "Plan: Event plan",
+    "target_mode": "plan",
+    "description": "Coordinate an event with open decisions and realistic preparation.",
+    "template_skeleton_md": "# {{title}}\n\n## Purpose and audience\n\n## Scope and constraints\n\n## Preparation checklist\n- [ ] \n\n## Schedule (confirm dates)\n\n## Roles (confirm owners)\n\n## Contingencies\n\n## Follow-up\n",
+    "guidance": "Use only supplied evidence. Preserve uncertainty, source attribution and open questions; do not invent facts, metrics, people or completed work.",
+    "expected_version": null
+  },
+  {
+    "id": "plan-milestone-roadmap",
+    "name": "Plan: Milestone Roadmap",
+    "target_mode": "plan",
+    "description": "Phased milestones with explicit scope, open decisions, and verification criteria.",
+    "template_skeleton_md": "# {{title}}\n\n## Goal and definition of done\n\n## Scope and non-goals\n\n## Phase 1 — Foundation\n- [ ] \n\n## Phase 2 — Implementation\n- [ ] \n\n## Phase 3 — Verification\n- [ ] \n\n## Open decisions and risks\n\n## Verification criteria\n",
+    "guidance": "Use only supplied evidence. Preserve uncertainty, source attribution and open questions; do not invent facts, metrics, people or completed work.",
+    "expected_version": null
+  },
+  {
+    "id": "plan-editorial-launch",
+    "name": "Plan: Editorial Launch Plan",
+    "target_mode": "plan",
+    "description": "A publishing plan covering audience, editorial sequence, review, and launch work.",
+    "template_skeleton_md": "# {{title}}\n\n## Audience and purpose\n\n## Editorial scope\n\n## Publication sequence\n- [ ] Draft\n- [ ] Fact-check and source review\n- [ ] Edit\n- [ ] Publish\n\n## Review and fact-checking\n\n## Launch channels\n\n## Open decisions\n",
+    "guidance": "Use only supplied evidence. Preserve uncertainty, source attribution and open questions; do not invent facts, metrics, people or completed work.",
+    "expected_version": null
+  },
+  {
+    "id": "plan-fast-sprint",
+    "name": "Plan: Fast Iteration Sprint",
+    "target_mode": "plan",
+    "description": "A short, bounded sprint with immediate actions, risks, and verification.",
+    "template_skeleton_md": "# {{title}}\n\n## Goal\n\n## Definition of done\n\n## Immediate actions\n- [ ] \n\n## Risks and blockers\n\n## Verification\n- [ ] \n",
+    "guidance": "Use only supplied evidence. Preserve uncertainty, source attribution and open questions; do not invent facts, metrics, people or completed work.",
+    "expected_version": null
+  }
+]
