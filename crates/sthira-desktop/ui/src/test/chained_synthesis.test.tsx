@@ -235,16 +235,28 @@ describe('Chained Synthesis: Re-Research & Note Derivation', () => {
     const user = userEvent.setup(); const onOpen = vi.fn();
     const saved = (await ipc.getArtifactContext('test-art-1')).artifact;
     let finishSave!: (artifact: typeof saved) => void;
-    vi.mocked(ipc.saveArtifact).mockReturnValueOnce(new Promise((resolve) => { finishSave = resolve; }));
-    render(<FocusView artifactId="test-art-1" onBack={vi.fn()} onOpenCanvas={vi.fn()} onOpenArtifact={onOpen} />);
-    const editor = await screen.findByRole('textbox', { name: 'Document content' });
-    setEditorMarkdown(editor, 'Latest findings');
-    await user.click(await pageEditorAction('btn-derive-menu'));
-    await user.click(screen.getByTestId('btn-derive-plan'));
-    expect(ipc.deriveArtifact).not.toHaveBeenCalled();
-    expect(ipc.saveArtifact).toHaveBeenCalledWith('test-art-1', expect.stringContaining('Latest findings'), expect.anything(), 'proj-1');
-    finishSave({ ...saved, content_md: 'Latest findings' });
-    await waitFor(() => expect(onOpen).toHaveBeenCalledWith('derived-new-plan-123', 'proj-1'));
+    const pendingSave = new Promise<typeof saved>((resolve) => { finishSave = resolve; });
+    const originalSave = vi.mocked(ipc.saveArtifact).getMockImplementation()!;
+    // Both autosave and the explicit pre-derive save must remain pending. A
+    // one-shot mock can be consumed by autosave on a slower runner, allowing
+    // the real preflight under test to resolve immediately.
+    vi.mocked(ipc.saveArtifact).mockImplementation((...args) =>
+      args[1].includes('Latest findings') ? pendingSave : originalSave(...args));
+    try {
+      render(<FocusView artifactId="test-art-1" onBack={vi.fn()} onOpenCanvas={vi.fn()} onOpenArtifact={onOpen} />);
+      const editor = await screen.findByRole('textbox', { name: 'Document content' });
+      setEditorMarkdown(editor, 'Latest findings');
+      // Exercise the autosave-first ordering instead of relying on the speed of
+      // the menu clicks relative to the 600ms debounce.
+      await waitFor(() => expect(ipc.saveArtifact).toHaveBeenCalledWith('test-art-1', expect.stringContaining('Latest findings'), expect.anything(), 'proj-1'));
+      await user.click(await pageEditorAction('btn-derive-menu'));
+      await user.click(screen.getByTestId('btn-derive-plan'));
+      expect(ipc.deriveArtifact).not.toHaveBeenCalled();
+      expect(ipc.saveArtifact).toHaveBeenCalledWith('test-art-1', expect.stringContaining('Latest findings'), expect.anything(), 'proj-1');
+      expect(onOpen).not.toHaveBeenCalled();
+      await act(async () => { finishSave({ ...saved, content_md: 'Latest findings' }); });
+      await waitFor(() => expect(onOpen).toHaveBeenCalledWith('derived-new-plan-123', 'proj-1'));
+    } finally { vi.mocked(ipc.saveArtifact).mockImplementation(originalSave); }
   });
 
   it('keeps the current note open when saving before derivation fails', async () => {
