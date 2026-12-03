@@ -316,12 +316,13 @@ export const FormattedMarkdownView: React.FC<FormattedMarkdownViewProps> = ({
           <input
             type="checkbox"
             checked={isChecked}
+            aria-label={text}
+            disabled={!onToggleCheckbox}
             onChange={() => onToggleCheckbox?.(i)}
-            className="mt-0.5 w-3.5 h-3.5 rounded border-[#CCDCCC] dark:border-[#3E4237] text-[#282C25] dark:text-[#EDEAE2] focus:ring-0 cursor-pointer"
+            className="mt-0.5 w-3.5 h-3.5 rounded border-[#CCDCCC] dark:border-[#3E4237] text-[#282C25] dark:text-[#EDEAE2] focus:ring-0 enabled:cursor-pointer disabled:cursor-default"
           />
           <span
-            onClick={() => onToggleCheckbox?.(i)}
-            className={`text-xs cursor-pointer select-none leading-relaxed ${
+            className={`text-xs leading-relaxed ${
               isChecked ? 'line-through text-[#8C8A82] dark:text-[#6E6D66]' : 'text-[#1E201C] dark:text-[#EDEAE2]'
             }`}
           >

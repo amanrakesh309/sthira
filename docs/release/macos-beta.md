@@ -6,7 +6,7 @@ macOS 15. Build Apple silicon and Intel separately on native Macs. Windows is de
 
 ## Build and CI
 
-Install Xcode command-line tools, Rust/Cargo, Node/npm and Tauri CLI 2.12.3. From the repository root:
+Install Xcode command-line tools, Rust/Cargo, Node/npm, CMake, libclang (provided by Xcode), and Tauri CLI 2.12.3. The desktop binary now links the local speech runtime; speech UI remains development-only. From the repository root:
 
 ```sh
 bash tools/build-macos-beta.sh --help

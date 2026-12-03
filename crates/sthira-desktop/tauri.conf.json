@@ -68,6 +68,9 @@
     "macOS": {
       "infoPlist": "Info.plist",
       "entitlements": "Entitlements.plist"
-    }
+    },
+    "resources": [
+      "resources/licenses/*"
+    ]
   }
 }

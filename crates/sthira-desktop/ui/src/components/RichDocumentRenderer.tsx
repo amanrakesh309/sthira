@@ -510,7 +510,7 @@ export const RichDocumentRenderer: React.FC<RichDocumentRendererProps> = ({
               return (
                 <li
                   data-testid="interactive-task-item"
-                  className="flex items-start gap-2.5 py-1 px-2 -mx-2 rounded-lg hover:bg-[#FAF8F3] dark:hover:bg-[#20221D] transition-colors cursor-pointer group"
+                  className="flex items-start gap-2.5 py-1 px-2 -mx-2 rounded-lg hover:bg-[#FAF8F3] dark:hover:bg-[#20221D] transition-colors group"
                 >
                   <input
                     type="checkbox"
@@ -520,7 +520,6 @@ export const RichDocumentRenderer: React.FC<RichDocumentRendererProps> = ({
                     className="mt-1 h-4 w-4 rounded border-[#C8C5BC] dark:border-[#423F3A] text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
                   />
                   <div
-                    onClick={() => handleToggleTask(stringContent, checked)}
                     className={`flex-1 text-xs sm:text-sm leading-relaxed ${
                       checked
                         ? 'line-through text-[#8C8A82] dark:text-[#7A7870]'

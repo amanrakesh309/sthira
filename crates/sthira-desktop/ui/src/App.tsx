@@ -176,6 +176,8 @@ const WorkspaceApp: React.FC = () => {
   const canvasReturnRef = useRef<{
     artifactId: string; canvasId: string; projectId?: string; returnProjectId: string | null;
   } | null>(null);
+  const settingsLeaveRef=useRef<(()=>Promise<boolean>)|null>(null);
+  const registerSettingsLeave=useCallback((guard:(()=>Promise<boolean>)|null)=>{settingsLeaveRef.current=guard;},[]);
   const registerBeforeLeave = useCallback((guard: (() => Promise<boolean>) | null) => { beforeLeaveRef.current = guard; }, []);
   const applyTab = (tab: DocumentTab) => {
     setActiveArtifactId(tab.id); setActiveProjectId(tab.projectId); setProjectReturnId(tab.returnProjectId); setCurrentView('focus');
@@ -512,7 +514,7 @@ const WorkspaceApp: React.FC = () => {
             })
             .catch(() => {});
           listen<{requestId?:number}>('sthira:close-requested', (event) => {
-            void confirmCloseAfterSaving(event.payload?.requestId, beforeLeaveRef.current, invoke);
+            void confirmCloseAfterSaving(event.payload?.requestId, async()=>{if(settingsLeaveRef.current&&!await settingsLeaveRef.current())return false;return beforeLeaveRef.current?beforeLeaveRef.current():true;}, invoke);
           })
             .then((unlisten) => {
               if (cancelled) {
@@ -1220,6 +1222,7 @@ const WorkspaceApp: React.FC = () => {
         }} />}
       {/* Global Interactive Modals */}
       <SearchModal
+        allowWorkspaceAnswers={!activeWorkspace}
         isOpen={isSearchOpen}
         onClose={() => { searchNewTab.current=false; setIsSearchOpen(false); }}
         onOpenProject={handleOpenProject}
@@ -1227,10 +1230,12 @@ const WorkspaceApp: React.FC = () => {
       />
 
       <ModelSettingsModal
+        registerBeforeLeave={registerSettingsLeave}
         initialTab={settingsSection}
         tabRequest={settingsTabRequest}
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
+        onStartFirstUse={!activeWorkspace ? () => { setIsSettingsOpen(false); setFirstUseOpen(true); } : undefined}
         googleSession={googleSession}
         onOpenAccount={() => { if (!isPublicBeta()) { setIsSettingsOpen(false); setIsAccountOpen(true); } }}
         onOpenHelp={article => { setHelpArticle(article); setGuideEntry('help'); }}

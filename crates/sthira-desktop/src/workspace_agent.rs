@@ -26,6 +26,7 @@ pub fn start_agent_task(state: AppState, id: String) -> Result<AgentRun, String>
 pub fn cmd_create_agent_run(
     state: State<'_, AppState>,
     mut goal: AgentGoal,
+    tool_connection_ids: Option<Vec<String>>,
 ) -> Result<AgentRun, String> {
     goal.model_id =
         crate::workflow_settings::workflow_model(&state.engine, "agent", Some(goal.model_id))?
@@ -41,10 +42,18 @@ pub fn cmd_create_agent_run(
             );
         }
     }
-    state
+    let run = state
         .engine
         .create_agent_run(goal)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    if let Err(failure) = state
+        .engine
+        .grant_run_tools(&run.id, &tool_connection_ids.unwrap_or_default())
+    {
+        let _ = state.engine.cancel_agent_run(&run.id);
+        return Err(failure.to_string());
+    }
+    Ok(run)
 }
 #[tauri::command]
 pub fn cmd_follow_up_agent_run(
@@ -98,13 +107,39 @@ pub fn cmd_cancel_agent_run(state: State<'_, AppState>, id: String) -> Result<Ag
     Ok(result)
 }
 #[tauri::command]
-pub fn cmd_review_agent_step(
+pub async fn cmd_review_agent_step(
     state: State<'_, AppState>,
     run_id: String,
     step_id: String,
     apply: bool,
     title: Option<String>,
 ) -> Result<AgentRun, String> {
+    let run = state.engine.agent_run(&run_id).map_err(|e| e.to_string())?;
+    if apply
+        && run.steps.iter().any(|s| {
+            s.id == step_id
+                && matches!(
+                    s.action,
+                    sthira_core::workspace_agent::AgentAction::ProposeExternalTool { .. }
+                )
+        })
+    {
+        let request = format!("external-tool:{step_id}");
+        let token = state
+            .requests
+            .register_unique(&request)
+            .ok_or("This tool review is already running.")?;
+        let outcome = tokio::select! {
+            biased;
+            _=token.wait_for_cancellation()=> {
+                state.engine.db().writer().execute("UPDATE agent_steps SET result_json=json_set(result_json,'$.execution_status','uncertain','$.execution_notice','Stopped after approval. The tool may have had effects; no automatic retry.') WHERE id=?1 AND run_id=?2 AND state='applied'",rusqlite::params![step_id,run_id]).map_err(|e|e.to_string())?;
+                state.engine.agent_run(&run_id).map_err(|e|e.to_string())
+            },
+            result=state.engine.review_external_tool(&run_id,&step_id)=>result.map_err(|e|e.to_string()),
+        };
+        state.requests.unregister(&request);
+        return outcome;
+    }
     state
         .engine
         .review_agent_step_with_title(&run_id, &step_id, apply, title.as_deref())

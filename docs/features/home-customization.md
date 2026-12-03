@@ -2,12 +2,12 @@
 
 Home starts with your standard three-section workspace: **Capture and ask**, **Your projects**, and **Pick up where you left off**. Until you save a custom layout, Home keeps its default arrangement without writing extra settings to your vault.
 
-## Customize Home inline
+## Customize Home in Settings
 
-Select **Customize Home** to edit directly in place on your live Home view:
+Select **Settings → Home layout** to edit its arrangement in Settings:
 
-- Set an optional **Home title** and **Home subtitle**.
-- Add content with **Add section** or place a second block into a single-block row with **Add item**:
+- Set an optional **Home title** and **Description (optional)**.
+- Add content with **Add section** or place a second block into a single-block row with **Add to row**:
   - **Home sections**: place **Capture and ask**, **Your projects**, or **Pick up where you left off** once each.
   - **Saved item**: add a compact link to an existing personal page, project, or (in development builds) saved custom object.
   - **Object-type list** *(development builds)*: show a compact live list of a chosen object type with `3`, `5`, or `8` items, its item count, and a **View all** button opening that collection.

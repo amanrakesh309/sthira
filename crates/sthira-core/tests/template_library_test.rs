@@ -429,7 +429,7 @@ fn generation_history_records_no_template_and_is_idempotent() {
         .unwrap()
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 31);
+    assert_eq!(version, 32);
     let table: i64 = engine
         .db()
         .reader()
@@ -492,7 +492,7 @@ fn v30_upgrade_is_additive_idempotent_and_keeps_existing_generation_rows() {
         .unwrap()
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 31);
+    assert_eq!(version, 32);
     // Repeated startup remains additive.
     drop(engine);
     let engine = open(tmp.path());
@@ -503,6 +503,22 @@ fn v30_upgrade_is_additive_idempotent_and_keeps_existing_generation_rows() {
             .unwrap()
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        31
+        32
     );
+}
+
+#[test]
+fn every_workflow_has_eight_distinct_useful_starter_examples() {
+    let tmp = tempfile::tempdir().unwrap();
+    let engine = open(tmp.path());
+    for mode in ["capture", "research", "plan"] {
+        let rows = engine.list_synthesis_templates(Some(mode)).unwrap();
+        let builtins: Vec<_> = rows.iter().filter(|row| row.is_builtin).collect();
+        assert_eq!(builtins.len(), 8, "starter count for {mode}");
+        for row in builtins {
+            assert!(!row.description.trim().is_empty());
+            assert!(row.template_skeleton_md.contains("{{title}}"));
+            assert!(row.template_skeleton_md.matches("## ").count() >= 3);
+        }
+    }
 }

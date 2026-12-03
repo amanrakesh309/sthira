@@ -42,8 +42,8 @@ const workflows = [
   },
   {
     id: 'chat',
-    name: 'Document chat',
-    description: 'Discuss a saved document and review suggested changes before applying.',
+    name: isPublicBeta() ? 'Document chat' : 'Document chat & workspace answers',
+    description: 'Discuss a saved document, or ask saved personal pages from Search. Review suggested edits before applying.',
     purpose: 'Unlocks conversational sidebar review in the document editor.',
   },
 ] as const;

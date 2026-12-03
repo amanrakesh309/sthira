@@ -1,0 +1,18 @@
+.home-layout-settings { min-width: 0; }
+.home-layout-settings-fields, .home-layout-settings-rows { border: 0; padding: 0; margin: 20px 0; min-width: 0; display: grid; gap: 16px; }
+.home-layout-settings-fields label, .home-layout-block label { display: grid; gap: 7px; font-size: 13px; font-weight: 500; color: var(--sthira-text); }
+.home-layout-settings input:not([type="checkbox"]) { width: 100%; min-height: 42px; border: 1px solid var(--sthira-border-strong); border-radius: var(--sthira-radius-sm); padding: 9px 12px; color: var(--sthira-text); background: var(--sthira-surface); }
+.home-layout-settings-row { min-width: 0; border: 1px solid var(--sthira-border-strong); border-radius: var(--sthira-radius-md); background: var(--sthira-surface-raised); padding: 16px; }
+.home-layout-settings-row > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.home-layout-settings-row > header label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--sthira-text); }
+.home-layout-row-actions, .home-layout-block-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.home-layout-row-actions button, .home-layout-block-actions button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--sthira-border-strong); border-radius: var(--sthira-radius-sm); background: var(--sthira-surface); color: var(--sthira-primary); font-size: 12px; font-weight: 500; }
+.home-layout-row-actions button:hover:not(:disabled), .home-layout-block-actions button:hover:not(:disabled) { background: var(--sthira-primary-tint); border-color: var(--sthira-primary); }
+.home-layout-row-actions button:disabled, .home-layout-block-actions button:disabled { color: var(--sthira-text-muted); opacity: .55; cursor: not-allowed; }
+.home-layout-blocks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 16px; }
+.home-layout-blocks[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.home-layout-block { min-width: 0; border: 1px solid var(--sthira-border); border-radius: var(--sthira-radius-sm); padding: 14px; background: var(--sthira-canvas); }
+.home-layout-block > strong { font-size: 14px; color: var(--sthira-text); overflow-wrap: anywhere; }
+.home-layout-block > p { color: var(--sthira-text-muted); font-size: 12px; line-height: 1.6; margin: 6px 0 12px; }
+.home-layout-block-actions .home-layout-remove { color: var(--sthira-danger); }
+@media (max-width: 1100px) { .home-layout-blocks[data-columns="2"] { grid-template-columns: minmax(0, 1fr); } }

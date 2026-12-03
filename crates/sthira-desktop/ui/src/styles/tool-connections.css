@@ -1,0 +1,12 @@
+
+.settings-tool-connections { color: var(--sthira-text); font-size: 13px; line-height: 1.6; }
+.settings-tool-connections h4 { font: 600 16px/1.5 var(--sthira-font-ui); margin: 18px 0 8px; }
+.settings-tool-connections p { color: var(--sthira-text-muted); margin: 8px 0 16px; }
+.settings-tool-connections fieldset { border: 0; display: grid; gap: 14px; padding: 0; min-width: 0; margin: 16px 0; }
+.settings-tool-connections label:not(.settings-tool-choice) { display: grid; gap: 6px; }
+.settings-tool-connections input:not([type=checkbox]), .settings-tool-connections textarea { width: 100%; padding: 10px 12px; color: var(--sthira-text); background: var(--sthira-surface); border: 1px solid var(--sthira-border-strong); border-radius: var(--sthira-radius-sm); font: inherit; }
+.settings-tool-choice { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--sthira-border); border-radius: var(--sthira-radius-sm); }
+.settings-tool-choice input { margin-top: 5px; }.settings-tool-choice>span>span { display: block; color: var(--sthira-text-muted); }
+.settings-tool-choice pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow: auto; font-size: 11px; }
+.settings-tool-saved { padding: 14px 0; border-top: 1px solid var(--sthira-border); }
+.settings-tool-notice { border-left: 3px solid var(--sthira-border-strong); padding-left: 12px; }

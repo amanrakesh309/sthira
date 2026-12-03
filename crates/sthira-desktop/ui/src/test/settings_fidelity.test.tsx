@@ -115,10 +115,12 @@ describe('Model & Workspace Settings Visual Fidelity and Functionality', () => {
   it('uses one navigation for models, workflows, search, agent connections, appearance and data', async () => {
     render(<ThemeProvider><ModelSettingsModal isOpen onClose={vi.fn()} onVaultMutated={vi.fn()} /></ThemeProvider>);
     const navigation = screen.getByRole('navigation', { name: 'Settings categories' });
-    expect(navigation.querySelectorAll('button')).toHaveLength(9);
+    expect(navigation.querySelectorAll('button')).toHaveLength(11);
+    expect(screen.getByRole('button', { name: 'Home layout' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Speech input' })).toBeInTheDocument();
     expect(document.querySelector('.settings-tabs-row')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Agent connections' }));
-    expect(screen.getByRole('heading', { name: 'Connect an agent' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Agent connections' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
     expect(screen.getByRole('heading', { name: 'Appearance' })).toBeInTheDocument();
     expect(screen.getByTestId('theme-option-system')).toBeInTheDocument();
@@ -245,7 +247,7 @@ describe('Model & Workspace Settings Visual Fidelity and Functionality', () => {
     render(<ThemeProvider><ModelSettingsModal isOpen onClose={vi.fn()} onVaultMutated={vi.fn()} /></ThemeProvider>);
     for (const name of ['Workflows', 'Templates', 'Web Search', 'Appearance', 'Account & devices', 'Help & updates', 'Workspace & Data', 'AI & Models']) {
       fireEvent.click(screen.getByRole('button', { name }));
-      expect(screen.getByRole('navigation', { name: 'Settings categories' }).querySelectorAll('button')).toHaveLength(9);
+      expect(screen.getByRole('navigation', { name: 'Settings categories' }).querySelectorAll('button')).toHaveLength(11);
     }
     fireEvent.click(screen.getByRole('button', { name: 'Workspace & Data' }));
     expect(screen.getByText('Delete workspace data').closest('details')).not.toHaveAttribute('open');

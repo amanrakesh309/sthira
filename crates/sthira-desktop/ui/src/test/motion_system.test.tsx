@@ -1,3 +1,4 @@
+import { HomeLayoutSettings } from '../components/HomeLayoutSettings';
 import { useRef, useState } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -398,7 +399,7 @@ describe('Shared motion primitives and interactions', () => {
     });
   });
 
-  it('preserves Capture textarea text, caret position, and layout order across Home FLIP moves', async () => {
+  it('preserves Capture textarea text and caret while arranging Home in Settings', async () => {
     const user = userEvent.setup();
     render(
       <HomeView
@@ -417,7 +418,8 @@ describe('Shared motion primitives and interactions', () => {
     await user.type(captureBox, 'Draft thought for motion QA');
     captureBox.setSelectionRange(5, 13);
 
-    await user.click(screen.getByRole('button', { name: 'Customize Home' }));
+    render(<HomeLayoutSettings />);
+    await screen.findByLabelText('Home title');
     const bar = screen.getByRole('region', { name: 'Home customization controls' });
     await user.click(within(bar).getByRole('button', { name: 'Add section' }));
     const picker = await screen.findByRole('dialog', { name: 'Add to Home' });

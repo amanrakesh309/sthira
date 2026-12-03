@@ -92,7 +92,7 @@ it('rejects empty capture cleanly and cancels active dictation when closing dial
   const {VoiceDialog}=await import('../components/VoiceDialog');
   const user=userEvent.setup(), close=vi.fn();
   const view=render(<VoiceDialog onClose={close} onInsert={vi.fn()} onRecording={vi.fn()}/>);
-  expect(await screen.findByText(/Whisper runtime found\./)).toBeInTheDocument();
+  expect(await screen.findByText(/built-in Whisper runtime/)).toBeInTheDocument();
   expect(screen.getByText(/Offline speech setup/).closest('details')).not.toHaveAttribute('open');
   const wav=pcmToWav(new Float32Array(16_000).fill(0.1),16_000);
   const file=new File([wav],'sample.wav',{type:'audio/wav'});

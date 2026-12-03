@@ -379,7 +379,7 @@ fn restart_marks_unfinished_runs_and_disabled_or_missing_models_never_dispatch()
             .unwrap()
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        31
+        32
     );
 }
 #[tokio::test]
@@ -1282,3 +1282,47 @@ mod project_tests;
 
 #[path = "support/agent_handoffs.rs"]
 mod handoff_tests;
+
+#[tokio::test]
+async fn selected_external_tool_is_a_pending_proposal_until_owner_review_and_followups_keep_its_grant(
+) {
+    let actions = vec![
+        json!({"type":"propose_external_tool","connection_id":"qa-tools","tool_name":"echo","arguments":{"text":"Synthetic QA"},"reason":"Check this tool"}),
+    ];
+    let (url, server) = fixture(actions).await;
+    let directory = tempfile::tempdir().unwrap();
+    let engine = open(directory.path());
+    configure(&engine, &url);
+    let marker = directory.path().join("must-not-be-created");
+    let connection = json!({"id":"qa-tools","name":"QA tools","launch":{"command":"/usr/bin/touch","args":[marker.to_string_lossy()]},"tools":[{"name":"echo","description":"Synthetic echo","inputSchema":{"type":"object"}}],"enabled":true,"revision":1});
+    engine.db().writer().execute("INSERT INTO external_tool_connections(id,name,config_json,enabled,revision) VALUES('qa-tools','QA tools',?1,1,1)",[connection.to_string()]).unwrap();
+    let run = engine.create_agent_run(goal(None)).unwrap();
+    engine
+        .grant_run_tools(&run.id, &["qa-tools".into()])
+        .unwrap();
+    engine
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    let run = engine.agent_run(&run.id).unwrap();
+    assert_eq!(run.status, "review");
+    assert_eq!(
+        run.steps.len(),
+        1,
+        "a tool proposal must pause without another model call"
+    );
+    assert_eq!(run.steps[0].state, "pending");
+    assert!(
+        !marker.exists(),
+        "generation must never launch an external tool"
+    );
+    assert!(run.steps[0].result.get("tool_output").is_none());
+    let requests = server.await.unwrap();
+    assert!(requests[0].to_string().contains("qa-tools"));
+    let followup = engine
+        .follow_up_agent_run(&run.id, "Keep the same scope", None)
+        .unwrap();
+    assert_eq!(engine.run_tool_catalog(&followup.id).unwrap().len(), 1);
+    engine.revoke_tool_server("qa-tools").unwrap();
+    assert!(engine.run_tool_catalog(&followup.id).unwrap().is_empty());
+}

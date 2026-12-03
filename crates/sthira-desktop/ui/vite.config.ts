@@ -3,8 +3,8 @@ import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import react from '@vitejs/plugin-react'
 
 // Vite 6 checks raw transform IDs before removing ?raw. Allow both forms of these
-// two public documents rather than exposing the repository root to the dev server.
-const offlineDocuments = ['../../../docs/user-guide.md', '../../../CHANGELOG.md'].flatMap(file => {
+// public documents and the shared template catalog, without exposing the repository root.
+const offlineDocuments = ['../../../docs/user-guide.md', '../../../CHANGELOG.md', '../../sthira-core/src/models/template_examples.json'].flatMap(file => {
   const path = fileURLToPath(new URL(file, import.meta.url));
   return [path, `${path}?raw`];
 });

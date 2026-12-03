@@ -209,13 +209,21 @@ describe('SearchModal Global Search (NAV-05)', () => {
     const firstOption = screen.getByRole('option', { name: 'Open Knowledge Platform' });
     const secondOption = screen.getByRole('option', { name: 'Open Architecture Spec' });
 
-    // Shift+Tab from first control wraps to last option inside dialog (never escapes to outside-before)
+    // Mode choices precede the input; wrapping still stays inside the dialog.
     input.focus();
+    await user.tab({ shift: true });
+    expect(screen.getByRole('button', { name: 'Ask your workspace' })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.getByRole('button', { name: 'Find pages & projects' })).toHaveFocus();
     await user.tab({ shift: true });
     expect(secondOption).toHaveFocus();
     expect(dialog.contains(document.activeElement)).toBe(true);
 
-    // Tab forward from last option wraps to search input
+    // Tab forward from the last option wraps through both mode choices.
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Find pages & projects' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Ask your workspace' })).toHaveFocus();
     await user.tab();
     expect(input).toHaveFocus();
 

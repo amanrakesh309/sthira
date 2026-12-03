@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HomeView } from '../components/HomeView';
+import { createPage } from '../api/ipc';
 import type { HomeStateView } from '../types/sthira';
 
 vi.mock('../api/ipc', () => ({
@@ -17,6 +18,22 @@ const callbacks = () => ({
 beforeEach(() => vi.clearAllMocks());
 
 describe('Home navigation and input accessibility', () => {
+  it('keeps layout preferences and the unexplained outcome guide out of Home actions', () => {
+    render(<HomeView {...callbacks()} homeState={empty} onStartFirstUse={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Customize Home' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'First outcome guide' })).not.toBeInTheDocument();
+  });
+
+  it('uses mode controls only to select a mode, including keyboard activation', async () => {
+    const user = userEvent.setup();
+    vi.mocked(createPage).mockResolvedValue({ id: 'unexpected-page' } as never);
+    render(<HomeView {...callbacks()} homeState={empty} />);
+    await user.type(screen.getByRole('textbox', { name: 'Your thought or question' }), 'Keep this draft until I submit');
+    screen.getByTestId('mode-btn-capture').focus();
+    await user.keyboard('{Enter}');
+    expect(createPage).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: 'Your thought or question' })).toHaveValue('Keep this draft until I submit');
+  });
   it('opens projects and project-only continuations with the keyboard', async () => {
     const user = userEvent.setup();
     const handlers = callbacks();

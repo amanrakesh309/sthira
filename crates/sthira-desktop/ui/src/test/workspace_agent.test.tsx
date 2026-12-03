@@ -55,7 +55,7 @@ it('keeps the goal editable with honest setup when the agent workflow is disable
 it('dispatches the chosen scope and model, then shows the saved result and handoff',async()=>{
   const user=userEvent.setup();render(<AgentView onOpenArtifact={vi.fn()}/>);
   await screen.findByRole('option',{name:'Reading journal'});await user.type(screen.getByRole('textbox',{name:'Agent goal'}),'Review my reading');await user.selectOptions(screen.getByRole('combobox',{name:'Agent scope'}),'project-a');await user.click(screen.getByRole('button',{name:'Start working'}));
-  await waitFor(()=>expect(api.createAgentRun).toHaveBeenCalledWith({goal:'Review my reading',project_id:'project-a',workspace_memory:false,model_id:'m',allow_web:false,research_template_mode:'inherit',research_template_id:null,plan_template_mode:'inherit',plan_template_id:null}));
+  await waitFor(()=>expect(api.createAgentRun).toHaveBeenCalledWith({goal:'Review my reading',project_id:'project-a',workspace_memory:false,model_id:'m',allow_web:false,research_template_mode:'inherit',research_template_id:null,plan_template_mode:'inherit',plan_template_id:null}, []));
   expect(await screen.findByRole('region',{name:'Agent result'})).toHaveTextContent('No changes applied.');expect(screen.getByRole('region',{name:'Saved handoff'})).toHaveTextContent('Check the unresolved question.');
 });
 it('retains a failed start and guards the unsent goal against navigation',async()=>{

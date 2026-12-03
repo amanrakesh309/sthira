@@ -1,3 +1,6 @@
+import { openWorkflowSettings } from '../api/workflowSettings';
+import { WorkspaceAnswersPanel } from './WorkspaceAnswersPanel';
+import { isPublicBeta } from '../releaseProfile';
 import { createPortal } from 'react-dom';
 import '../styles/page-dialogs.css';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
@@ -13,6 +16,7 @@ interface SearchModalProps {
   onOpenProject: (projectId: string) => void;
   onOpenArtifact: (artifactId: string) => void;
   openerElement?: HTMLElement | null;
+  allowWorkspaceAnswers?: boolean;
 }
 
 export const SearchModal: React.FC<SearchModalProps> = ({
@@ -21,7 +25,12 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   onOpenProject,
   onOpenArtifact,
   openerElement,
+  allowWorkspaceAnswers = true,
 }) => {
+  const [askDraft,setAskDraft]=useState('');
+  const resumeAsk=useRef(false);
+  useEffect(()=>{const reset=()=>{setAskDraft('');resumeAsk.current=false;setMode('find');setQuery('');setResults([]);};window.addEventListener('sthira:vault-reset',reset);return()=>window.removeEventListener('sthira:vault-reset',reset);},[]);
+  const [mode, setMode] = useState<'find' | 'ask'>('find');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResultItem[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -53,6 +62,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       if (openerElement) openerRef.current = openerElement;
+      setMode(resumeAsk.current&&!isPublicBeta()&&allowWorkspaceAnswers?'ask':'find');
+      resumeAsk.current=false;
       setQuery('');
       setResults([]);
       setSelectedIndex(-1);
@@ -86,7 +97,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   );
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || mode !== 'find') return;
 
     let cancelled = false;
     setResults([]); setSelectedIndex(-1); setSearchError(false);
@@ -114,7 +125,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     }, 150);
 
     return () => { cancelled=true; clearTimeout(timer); };
-  }, [query, isOpen, retry]);
+  }, [query, isOpen, retry, mode]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -165,6 +176,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         data-testid="search-workspace-dialog"
         className="workspace-search-dialog sthira-motion-dialog"
       >
+        {!isPublicBeta() && allowWorkspaceAnswers && <div className="workspace-search-modes" role="group" aria-label="Search intention"><button type="button" aria-pressed={mode === 'find'} onClick={() => setMode('find')}>Find pages & projects</button><button type="button" aria-pressed={mode === 'ask'} onClick={() => setMode('ask')}>Ask your workspace</button></div>}
+        {mode === 'ask' && !isPublicBeta() && allowWorkspaceAnswers ? <><div className="workspace-answer-header"><h2>Saved-page answers</h2><button type="button" className="workspace-search-close" aria-label="Close search" onClick={handleClose}><X size={18} aria-hidden="true" /></button></div><WorkspaceAnswersPanel initialQuestion={askDraft} onQuestionChange={setAskDraft} onOpenSettings={()=>{resumeAsk.current=true;handleClose();openWorkflowSettings();}} onOpenArtifact={id => { navigatedRef.current = true; onOpenArtifact(id); handleClose(); }} /></> : <>
         {/* Search Input Row */}
         <div className="workspace-search-input-row">
           <Search className="w-4 h-4 text-[var(--sthira-text-muted)] mr-3 shrink-0" />
@@ -310,6 +323,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           })}
         </div>
         <footer className="workspace-search-footer"><span><kbd>↑</kbd><kbd>↓</kbd> Move through results</span><span><kbd>Enter</kbd> Open</span></footer>
+        </>}
       </div>
     </div>, document.body,
   );

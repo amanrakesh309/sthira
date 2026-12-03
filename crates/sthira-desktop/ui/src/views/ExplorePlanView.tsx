@@ -916,8 +916,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                     <div
                       key={item.id}
                       data-testid={`recent-research-item-${item.id}`}
-                      onClick={() => onOpenArtifact?.(item.id, item.project_id)}
-                      className="group p-4 bg-[var(--sthira-surface)] border border-[var(--sthira-border)] rounded-xl hover:border-[var(--sthira-primary)] transition-[border-color,background-color] duration-150 cursor-pointer shadow-2xs flex flex-col justify-between space-y-3"
+                      className="group p-4 bg-[var(--sthira-surface)] border border-[var(--sthira-border)] rounded-xl shadow-2xs flex flex-col justify-between space-y-3"
                     >
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
@@ -928,8 +927,8 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                             {formatRelativeTime(item.updated_at || item.created_at)}
                           </span>
                         </div>
-                        <h3 className="text-xs font-bold text-[var(--sthira-text)] line-clamp-2 group-hover:underline">
-                          {item.title}
+                        <h3 className="text-xs font-bold text-[var(--sthira-text)] line-clamp-2">
+                          {onOpenArtifact ? <button type="button" aria-label={`Open ${item.title}`} className="text-left text-[var(--sthira-primary)] hover:underline" onClick={() => onOpenArtifact(item.id, item.project_id)}>{item.title}</button> : item.title}
                         </h3>
                         {item.snippet && (
                           <p className="text-[11px] text-[var(--sthira-text-muted)] line-clamp-2">
@@ -942,7 +941,6 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                           <Folder className="w-3 h-3 flex-shrink-0" />
                           <span>{item.project_name || 'Standalone'}</span>
                         </span>
-                        <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                       </div>
                     </div>
                   ))}
@@ -1122,8 +1120,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                     <div
                       key={item.id}
                       data-testid={`recent-plan-item-${item.id}`}
-                      onClick={() => onOpenArtifact?.(item.id, item.project_id)}
-                      className="group p-4 bg-[var(--sthira-surface)] border border-[var(--sthira-border)] rounded-xl hover:border-[var(--sthira-primary)] transition-[border-color,background-color] duration-150 cursor-pointer shadow-2xs flex flex-col justify-between space-y-3"
+                      className="group p-4 bg-[var(--sthira-surface)] border border-[var(--sthira-border)] rounded-xl shadow-2xs flex flex-col justify-between space-y-3"
                     >
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
@@ -1134,8 +1131,8 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                             {formatRelativeTime(item.updated_at || item.created_at)}
                           </span>
                         </div>
-                        <h3 className="text-xs font-bold text-[var(--sthira-text)] line-clamp-2 group-hover:underline">
-                          {item.title}
+                        <h3 className="text-xs font-bold text-[var(--sthira-text)] line-clamp-2">
+                          {onOpenArtifact ? <button type="button" aria-label={`Open ${item.title}`} className="text-left text-[var(--sthira-primary)] hover:underline" onClick={() => onOpenArtifact(item.id, item.project_id)}>{item.title}</button> : item.title}
                         </h3>
                         {item.snippet && (
                           <p className="text-[11px] text-[var(--sthira-text-muted)] line-clamp-2">
@@ -1148,7 +1145,6 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                           <Folder className="w-3 h-3 flex-shrink-0" />
                           <span>{item.project_name || 'Standalone'}</span>
                         </span>
-                        <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                       </div>
                     </div>
                   ))}
@@ -1523,7 +1519,6 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                     <tr
                       key={item.id}
                       data-testid={`digest-row-${item.id}`}
-                      onClick={() => onOpenArtifact?.(item.id, item.project_id)}
                       className="group hover:bg-[var(--sthira-canvas)] transition-colors cursor-pointer"
                     >
                       {/* Title */}

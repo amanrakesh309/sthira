@@ -207,3 +207,17 @@ it('leaves focus in the document after a Structure insertion', async () => {
   expect(screen.getByRole('textbox', {name: 'Document'})).toHaveFocus();
   expect(screen.getByRole('textbox', {name: 'Document'})).toHaveValue('Keep this text');
 });
+
+it('offers eight page starter examples with an inspectable structure in Settings', async () => {
+  const user = userEvent.setup();
+  render(<TemplateLibraryManager />);
+  await screen.findByText('Research: Deep Dive');
+  await user.click(screen.getByTestId('template-filter-capture'));
+  const gallery = screen.getByRole('region', { name: 'Starter examples' });
+  expect(within(gallery).getAllByRole('button')).toHaveLength(8);
+  await user.click(within(gallery).getByRole('button', { name: /Preview example Page: Meeting notes/ }));
+  expect(await screen.findByTestId('template-preview-body')).toHaveTextContent('Participants');
+  expect(screen.getByTestId('template-preview-body')).toHaveTextContent('Follow-up');
+  await user.click(screen.getByRole('button',{name:'Close preview'}));
+  expect(within(gallery).getByRole('button',{name:/Preview example Page: Meeting notes/})).toHaveFocus();
+});

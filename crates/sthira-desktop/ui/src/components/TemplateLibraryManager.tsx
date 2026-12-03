@@ -28,7 +28,7 @@ const emptyDraft = (target: TemplateTarget): SynthesisTemplateDraft => ({
 });
 
 const badge = (template: SynthesisTemplate) => template.is_builtin ? 'Built-in' : 'Custom';
-const label = (target: string) => target === 'research' ? 'Research' : target === 'plan' ? 'Plan' : 'Capture';
+const label = (target: string) => target === 'research' ? 'Research' : target === 'plan' ? 'Plan' : 'Pages';
 
 export function TemplateLibraryManager() {
   const [templates, setTemplates] = useState<SynthesisTemplate[]>([]);
@@ -40,6 +40,7 @@ export function TemplateLibraryManager() {
   const [pending, setPending] = useState(false);
   const [editor, setEditor] = useState<Editor>(null);
   const previewRef = useRef<HTMLElement>(null);
+  const previewOpener=useRef<HTMLButtonElement|null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [pageSize, setPageSize] = useState(50);
 
@@ -150,7 +151,7 @@ export function TemplateLibraryManager() {
       <div className="settings-section-header template-library-header">
         <div className="context-info-heading">
           <h3 className="settings-section-title">Templates</h3>
-          <ContextInfo title="templates">Reuse a structure for Research, Plan, or Capture. Templates guide structure and leave source access and approvals under your control.</ContextInfo>
+          <ContextInfo title="templates">Reuse a structure for Pages, Research, or Plan. Templates guide structure and leave source access and approvals under your control.</ContextInfo>
         </div>
         <button type="button" className="template-primary" data-testid="template-new" disabled={pending}
           onClick={() => { setEditor({ mode: 'create', draft: emptyDraft(filter === 'all' ? 'research' : filter) }); setPreviewId(null); }}>
@@ -191,6 +192,16 @@ export function TemplateLibraryManager() {
 
       {error && <p role="alert" className="template-alert error" data-testid="template-error">{error}</p>}
       {notice && <p role="status" className="template-alert success" data-testid="template-notice">{notice}</p>}
+
+      {!loading && <section className="template-starter-gallery" aria-label="Starter examples">
+        <div className="template-starter-heading"><h4>{filter === 'all' || filter === 'capture' ? 'Page' : label(filter)} starters</h4><p>Preview a structure, then duplicate it to make it your own. Page structures insert from Page actions → Structure; Research and Plan templates are chosen before a run.</p></div>
+        <div className="template-starter-cards">{visible.filter(template => template.is_builtin && template.archived_at === null && (filter !== 'all' || template.target_mode === 'capture')).map(template => <article key={template.id}>
+          <h5>{template.name.replace(/^(Capture|Page|Research|Plan):\s*/, '')}</h5>
+          <p>{template.description}</p>
+          <ul aria-label="Structure outline">{template.template_skeleton_md.split('\n').filter(line => line.startsWith('## ')).slice(0, 3).map((line, index) => <li key={index}>{line.slice(3)}</li>)}</ul>
+          <button type="button" className="template-secondary" aria-label={`Preview example ${template.name}`} onClick={event => { previewOpener.current=event.currentTarget; setPreviewId(template.id); }}><Eye size={14} aria-hidden="true" />Preview structure</button>
+        </article>)}</div>
+      </section>}
 
       <div className="template-library-grid">
         <div className="template-list" aria-busy={loading} data-testid="template-list">
@@ -234,7 +245,7 @@ export function TemplateLibraryManager() {
                   <td><span className={`template-kind ${template.is_builtin ? 'builtin' : 'custom'}`}>{badge(template)}</span></td>
                   <td>{template.archived_at !== null ? <span className="template-archived-badge">Archived</span> : template.is_default ? <span className="template-default-badge"><Star size={12} aria-hidden="true" />Default</span> : <span>Active</span>}</td>
                   <td>{updated && Number.isFinite(updated.getTime()) ? <time dateTime={updated.toISOString()} title={updated.toLocaleString()}>{updated.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</time> : <span aria-label="Update date unavailable">—</span>}<span className="template-revision">Revision {template.version}</span></td>
-                  <td><div className="template-row-actions"><button type="button" className="template-secondary" id={`template-preview-trigger-${template.id}`} data-testid={`template-preview-${template.id}`} aria-label={`Preview ${template.name}`} aria-expanded={previewId === template.id} aria-controls={previewId === template.id ? 'template-preview' : undefined} onClick={() => setPreviewId(template.id)}><Eye size={14} aria-hidden="true" />Preview</button><DirectoryMenu label={`Actions for ${template.name}`} testId={`template-actions-${template.id}`} icon={<MoreHorizontal size={18} />} items={actions} disabled={pending} /></div></td>
+                  <td><div className="template-row-actions"><button type="button" className="template-secondary" id={`template-preview-trigger-${template.id}`} data-testid={`template-preview-${template.id}`} aria-label={`Preview ${template.name}`} aria-expanded={previewId === template.id} aria-controls={previewId === template.id ? 'template-preview' : undefined} onClick={event => { previewOpener.current=event.currentTarget; setPreviewId(template.id); }}><Eye size={14} aria-hidden="true" />Preview</button><DirectoryMenu label={`Actions for ${template.name}`} testId={`template-actions-${template.id}`} icon={<MoreHorizontal size={18} />} items={actions} disabled={pending} /></div></td>
                 </tr>;
               })}</tbody>
             </table>
@@ -251,7 +262,7 @@ export function TemplateLibraryManager() {
                   <p className="template-preview-kicker">{label(preview.target_mode)} · {badge(preview)} · Revision {preview.version}</p>
                   <h4>{preview.name}</h4>
                 </div>
-                <button type="button" aria-label="Close preview" className="template-icon" onClick={() => { setPreviewId(null); document.getElementById(`template-preview-trigger-${preview.id}`)?.focus(); }}><X size={15} /></button>
+                <button type="button" aria-label="Close preview" className="template-icon" onClick={() => { setPreviewId(null); (previewOpener.current?.isConnected?previewOpener.current:document.getElementById(`template-preview-trigger-${preview.id}`))?.focus(); }}><X size={15} /></button>
               </div>
               {preview.description && <p className="template-preview-description">{preview.description}</p>}
               {preview.guidance && (

@@ -6,18 +6,23 @@ use std::{
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex,
     },
-    time::{Duration, Instant},
+    time::Duration,
+};
+#[cfg(test)]
+use std::{
+    process::{Command, Stdio},
+    time::Instant,
 };
 use tauri::{AppHandle, Manager, Runtime};
 #[derive(Default)]
 pub struct SpeechState {
     jobs: Mutex<HashMap<String, Arc<AtomicBool>>>,
     pub microphone_until: AtomicU64,
+    pub downloaded_bytes: AtomicU64,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +30,7 @@ pub struct SpeechStatus {
     pub dictation_runtime: bool,
     pub dictation_model: bool,
 }
+#[cfg(test)]
 fn is_runnable_cli(path: &Path) -> bool {
     let Ok(meta) = fs::metadata(path) else {
         return false;
@@ -42,37 +48,33 @@ fn is_runnable_cli(path: &Path) -> bool {
         true
     }
 }
+#[cfg(test)]
 fn find_cli_in(candidates: &[PathBuf]) -> Option<PathBuf> {
     candidates.iter().find(|p| is_runnable_cli(p)).cloned()
 }
-fn cli() -> Option<PathBuf> {
-    let mut candidates = vec![
-        PathBuf::from("/usr/bin/whisper-cli"),
-        PathBuf::from("/usr/local/bin/whisper-cli"),
-        PathBuf::from("/opt/homebrew/bin/whisper-cli"),
-    ];
-    #[cfg(target_os = "linux")]
-    if let Some(dir) = dirs::executable_dir() {
-        candidates.push(dir.join("whisper-cli"));
-    }
-    #[cfg(unix)]
-    if let Some(home) = dirs::home_dir() {
-        let local_bin = home.join(".local/bin/whisper-cli");
-        if !candidates.contains(&local_bin) {
-            candidates.push(local_bin);
+pub(crate) fn root<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    #[cfg(debug_assertions)]
+    if let Some(path) = std::env::var_os("STHIRA_QA_SPEECH_DIR") {
+        let path = PathBuf::from(path);
+        if !path.is_absolute() {
+            return Err("The QA speech directory must be absolute.".into());
         }
+        return Ok(path);
     }
-    find_cli_in(&candidates)
-}
-fn root<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     app.path()
         .app_data_dir()
         .map(|p| p.join("speech"))
         .map_err(|_| "Local speech settings are unavailable.".into())
 }
 fn model<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    let directory = root(app)?;
+    if !directory.join("model.json").exists() {
+        let path = directory.join(crate::speech_pack::MODEL_FILE);
+        crate::speech_pack::verify_pack(&path)?;
+        return Ok(path);
+    }
     let mut bytes = Vec::new();
-    fs::File::open(root(app)?.join("model.json"))
+    fs::File::open(directory.join("model.json"))
         .map_err(|_| "Choose a local Whisper .bin model first.")?
         .take(8193)
         .read_to_end(&mut bytes)
@@ -82,6 +84,9 @@ fn model<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     }
     let path: PathBuf =
         serde_json::from_slice(&bytes).map_err(|_| "Choose the local speech model again.")?;
+    if path == root(app)?.join(crate::speech_pack::MODEL_FILE) {
+        crate::speech_pack::verify_pack(&path)?;
+    }
     validate_model(&path)?;
     Ok(path)
 }
@@ -103,6 +108,11 @@ fn validate_model(path: &Path) -> Result<(), String> {
     Ok(())
 }
 impl SpeechState {
+    pub(crate) fn is_pack_downloading(&self) -> bool {
+        self.jobs
+            .lock()
+            .is_ok_and(|jobs| jobs.contains_key(crate::speech_pack::DOWNLOAD_ID))
+    }
     /// Confirmed close stops only this app's operations before the process exits.
     pub fn stop_before_exit(&self) {
         if let Ok(jobs) = self.jobs.lock() {
@@ -117,7 +127,7 @@ impl SpeechState {
             std::thread::sleep(Duration::from_millis(10));
         }
     }
-    fn begin(&self, id: &str) -> Result<Arc<AtomicBool>, String> {
+    pub(crate) fn begin(&self, id: &str) -> Result<Arc<AtomicBool>, String> {
         if id.is_empty()
             || id.len() > 80
             || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
@@ -132,7 +142,7 @@ impl SpeechState {
         jobs.insert(id.into(), token.clone());
         Ok(token)
     }
-    fn finish(&self, id: &str) {
+    pub(crate) fn finish(&self, id: &str) {
         if let Ok(mut jobs) = self.jobs.lock() {
             jobs.remove(id);
         }
@@ -141,7 +151,7 @@ impl SpeechState {
 #[tauri::command]
 pub fn cmd_speech_status<R: Runtime>(app: AppHandle<R>) -> SpeechStatus {
     SpeechStatus {
-        dictation_runtime: cli().is_some(),
+        dictation_runtime: true,
         dictation_model: model(&app).is_ok(),
     }
 }
@@ -242,6 +252,7 @@ async fn choose_model<R: Runtime>(app: &AppHandle<R>) -> Result<Option<PathBuf>,
 async fn choose_model<R: Runtime>(_: &AppHandle<R>) -> Result<Option<PathBuf>, String> {
     Err("Native dictation is not available on this platform.".into())
 }
+#[cfg(test)]
 fn wait_child(child: &mut std::process::Child, token: &AtomicBool) -> Result<(), String> {
     let start = Instant::now();
     loop {
@@ -333,28 +344,30 @@ pub async fn cmd_transcribe<R: Runtime>(
 ) -> Result<String, String> {
     let token = state.begin(&request_id)?;
     let result = async {
-    if data_base64.len() > 5_120_060 {
-        return Err("Audio exceeds the two-minute dictation limit.".into());
+        if data_base64.len() > 5_120_060 {
+            return Err("Audio exceeds the two-minute dictation limit.".into());
+        }
+        let bytes = STANDARD
+            .decode(data_base64)
+            .map_err(|_| "Invalid audio encoding.")?;
+        validate_wav(&bytes)?;
+        if !has_audible_pcm(&bytes) {
+            return Err(
+                "No speech detected in the recording. Record again closer to the microphone."
+                    .into(),
+            );
+        }
+        let model = model(&app)?;
+        tauri::async_runtime::spawn_blocking(move || transcribe_embedded(&model, &bytes, token))
+            .await
+            .map_err(|_| "Local dictation stopped unexpectedly.".to_owned())
+            .and_then(|v| v)
     }
-    let bytes = STANDARD
-        .decode(data_base64)
-        .map_err(|_| "Invalid audio encoding.")?;
-    validate_wav(&bytes)?;
-    if !has_audible_pcm(&bytes) {
-        return Err("No speech detected in the recording. Record again closer to the microphone.".into());
-    }
-    let executable=cli().ok_or("Offline dictation needs an executable local whisper-cli binary. See the voice setup instructions.")?;
-    let model = model(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        transcribe_with(&executable, &model, &bytes, &token)
-    })
-    .await
-    .map_err(|_| "Local dictation stopped unexpectedly.".to_owned())
-    .and_then(|v| v)
-    }.await;
+    .await;
     state.finish(&request_id);
     result
 }
+#[cfg(test)]
 fn transcribe_with(
     executable: &Path,
     model: &Path,
@@ -491,4 +504,99 @@ mod tests {
         speech[44..46].copy_from_slice(&1200i16.to_le_bytes());
         assert!(has_audible_pcm(&speech));
     }
+}
+
+#[cfg(test)]
+mod bundled_runtime_tests {
+    use super::*;
+    #[test]
+    fn embedded_transcriber_honors_cancel_before_loading_any_model() {
+        let token = Arc::new(AtomicBool::new(true));
+        let error =
+            transcribe_embedded(Path::new("missing-model.bin"), &[0; 44], token).unwrap_err();
+        assert!(error.contains("stopped"));
+    }
+}
+
+/// CPU runtime is linked into the app: no external executable or shell is needed.
+pub fn transcribe_embedded(
+    model: &Path,
+    bytes: &[u8],
+    token: Arc<AtomicBool>,
+) -> Result<String, String> {
+    use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+    if token.load(Ordering::SeqCst) {
+        return Err("Speech stopped. Your document was kept.".into());
+    }
+    validate_wav(bytes)?;
+    if !has_audible_pcm(bytes) {
+        return Err("No speech detected in the recording.".into());
+    }
+    whisper_rs::install_logging_hooks();
+    let path = model
+        .to_str()
+        .ok_or("The local model path is not supported.")?;
+    let mut context_params = WhisperContextParameters::default();
+    context_params.use_gpu(false);
+    let context = WhisperContext::new_with_params(path, context_params).map_err(|_| "The speech model could not be loaded. Download the English pack again or choose a compatible GGML model.")?;
+    let mut state = context
+        .create_state()
+        .map_err(|_| "Could not prepare the local speech runtime.")?;
+    let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+    params.set_language(Some("en"));
+    params.set_n_threads(4);
+    params.set_no_context(true);
+    params.set_no_timestamps(true);
+    params.set_print_progress(false);
+    params.set_print_realtime(false);
+    params.set_print_timestamps(false);
+    let started = std::time::Instant::now();
+    struct AbortControl {
+        token: Arc<AtomicBool>,
+        started: std::time::Instant,
+    }
+    unsafe extern "C" fn should_abort(data: *mut std::ffi::c_void) -> bool {
+        // SAFETY: full() is synchronous and the boxed control remains alive for
+        // the entire call. The callback reads only thread-safe atomic/clock data.
+        let control = unsafe { &*(data as *const AbortControl) };
+        control.token.load(Ordering::SeqCst) || control.started.elapsed() > Duration::from_secs(180)
+    }
+    let mut abort = Box::new(AbortControl {
+        token: token.clone(),
+        started,
+    });
+    // whisper-rs 0.16's capturing safe callback trampoline does not preserve the
+    // closure's concrete layout. Use its documented raw callback with owned,
+    // stable storage until full() returns instead.
+    unsafe {
+        params.set_abort_callback(Some(should_abort));
+        params.set_abort_callback_user_data((&mut *abort as *mut AbortControl).cast());
+    }
+    let audio: Vec<f32> = bytes[44..]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0)
+        .collect();
+    let result = state.full(params, &audio);
+    if token.load(Ordering::SeqCst) || started.elapsed() > Duration::from_secs(180) {
+        return Err("Speech stopped. Your document was kept.".into());
+    }
+    result.map_err(|_| "Local transcription failed. Your recording and document were kept.")?;
+    let mut text = String::new();
+    for segment in state.as_iter() {
+        text.push_str(
+            segment
+                .to_str()
+                .map_err(|_| "The transcript was not valid text.")?,
+        );
+        if text.len() > 65_536 {
+            return Err("The transcript exceeded the local limit.".into());
+        }
+    }
+    let text = text.trim();
+    if text.is_empty() || is_non_speech_placeholder(text) {
+        return Err("No speech detected in the recording. Your document was kept.".into());
+    }
+    Ok(text.into())
 }

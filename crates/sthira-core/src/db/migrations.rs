@@ -564,5 +564,11 @@ pub fn run_migrations(conn: &mut Connection) -> Result<()> {
         tx.execute_batch("PRAGMA user_version=31;")?;
         tx.commit()?;
     }
+    if user_version < 32 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(include_str!("external_tools.sql"))?;
+        tx.execute_batch("PRAGMA user_version=32;")?;
+        tx.commit()?;
+    }
     Ok(())
 }

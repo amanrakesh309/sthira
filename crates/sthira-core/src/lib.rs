@@ -1,3 +1,4 @@
+pub mod agent_tools;
 pub mod conversation;
 pub mod credentials;
 pub mod db;
@@ -25,6 +26,7 @@ pub mod search;
 pub mod shared_memory;
 pub mod vault;
 pub mod workspace_agent;
+pub mod workspace_answers;
 pub mod workspace_structure;
 
 pub use engines::{

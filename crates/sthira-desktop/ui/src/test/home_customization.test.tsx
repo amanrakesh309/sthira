@@ -1,7 +1,14 @@
+import { useState } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { HomeView } from '../components/HomeView';
+import { HomeView as ActualHomeView } from '../components/HomeView';
+import { HomeLayoutSettings } from '../components/HomeLayoutSettings';
+
+function HomeView(props: React.ComponentProps<typeof ActualHomeView>) {
+ const [open, setOpen] = useState(false);
+ return <><ActualHomeView {...props}/><button type="button" onClick={() => setOpen(true)}>Home layout settings</button>{open && <HomeLayoutSettings registerBeforeLeave={props.registerBeforeLeave}/>}</>;
+}
 import { moveBlockVertical, stackRow, addBlockToRows } from '../components/HomeCustomizer';
 import {
   defaultHomeLayout,
@@ -120,7 +127,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 async function enterCustomization() {
-  const button = screen.getByRole('button', { name: 'Customize Home' });
+  const button = screen.getByRole('button', { name: 'Home layout settings' });
   await waitFor(() => expect(button).toBeEnabled());
   await userEvent.setup().click(button);
   return screen.getByRole('region', { name: 'Home customization controls' });
@@ -160,17 +167,17 @@ it('builds two-column rows with object-type lists, saved items, stack/combine, h
   const row2Controls = screen.getByRole('region', { name: 'Row 2 arrangement' });
   await user.click(within(row2Controls).getByRole('button', { name: 'Two columns' }));
 
-  const row2 = document.querySelectorAll('.home-row')[1]!;
+  const row2 = document.querySelectorAll('.home-layout-settings-row')[1]!;
   expect(row2.getAttribute('data-columns')).toBe('2');
 
   // Move Book left within row 2, then back right cleanly.
-  await user.click(screen.getByRole('button', { name: 'Move column 2 left in row 2' }));
+  await user.click(screen.getByRole('button', { name: 'Move Book left' }));
   expect(
-    Array.from(row2.querySelectorAll('.home-block')).map((n) => n.getAttribute('data-block-kind')),
+    Array.from(row2.querySelectorAll('.home-layout-block')).map((n) => n.getAttribute('data-block-kind')),
   ).toEqual(['object_list', 'projects']);
-  await user.click(screen.getByRole('button', { name: 'Move column 1 right in row 2' }));
+  await user.click(screen.getByRole('button', { name: 'Move Book right' }));
   expect(
-    Array.from(row2.querySelectorAll('.home-block')).map((n) => n.getAttribute('data-block-kind')),
+    Array.from(row2.querySelectorAll('.home-layout-block')).map((n) => n.getAttribute('data-block-kind')),
   ).toEqual(['projects', 'object_list']);
 
   // Also add an individual saved object beside Recent OR as a compact saved item row.
@@ -185,7 +192,7 @@ it('builds two-column rows with object-type lists, saved items, stack/combine, h
 
   await user.click(within(bar).getByRole('button', { name: 'Save Home' }));
   await waitFor(() =>
-    expect(screen.queryByRole('region', { name: 'Home customization controls' })).not.toBeInTheDocument(),
+    expect(screen.getByRole('status')).toHaveTextContent('Home layout saved.'),
   );
 
   // Capture draft survived row/column changes cleanly!
@@ -223,10 +230,10 @@ it('stacks a two-column row cleanly and removes blocks without deleting data', a
 
   const row2 = screen.getByRole('region', { name: 'Row 2 arrangement' });
   await user.click(within(row2).getByRole('button', { name: 'Stack' }));
-  expect(document.querySelectorAll('.home-row')).toHaveLength(3);
+  expect(document.querySelectorAll('.home-layout-settings-row')).toHaveLength(3);
 
-  await user.click(screen.getByRole('button', { name: /Remove from Home: Quick Ideas/ }));
-  expect(screen.queryByText('Quick Ideas')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: /Remove Quick Ideas from Home/ }));
+  expect(within(screen.getByRole('region', {name:'Home layout settings'})).queryByText('Quick Ideas')).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Save Home' }));
   await waitFor(() => expect(mocks.save).toHaveBeenCalled());
   expect(stored.state.layout.rows).toHaveLength(2);
@@ -335,12 +342,12 @@ it('locks the entire layout draft while a save is pending', async () => {
   expect(screen.getByLabelText('Home title')).toBeDisabled();
   expect(screen.getByLabelText('Home description')).toBeDisabled();
   expect(screen.getByRole('button', {name: 'Move row 1 down'})).toBeDisabled();
-  expect(screen.getByRole('button', {name: /Remove from Home: capture/})).toBeDisabled();
+  expect(screen.getByRole('button', {name: /Remove Capture from Home/})).toBeDisabled();
   await act(async () => finish(structuredClone(stored)));
 });
 it('clears the mounted capture text and mode when the vault is reset', async () => {
   const user = userEvent.setup(); render(<HomeView {...props()} />);
-  await waitFor(() => expect(screen.getByRole('button', {name: 'Customize Home'})).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole('button', {name: 'Home layout settings'})).toBeEnabled());
   await user.type(screen.getByLabelText('Your thought or question'), 'Words from old vault');
   stored = {vault_id:'fresh-vault',state:{revision:0,layout:defaultHomeLayout()},blocks:[]};
   act(() => window.dispatchEvent(new Event('sthira:vault-reset')));
@@ -361,28 +368,29 @@ it('retains hidden migrated blocks and lets the user reveal them without re-addi
   stored.state.layout.rows.push({id:'hidden-row',hidden:true,blocks:[{kind:'item',id:'hidden-item',target:{kind:'artifact',id:'kept'},label:'Saved for later'}]});
   stored.blocks = resolveBlocks(stored.state.layout);
   const user=userEvent.setup();render(<HomeView {...props()}/>);
-  await waitFor(()=>expect(screen.getByRole('button',{name:'Customize Home'})).toBeEnabled());
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Home layout settings'})).toBeEnabled());
   expect(screen.queryByRole('button',{name:/Saved for later/})).not.toBeInTheDocument();
   const bar=await enterCustomization();
   await user.click(screen.getByRole('checkbox',{name:'Show row 4 on Home'}));
   await user.click(within(bar).getByRole('button',{name:'Save Home'}));
-  expect(await screen.findByRole('button',{name:/Saved for later/})).toBeVisible();
+  expect(await screen.findByRole('button',{name:/^Saved for later/})).toBeVisible();
   expect(stored.state.layout.rows[3].blocks[0].id).toBe('hidden-item');
 });
 
 it('retains the unsent capture across hiding, reparenting and removing/re-adding its block', async () => {
   const user=userEvent.setup();render(<HomeView {...props()}/>);
-  await waitFor(()=>expect(screen.getByRole('button',{name:'Customize Home'})).toBeEnabled());
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Home layout settings'})).toBeEnabled());
   await user.type(screen.getByLabelText('Your thought or question'),'My unsent words');
   let bar=await enterCustomization();
   await user.click(screen.getByRole('checkbox',{name:'Show row 1 on Home'}));
   await user.click(within(bar).getByRole('button',{name:'Save Home'}));
   expect(screen.queryByLabelText('Your thought or question')).not.toBeInTheDocument();
   bar=await enterCustomization();await user.click(screen.getByRole('checkbox',{name:'Show row 1 on Home'}));
+  await user.click(within(bar).getByRole('button',{name:'Save Home'}));
+  await waitFor(() => expect(screen.getByLabelText('Your thought or question')).toHaveValue('My unsent words'));
+  await user.click(screen.getByRole('button',{name:'Move Capture down'}));
   expect(screen.getByLabelText('Your thought or question')).toHaveValue('My unsent words');
-  await user.click(screen.getByRole('button',{name:'Move block 1 down from row 1'}));
-  expect(screen.getByLabelText('Your thought or question')).toHaveValue('My unsent words');
-  await user.click(screen.getByRole('button',{name:/Remove from Home: capture/}));
+  await user.click(screen.getByRole('button',{name:/Remove Capture from Home/}));
   await user.click(within(bar).getByRole('button',{name:'Add section'}));
   const picker=await screen.findByRole('dialog',{name:'Add to Home'});
   await user.click(within(picker).getByRole('button',{name:/Capture and ask/}));

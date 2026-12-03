@@ -2480,13 +2480,42 @@ async fn test_s3_streaming_stalled_body_after_first_chunk_times_out() {
     });
 
     fixture.wait_for_request().await;
-    assert!(matches!(
-        receiver.recv().await,
-        Some(sthira_core::llm::streaming::ProgressiveStreamChunk::TextToken(_))
-    ));
+    // Let loopback delivery and any short transport timers progress in small
+    // steps, then prove a real token arrived before measuring inactivity.
+    let mut first = None;
+    for _ in 0..1000 {
+        tokio::time::advance(Duration::from_millis(1)).await;
+        tokio::task::yield_now().await;
+        if let Ok(chunk) = receiver.try_recv() {
+            first = Some(chunk);
+            break;
+        }
+        if task.is_finished() {
+            break;
+        }
+    }
+    assert!(
+        matches!(
+            first,
+            Some(sthira_core::llm::streaming::ProgressiveStreamChunk::TextToken(_))
+        ),
+        "fixture must deliver the first token before the stall; task finished: {}",
+        task.is_finished()
+    );
 
-    // Advance virtual time by 31 seconds (past 30s stream inactivity timeout)
-    tokio::time::advance(Duration::from_secs(31)).await;
+    // Advance in small steps so the consumer can arm the next read timeout
+    // after delivering the first token, rather than racing a single large jump.
+    for _ in 0..310 {
+        tokio::task::yield_now().await;
+        tokio::time::advance(Duration::from_millis(100)).await;
+        if task.is_finished() {
+            break;
+        }
+    }
+    assert!(
+        task.is_finished(),
+        "stream must terminate within 31 seconds of inactivity"
+    );
 
     let res = task.await.expect("join task");
     assert!(
