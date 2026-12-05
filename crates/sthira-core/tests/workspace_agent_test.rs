@@ -379,7 +379,7 @@ fn restart_marks_unfinished_runs_and_disabled_or_missing_models_never_dispatch()
             .unwrap()
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        32
+        33
     );
 }
 #[tokio::test]
@@ -1325,4 +1325,51 @@ async fn selected_external_tool_is_a_pending_proposal_until_owner_review_and_fol
     assert_eq!(engine.run_tool_catalog(&followup.id).unwrap().len(), 1);
     engine.revoke_tool_server("qa-tools").unwrap();
     assert!(engine.run_tool_catalog(&followup.id).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn advertised_agent_actions_follow_live_workflow_capabilities_without_changing_grants() {
+    for research_on in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let e = open(tmp.path());
+        let (url,server)=fixture(vec![json!({"type":"finish","summary":"No changes requested.","handoff":"Review the saved evidence next."})]).await;
+        configure(&e, &url);
+        if research_on {
+            e.db().writer().execute_batch("INSERT INTO workflow_settings(workflow,enabled,templates_enabled) VALUES('research',1,1);").unwrap();
+        }
+        let run = e.create_agent_run(goal(None)).unwrap();
+        let result = e
+            .execute_agent_run(&run.id, &CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(result.status, "completed");
+        assert!(!result.allow_web);
+        assert_eq!(count(&e, "artifacts"), 0);
+        let requests = server.await.unwrap();
+        let schema = &requests[0]["response_format"]["json_schema"]["schema"];
+        let actions: Vec<&str> = schema["oneOf"]
+            .as_array()
+            .expect("tagged action choices")
+            .iter()
+            .filter_map(|choice| {
+                choice["properties"]["type"]["const"]
+                    .as_str()
+                    .or_else(|| choice["properties"]["type"]["enum"][0].as_str())
+            })
+            .collect();
+        assert!(actions.contains(&"finish"));
+        assert!(actions.contains(&"read_page"));
+        assert!(actions.contains(&"search"));
+        for action in ["list_templates", "read_template", "propose_research"] {
+            assert_eq!(
+                actions.contains(&action),
+                research_on,
+                "advertised action {action} disagrees with the enabled workflow"
+            );
+        }
+        assert!(
+            !actions.contains(&"propose_plan"),
+            "disabled Plan must not be advertised"
+        );
+    }
 }

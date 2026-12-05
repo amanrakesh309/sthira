@@ -3,3 +3,7 @@
 .agent-followup{border-top:1px solid var(--sthira-border);padding-top:24px;margin-top:24px;display:flex;flex-direction:column;gap:16px}.agent-thread-link{font-size:12px;text-decoration:underline;text-underline-offset:3px;min-height:40px;cursor:pointer}.agent-background-note{font-size:12px;line-height:1.7;color:var(--sthira-text-muted);margin:12px 0}
 .document-chat-task-link{display:inline-flex;align-items:center;min-height:40px;padding:8px 0;font-size:12px;color:var(--sthira-text-muted);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.document-chat-review-button:disabled{opacity:.5;cursor:default}
 .document-chat-basis-note{font-size:12px;line-height:1.6;color:var(--sthira-text-muted);margin-top:8px}
+
+.agent-tasks-panel details { margin-top: 12px; }
+.agent-tasks-panel summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.agent-tasks-panel textarea { box-sizing: border-box; width: 100%; resize: vertical; padding: 12px; color: var(--sthira-text); background: var(--sthira-surface); border: 1px solid var(--sthira-border); border-radius: 6px; font: inherit; }

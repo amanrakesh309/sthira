@@ -29,7 +29,7 @@ describe('Home navigation and input accessibility', () => {
     vi.mocked(createPage).mockResolvedValue({ id: 'unexpected-page' } as never);
     render(<HomeView {...callbacks()} homeState={empty} />);
     await user.type(screen.getByRole('textbox', { name: 'Your thought or question' }), 'Keep this draft until I submit');
-    screen.getByTestId('mode-btn-capture').focus();
+    screen.getByRole('button', { name: 'Workflow: Capture' }).focus();
     await user.keyboard('{Enter}');
     expect(createPage).not.toHaveBeenCalled();
     expect(screen.getByRole('textbox', { name: 'Your thought or question' })).toHaveValue('Keep this draft until I submit');
@@ -102,18 +102,19 @@ describe('Home navigation and input accessibility', () => {
     }
   });
 
-  it('supports mode cycling and a keyboard exit to accessible controls', async () => {
+  it('uses normal Tab navigation and supports keyboard workflow selection without submitting', async () => {
     const user = userEvent.setup();
     render(<HomeView {...callbacks()} homeState={empty} />);
     const input = screen.getByRole('textbox', { name: 'Your thought or question' });
     await user.click(input);
     await user.keyboard('{Tab}');
-    expect(screen.getByTestId('mode-btn-research')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Workflow: Capture' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Enter}');
+    expect(screen.getByRole('button', { name: 'Workflow: Research' })).toBeInTheDocument();
+    expect(input).toHaveFocus();
+    expect(createPage).not.toHaveBeenCalled();
     await user.keyboard('{Escape}');
-    expect(screen.getByTestId('mode-btn-research')).toHaveFocus();
-    await user.keyboard('{ArrowRight}');
-    expect(screen.getByTestId('mode-btn-plan')).toHaveFocus();
-    expect(screen.getByTestId('mode-btn-plan')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Workflow: Research' })).toHaveFocus();
   });
 
   it('uses an honest empty-model state and keeps configuration reachable', async () => {
@@ -121,10 +122,15 @@ describe('Home navigation and input accessibility', () => {
     const handlers = callbacks();
     render(<HomeView {...handlers} homeState={empty} />);
     expect(screen.queryByTestId('home-model-selector')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Workflow:/ }));
     await user.click(screen.getByTestId('mode-btn-research'));
     await user.click(screen.getByRole('button', { name: 'Select a model' }));
     expect(screen.getByText('No models configured. Capture works without a model.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Connect Providers/ }));
     expect(handlers.onOpenSettings).toHaveBeenCalledOnce();
   });
+});
+
+it('opens universal search from the Home header while preserving Capture text',async()=>{
+ const user=userEvent.setup(),open=vi.fn();render(<HomeView {...callbacks()} homeState={empty} onOpenSearch={open}/>);const input=screen.getByRole('textbox',{name:'Your thought or question'});await user.type(input,'Keep this thought');await user.click(screen.getByRole('button',{name:'Search your knowledge'}));expect(open).toHaveBeenCalledOnce();expect(input).toHaveValue('Keep this thought');expect(screen.getByRole('button',{name:'Workflow: Capture'})).toBeInTheDocument();
 });

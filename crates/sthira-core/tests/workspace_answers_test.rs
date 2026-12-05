@@ -47,6 +47,13 @@ fn setup(invalid: bool) -> (tempfile::TempDir, Engine, Arc<AnswerModel>) {
     (temp, engine, model)
 }
 #[tokio::test]
+async fn unavailable_project_scope_is_an_error_without_a_model_call() {
+    let (_temp, engine, model) = setup(false);
+    let result = answer_workspace(&engine, "When is the launch?", Some("missing-project")).await;
+    assert!(result.unwrap_err().to_string().contains("project"));
+    assert!(model.prompts.lock().unwrap().is_empty());
+}
+#[tokio::test]
 async fn answers_from_saved_evidence_with_identity_and_version_without_creating_pages() {
     let (_temp, engine, model) = setup(false);
     let page = engine

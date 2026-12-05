@@ -16,6 +16,7 @@ pub mod migration;
 pub mod models;
 pub mod naming;
 pub mod personal_backup;
+pub mod plan_tasks;
 mod project_actions;
 pub mod project_outcomes;
 pub mod references;
@@ -401,6 +402,7 @@ impl Engine {
             let now_ms = clock.now_ms();
             if recover {
                 let tx = writer.transaction()?;
+                tx.execute("UPDATE plan_tasks SET status='interrupted',payload=json_set(payload,'$.status','interrupted','$.error','The app stopped before Plan finished. Your draft was kept. Retry when ready.','$.revision',json_extract(payload,'$.revision')+1,'$.updated_at',?1),updated_at=?1 WHERE status='running'", [now_ms])?;
                 tx.execute("UPDATE document_conversation_turns SET error='The app stopped before this request finished. Send a follow-up to continue.',proposal_state='dismissed' WHERE reply IS NULL AND id IN (SELECT document_turn_id FROM agent_runs WHERE status IN ('queued','running'))",[])?;
                 tx.execute("UPDATE agent_runs SET revision=revision+1,status='interrupted',error='The app stopped before this run finished. Start a new run to continue.',progress_stage='interrupted',progress_message='Interrupted when the app stopped. Start a new run to continue.',updated_at=?1 WHERE status IN ('queued','running')", [now_ms])?;
                 tx.execute("UPDATE migration_guidance SET status='interrupted',error='The app stopped. Request new guidance to continue.',updated_at=?1 WHERE status IN ('queued','running')", [now_ms])?;

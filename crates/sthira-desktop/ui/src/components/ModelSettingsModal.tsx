@@ -1,3 +1,4 @@
+import {LocalSearchPanel} from './LocalSearchPanel';
 import { SpeechSetup } from './SpeechSetup';
 import { AccountDeviceSettings, HelpUpdatesSettings } from './SettingsInformation';
 import type { HelpArticleId } from './workspaceHelpArticles';
@@ -21,7 +22,6 @@ import { Mic,
   Search,
   Save,
   Trash2,
-  Globe,
   AlertCircle,
   ExternalLink,
   ShieldCheck,
@@ -85,6 +85,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
   googleSession,
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const navigationRef = useRef<HTMLElement>(null);
   useOverlayExitGhost(isOpen, dialogRef, 'dialog', 'settings-modal');
   const closeRef = useRef(onClose);
   const leaveSection = useRef<(() => Promise<boolean>) | null>(null);
@@ -135,6 +136,16 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
     }
     return 'models';
   });
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const revealSelectedCategory = () => navigationRef.current
+      ?.querySelector<HTMLElement>('[aria-current="page"]')
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    revealSelectedCategory();
+    window.addEventListener('resize', revealSelectedCategory);
+    return () => window.removeEventListener('resize', revealSelectedCategory);
+  }, [isOpen, activeTab]);
 
   // Search Providers State
   const [searchProviders, setSearchProviders] = useState<SearchProviderEntry[]>([]);
@@ -369,7 +380,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
       data-testid="model-settings-modal"
     >
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="workspace-settings-title" className="settings-modal-dialog sthira-motion-dialog">
-        {/* 1. Header with Brand Badge & Amber Rule */}
+        {/* Quiet, persistent dialog chrome; the selected section owns the main heading. */}
         <div className="settings-header">
           <div className="settings-header-left">
             <button
@@ -389,9 +400,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
               <span className="settings-brand-name">Sthira</span>
             </div>
             <div className="settings-title-section">
-              <div className="settings-amber-rule" />
               <h2 id="workspace-settings-title" className="settings-title">Settings</h2>
-              <p className="settings-subtitle">Models, preferences and your local knowledge.</p>
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -447,24 +456,28 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
           </div>
         )}
         <div className="settings-body-grid">
-          <nav className="settings-navigation" aria-label="Settings categories">
+          <nav ref={navigationRef} className="settings-navigation" aria-label="Settings categories">
             {[
-              { label: 'Your workspace', items: [
-                ['models', 'AI & Models', Server], ['workflows', 'Workflows', Sparkles],
-                ['templates', 'Templates', LibraryBig], ['speech', 'Speech input', Mic], ['search', 'Web Search', Globe], ['agents', 'Agent connections', Cable],
+              { id: 'personal', label: 'Personal', items: [
+                ['account', 'Account & devices', ShieldCheck],
+                ['appearance', 'Appearance', Sun], ['home', 'Home layout', Layers],
               ] },
-              { label: 'App & data', items: [
-                ['appearance', 'Appearance', Sun], ['home', 'Home layout', Layers], ['account', 'Account & devices', ShieldCheck],
+              { id: 'intelligence', label: 'AI & workflows', items: [
+                ['models', 'AI & Models', Server], ['workflows', 'Workflows', Sparkles],
+                ['templates', 'Templates', LibraryBig], ['speech', 'Speech input', Mic], ['search', 'Search', Search], ['agents', 'Agent connections', Cable],
+              ] },
+              { id: 'data', label: 'App & data', items: [
                 ['vault', 'Workspace & Data', Layers], ['help', 'Help & updates', Compass],
               ] },
-            ].map(group => <div className="settings-navigation-group" key={group.label}>
-              <p className="settings-navigation-label">{group.label}</p>
+            ].map(group => <div className="settings-navigation-group" role="group" aria-labelledby={`settings-group-${group.id}`} key={group.id}>
+              <p id={`settings-group-${group.id}`} className="settings-navigation-label">{group.label}</p>
               {(group.items as [SettingsSection, string, typeof Server][]).filter(([id]) => !isPublicBeta() || betaSettings.has(id)).map(([id, label, Icon]) =>
-                <button key={id} type="button" data-settings-section={id} data-guide-target={`${id}-settings`} aria-current={activeTab === id ? 'page' : undefined} className={activeTab === id ? 'active' : ''} onClick={() => { void selectSection(id); }}><Icon size={17} aria-hidden="true" /><span>{label}</span></button>)}
+                <button key={id} id={`settings-nav-${id}`} type="button" data-settings-section={id} data-guide-target={`${id}-settings`} aria-current={activeTab === id ? 'page' : undefined} className={activeTab === id ? 'active' : ''} onClick={() => { void selectSection(id); }}><Icon size={17} aria-hidden="true" /><span>{label}</span></button>)}
             </div>)}
           </nav>
 
-          <div className="settings-content-col" key={activeTab}>
+          <div className="settings-content-col" role="region" aria-labelledby={`settings-nav-${activeTab}`} tabIndex={0} key={activeTab}>
+            <div className="settings-section-content">
             {activeTab === 'account' && <AccountDeviceSettings session={googleSession} onOpenAccount={onOpenAccount} onOpenHelp={onOpenHelp} onOpenBackups={() => setActiveTab('vault')} />}
             {activeTab === 'help' && <HelpUpdatesSettings onOpenHelp={onOpenHelp} onStartFirstUse={onStartFirstUse} />}
             {activeTab === 'speech' && <section><div className="settings-section-header"><h3 className="settings-section-title">Speech input</h3><p className="settings-section-sub">Local English dictation with review before insertion.</p></div><SpeechSetup /></section>}
@@ -477,10 +490,11 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
           {/* 4. WEB SEARCH PROVIDERS TAB */}
           {activeTab === 'search' && (
             <div className="settings-search-providers space-y-6 sthira-tab-panel-settle">
+              {import.meta.env.DEV&&!isPublicBeta()&&<LocalSearchPanel/>}
               <div className="settings-section-header">
                 <h3 className="settings-section-title">Web Search Providers</h3>
                 <p className="settings-section-sub">
-                  Test Search checks this search provider only. Research also needs a working AI model.
+                  Test Search checks this search provider only. Research also needs a working model and an explicit web grant.
                 </p>
               </div>
 
@@ -512,9 +526,9 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
                         </div>
                         <p className="text-xs text-sthira-text-muted mt-0.5">
                           {provider.provider_type === 'duckduckgo_scraper'
-                            ? 'Headless zero-token HTML scraper. No API key required.'
+                            ? 'Searches public web pages without an API key.'
                             : provider.provider_type === 'searxng'
-                            ? 'Local metasearch engine proxy. Privacy-first, zero third-party leakage.'
+                            ? 'Uses the configured local or self-hosted search service.'
                             : 'Direct cloud web search API.'}
                         </p>
                       </div>
@@ -538,7 +552,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
                               : 'bg-sthira-surface-muted text-sthira-text-muted'
                           }`}
                         >
-                          {provider.is_enabled ? 'Active' : 'Disabled'}
+                          {provider.is_enabled ? 'Enabled' : 'Disabled'}
                         </button>
                       </div>
                     </div>
@@ -785,6 +799,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
             </div>
           </div>
         )}
+            </div>
       </div>
     </div>
 

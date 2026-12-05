@@ -11,7 +11,6 @@ import {
   Plus,
   ChevronRight,
   Home,
-  Search,
   SlidersHorizontal,
   User,
   PanelLeftClose,
@@ -102,7 +101,8 @@ interface LeftSidebarProps {
   onOpenCreateObjectType?: () => void;
   /** Phase 16: Opens the Object Type & Template Manager modal. */
   onOpenObjectTypeManager?: () => void;
-  onOpenSearch: () => void;
+  /** Compatibility for existing callers; global search now belongs to the main toolbar. */
+  onOpenSearch?: () => void;
   onOpenSettings: () => void;
   onOpenAccount: () => void;
   onOpenHelp?: () => void;
@@ -146,7 +146,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onOpenObjectCollection,
   onOpenCreateObjectType,
   onOpenObjectTypeManager,
-  onOpenSearch,
   onOpenSettings,
   onOpenAccount,
   onOpenHelp,
@@ -592,17 +591,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
           <div className="w-6 h-px bg-sthira-border my-1" />
 
-          {/* Search Trigger */}
-          <button
-            type="button"
-            data-guide-target="search"
-            onClick={onOpenSearch}
-            title="Search workspace"
-            className="w-8 h-8 rounded-lg text-sthira-text-muted hover:text-sthira-text hover:bg-sthira-surface-muted flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <Search className="w-4 h-4" />
-          </button>
-
           {/* 2. All Files Trigger */}
           <button
             type="button"
@@ -925,23 +913,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         </>
       ) : (
         <>
-      {/* Quick Search & Main Navigation */}
+      {/* Main Navigation */}
       <div className="sidebar-navigation">
-        <button
-          type="button"
-          data-guide-target="search"
-          onClick={onOpenSearch}
-          className="sidebar-search w-full flex items-center justify-between px-3 py-2 rounded-xl bg-sthira-surface hover:bg-sthira-canvas text-xs text-sthira-text-muted hover:text-sthira-text transition-colors cursor-pointer border border-sthira-border shadow-2xs mb-2"
-        >
-          <span className="flex items-center gap-2">
-            <Search className="w-3.5 h-3.5 text-sthira-text-muted" />
-            <span>Search workspace...</span>
-          </span>
-          <kbd className="text-[10px] bg-sthira-surface-muted px-1.5 py-0.5 rounded text-sthira-text font-mono border border-sthira-border">
-            {typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}
-          </kbd>
-        </button>
-
         {/* 1. Home */}
         <button
           type="button"

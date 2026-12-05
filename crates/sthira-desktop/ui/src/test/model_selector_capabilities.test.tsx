@@ -240,7 +240,10 @@ describe('Explicit Web Search Capability Detection & Badging', () => {
       />
     );
 
+    await user.click(screen.getByRole('button', { name: /^Workflow:/ }));
+
     await user.click(screen.getByTestId('mode-btn-research'));
+    await user.click(screen.getByRole('button', { name: /^Sources:/ }));
     // Wait for catalog to load default model (Claude 3.7 Sonnet - AgenticToolCall)
     await waitFor(() => {
       expect(screen.getByTestId('toggle-web-search')).toBeInTheDocument();
@@ -256,10 +259,11 @@ describe('Explicit Web Search Capability Detection & Badging', () => {
     const unsupportedOption = screen.getByText('BGE-M3 Dense Offline');
     await user.click(unsupportedOption);
 
+    await user.click(screen.getByRole('button', { name: /^Sources:/ }));
     // Web search toggle should now be disabled
     await waitFor(() => {
       expect(screen.getByTestId('toggle-web-search')).toBeDisabled();
-      expect(screen.getByTestId('web-search-unsupported-hint')).toBeInTheDocument();
+      expect(screen.getByText(/This model is marked as unavailable for web research/)).toBeInTheDocument();
     });
   });
 
@@ -295,12 +299,15 @@ it('passes the selected Home model through to Research and Plan', async () => {
   const user=userEvent.setup();
   const research=vi.fn().mockResolvedValue({}); const plan=vi.fn().mockResolvedValue('plan-page');
   render(<UniversalInputBar onStartResearch={research} onStartPlan={plan} />);
+  await user.click(screen.getByRole('button', { name: /^Workflow:/ }));
   await user.click(screen.getByTestId('mode-btn-research'));
   const selector=screen.getByTestId('home-model-selector');
   await waitFor(()=>expect(selector).toHaveTextContent('Claude'));
+  await user.click(screen.getByRole('button', { name: /^Workflow:/ }));
   await user.click(screen.getByTestId('mode-btn-research'));
   await user.type(screen.getByRole('textbox'),'Investigate soil quality'); await user.keyboard('{Enter}');
-  expect(research).toHaveBeenCalledWith('Investigate soil quality','always_search',null,null,'m-agentic');
+  expect(research).toHaveBeenCalledWith('Investigate soil quality','local_vault_only',null,null,'m-agentic',null);
+  await user.click(screen.getByRole('button', { name: /^Workflow:/ }));
   await user.click(screen.getByTestId('mode-btn-plan'));
   await user.type(screen.getByRole('textbox'),'Plan a garden'); await user.keyboard('{Enter}');
   expect(plan).toHaveBeenCalledWith('Plan a garden',null,null,'m-agentic');

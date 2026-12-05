@@ -1,7 +1,10 @@
+import { GlobalSearchButton } from './components/GlobalSearchButton';
 import { useApplicationMenu } from './hooks/useApplicationMenu';
 import { useFileDropGuard } from './hooks/useFileDropGuard';
 import { confirmCloseAfterSaving } from './closeGuard';
 import { isPublicBeta, spatialCanvasEnabled } from './releaseProfile';
+import { startPlanTask } from './api/planTasks';
+import { useAgentTasks } from './context/AgentTasksContext';
 import { AgentTasksProvider } from './context/AgentTasksContext';
 import { AgentTaskCenter } from './components/AgentTaskCenter';
 import { AgentCompletionNotice } from './components/AgentCompletionNotice';
@@ -10,7 +13,7 @@ import { WorkspaceGuide, hasSeenPageTour, hasSeenWorkspaceWelcome, rememberPageT
 import { pageTours, type PageTourId } from './components/workspaceGuideContent';
 import { OPEN_HELP_ARTICLE } from './components/HelpTopicButton';
 import { isHelpArticleId, type HelpArticleId } from './components/workspaceHelpArticles';
-import { OPEN_AGENT_TASKS } from './api/workspaceAgent';
+import { OPEN_AGENT_TASKS, taskError } from './api/workspaceAgent';
 import { DocumentTabs } from './components/DocumentTabs';
 import { useDocumentTabs, openDocumentTab, closeDocumentTab, type DocumentTabsState, type DocumentTab } from './hooks/useDocumentTabs';
 import { useWorkflowSettings } from './hooks/useWorkflowSettings';
@@ -56,8 +59,7 @@ import {
   createPage,
   runResearchIntoPage,
   saveArtifact,
-  saveGeneratedArtifact,
-  streamAdaptiveRun,
+
 } from './api/ipc';
 import {
   type HomeStateView,
@@ -72,6 +74,7 @@ import {
 
 const WorkspaceApp: React.FC = () => {
   useFileDropGuard();
+  const {tasks,refresh:refreshTasks}=useAgentTasks();
   const [firstUseOpen, setFirstUseOpen] = useState(false);
   const [visibleAgentRunId,setVisibleAgentRunId]=useState<string|null>(null);
   const [taskCenterOpen,setTaskCenterOpen]=useState(false);
@@ -648,7 +651,8 @@ const WorkspaceApp: React.FC = () => {
     mode: WebSearchMode = 'auto',
     projectId?: string | null,
     templateId?: string | null,
-    modelId?: string | null
+    modelId?: string | null,
+    scopeProjectId?: string | null
   ): Promise<WebResearchResult | null> => {
     const q = query.trim();
     if (!q) return null;
@@ -690,7 +694,7 @@ const WorkspaceApp: React.FC = () => {
           prev && prev.artifactId === artifactId ? { ...prev, message: stage.message } : prev
         );
       };
-      const result = await runResearchIntoPage(artifactId, q, mode, onStageCallback, templateId, modelId);
+      const result = await runResearchIntoPage(artifactId, q, mode, onStageCallback, templateId, modelId, scopeProjectId);
 
       // 3. Mark complete and ask the editor to reload the now-populated page.
       const isFailedSearch = result.search_status === 'web_search_failed' || result.search_status === 'unsupported_model';
@@ -761,66 +765,27 @@ const WorkspaceApp: React.FC = () => {
     const targetProject = projectId !== undefined ? projectId : activeProjectId || null;
     const title = `Plan: ${g.length > 60 ? `${g.slice(0, 60)}...` : g}`;
     let artifactId: string | null = null;
+    let goalSaved = false;
 
     try {
       const draft = await createPage(targetProject, title);
       artifactId = draft.id;
-      await getDocumentConversation(artifactId, 'plan', g, modelId);
 
-      // 1. Navigate to the center workspace before streaming begins.
+      const draftBody = `# ${title}\n\n## Goal\n${g}\n`;
+      await saveArtifact(artifactId, draftBody, title, targetProject);
+      goalSaved = true;
+      await getDocumentConversation(artifactId, 'plan', g, modelId);
       handleOpenArtifact(artifactId,targetProject,false);
 
-      const draftBody = `# ${title}\n\n> **Status:** drafting — planning…\n\n## Goal\n${g}\n`;
-      await saveArtifact(artifactId, draftBody, title, targetProject);
-
-      setDocumentRun({
-        artifactId,
-        query: g,
-        kind: 'plan',
-        status: 'running',
-        message: 'Planning…',
-        streamedMarkdown: '',
-        refreshToken: 0,
-      });
-
-      // 2. Stream tokens into the page as they arrive. The receipt captures the
-      // dispatch-time template/model decision and is saved with the completed page.
-      let accumulated = '';
-      const generation = await streamAdaptiveRun(g, 'plan', modelId, (chunk) => {
-        if (chunk.type !== 'text_token') return;
-        accumulated += chunk.payload;
-        const live = accumulated;
-        setDocumentRun((prev) =>
-          prev && prev.artifactId === artifactId
-            ? { ...prev, streamedMarkdown: live, message: 'Drafting plan…' }
-            : prev
-        );
-      }, templateId);
-
-      // 3. Persist the finished plan and reload the page.
-      if (!accumulated.trim()) throw new Error('The selected model returned no plan. Your goal remains saved as a draft.');
-      const body = accumulated.trim().startsWith('#') ? accumulated.trim() : `# ${title}\n\n${accumulated.trim()}`;
-
-      await saveGeneratedArtifact(artifactId, body, title, targetProject, generation);
-
-      setDocumentRun((prev) =>
-        prev && prev.artifactId === artifactId
-          ? {
-              ...prev,
-              status: 'done',
-              message: 'Plan complete.',
-              streamedMarkdown: '',
-              refreshToken: prev.refreshToken + 1,
-            }
-          : prev
-      );
-
+      await startPlanTask(artifactId,g,modelId,templateId,targetProject);
+      refreshTasks();
       await loadState();
-      setTreeRefreshTrigger((prev) => prev + 1);
+      setTreeRefreshTrigger(prev=>prev+1);
       return artifactId;
     } catch (err: any) {
       console.error('Plan run failed', err);
       const message = err?.toString?.() || 'Planning failed';
+      window.alert(`${message} ${goalSaved ? 'Your saved goal remains in its draft.' : 'Your original goal remains in the composer.'}`);
       setDocumentRun((prev) =>
         prev && artifactId && prev.artifactId === artifactId
           ? { ...prev, status: 'error', error: message, message, streamedMarkdown: '' }
@@ -841,8 +806,9 @@ const WorkspaceApp: React.FC = () => {
   };
 
   const openAgentRun = useCallback((id:string) => { if(isPublicBeta())return Promise.resolve(false); return navigate(()=>{
+    if(tasks.some(task=>task.id===id&&task.kind==='plan')){setTaskCenterOpen(true);return;}
     setCurrentView('agent');setAgentRunToOpen(id);setProjectReturnId(null);setActiveArtifactId(null);setActiveProjectId(null);setActiveObjectTypeId(null);setTaskCenterOpen(false);
-  }); },[navigate]);
+  }); },[navigate,tasks]);
   useEffect(()=>{if(isPublicBeta())return;const open=()=>setTaskCenterOpen(true);const run=(event:Event)=>{const id=(event as CustomEvent<string>).detail;if(typeof id==='string')openAgentRun(id);};window.addEventListener(OPEN_AGENT_TASKS,open);window.addEventListener('sthira:open-agent-run',run);return()=>{window.removeEventListener(OPEN_AGENT_TASKS,open);window.removeEventListener('sthira:open-agent-run',run);};},[openAgentRun]);
   useApplicationMenu(action => {
     const helpAction = ['help', 'documentation', 'shortcuts', 'changelog'].includes(action);
@@ -896,7 +862,6 @@ const WorkspaceApp: React.FC = () => {
         onOpenObjectCollection={handleOpenObjectCollection}
         onOpenCreateObjectType={handleOpenCreateObjectType}
         onOpenObjectTypeManager={handleOpenObjectTypeManager}
-        onOpenSearch={() => setIsSearchOpen(true)}
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenAccount={() => setIsAccountOpen(true)}
         onOpenHelp={() => { setHelpArticle(undefined); setGuideEntry('help'); }}
@@ -932,6 +897,9 @@ const WorkspaceApp: React.FC = () => {
         data-guide-target="current-screen"
         className={`sthira-canvas flex-1 h-full min-w-0 ${currentView === 'focus' || currentView === 'project' || currentView === 'graph' || currentView === 'canvas' || activeWorkspace ? 'overflow-hidden' : 'overflow-y-auto'} flex flex-col relative`}
       >
+        {(currentView !== 'home' || !!activeWorkspace) && <header className="workspace-global-toolbar" aria-label="Workspace actions">
+          <GlobalSearchButton onOpen={() => setIsSearchOpen(true)} />
+        </header>}
         {workspaceNotice && !activeWorkspace && (
           <div
             role="status"
@@ -1100,12 +1068,14 @@ const WorkspaceApp: React.FC = () => {
             }}
             onOpenStandaloneNotes={() => handleNavigateWorkspaceIndex('notes', 'standalone')}
             onOpenCanvas={handleOpenCanvas}
-            onOpenSearch={() => setIsSearchOpen(true)}
             onOpenArtifact={(id: string, pid?: string | null) => handleOpenArtifact(id, pid, undefined, projectReturnId)}
             onOpenProject={handleOpenProject}
             onContentUpdate={() => {}}
             documentRun={
-              documentRun &&
+              tasks.some(task=>task.kind==='plan'&&task.document_id===(activeArtifactId || (homeState as any)?.active_artifact_id)) ? (()=>{
+                const task=tasks.find(task=>task.kind==='plan'&&task.document_id===(activeArtifactId || (homeState as any)?.active_artifact_id))!;
+                return {artifactId:task.document_id!,query:task.goal,kind:'plan' as const,status:task.status==='running'?'running' as const:task.status==='completed'?'done' as const:'error' as const,message:taskError(task) || (task.status==='running'?`Planning · attempt ${task.attempt||1}…`:'Plan complete.'),streamedMarkdown:task.preview_md||'',refreshToken:task.status==='completed'?task.revision:0};
+              })() : documentRun &&
               documentRun.artifactId ===
                 (activeArtifactId || (homeState as any)?.active_artifact_id)
                 ? documentRun

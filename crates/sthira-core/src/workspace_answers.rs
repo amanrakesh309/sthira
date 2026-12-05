@@ -44,6 +44,18 @@ pub async fn answer_workspace(
     if question.is_empty() || question.chars().count() > 2000 {
         return Err(invalid("Ask a question of 1–2,000 characters."));
     }
+    if let Some(project) = project_id {
+        let available: bool = engine.db().reader()?.query_row(
+            "SELECT EXISTS(SELECT 1 FROM projects WHERE id=?1 AND deleted_at IS NULL)",
+            [project],
+            |row| row.get(0),
+        )?;
+        if !available {
+            return Err(invalid(
+                "The selected source project is no longer available.",
+            ));
+        }
+    }
     let hits = search_local_vault_excluding_scoped(engine, question, 6, None, project_id)?;
     let keywords = crate::engines::research_engine::inquiry_keywords(question);
     let mut sources = Vec::new();
@@ -118,7 +130,7 @@ pub async fn answer_workspace(
     // deletion, scope changes, or restore while the model was working.
     let reader = engine.db().reader()?;
     for source in &sources {
-        let valid: bool = reader.query_row("SELECT EXISTS(SELECT 1 FROM artifacts a WHERE a.id=?1 AND a.version=?2 AND a.content_hash=?3 AND a.deleted_at IS NULL AND (?4 IS NULL OR EXISTS(SELECT 1 FROM project_artifacts pa WHERE pa.artifact_id=a.id AND pa.project_id=?4 AND pa.detached_at IS NULL)))", rusqlite::params![source.artifact_id, source.version, source.content_hash, project_id], |r|r.get(0))?;
+        let valid: bool = reader.query_row("SELECT EXISTS(SELECT 1 FROM artifacts a WHERE a.id=?1 AND a.version=?2 AND a.content_hash=?3 AND a.deleted_at IS NULL AND (?4 IS NULL OR EXISTS(SELECT 1 FROM project_artifacts pa WHERE pa.artifact_id=a.id AND pa.project_id=?4 AND pa.detached_at IS NULL) AND EXISTS(SELECT 1 FROM projects p WHERE p.id=?4 AND p.deleted_at IS NULL)))", rusqlite::params![source.artifact_id, source.version, source.content_hash, project_id], |r|r.get(0))?;
         if !valid {
             return Err(invalid("Source evidence changed while answering. Ask again to use the current saved pages."));
         }

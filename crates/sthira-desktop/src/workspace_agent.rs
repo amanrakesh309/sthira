@@ -1,5 +1,5 @@
 use crate::AppState;
-use sthira_core::workspace_agent::{AgentGoal, AgentRun, AgentTask};
+use sthira_core::workspace_agent::{AgentGoal, AgentRun};
 use tauri::State;
 
 /// Native tasks own their engine/token, independently of the invoking view.
@@ -37,7 +37,7 @@ pub fn cmd_create_agent_run(
             .map_err(|e| e.to_string())?;
         if configured.is_none() {
             return Err(
-                "Web research is allowed, but no enabled search provider is configured. Configure one in Settings → Web Search or turn web research off."
+                "Web research is allowed, but no enabled search provider is configured. Configure one in Settings → Search or turn web research off."
                     .into(),
             );
         }
@@ -86,8 +86,28 @@ pub fn cmd_list_agent_runs(state: State<'_, AppState>) -> Result<Vec<AgentRun>, 
     state.engine.list_agent_runs().map_err(|e| e.to_string())
 }
 #[tauri::command]
-pub fn cmd_list_agent_tasks(state: State<'_, AppState>) -> Result<Vec<AgentTask>, String> {
-    state.engine.list_agent_tasks().map_err(|e| e.to_string())
+pub fn cmd_list_agent_tasks(state: State<'_, AppState>) -> Result<Vec<serde_json::Value>, String> {
+    let mut tasks = state
+        .engine
+        .list_agent_tasks()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(serde_json::to_value)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    for task in state.engine.list_plan_tasks().map_err(|e| e.to_string())? {
+        tasks.push(serde_json::json!({"id":task.id,"kind":"plan","thread_id":task.id,"parent_run_id":null,"goal":task.goal,"document_id":task.document_id,"project_id":task.project_id,"model_name":task.model_name,"provider_name":task.provider_name,"status":task.status,"error":task.error,"updated_at":task.updated_at,"revision":task.revision,"attempt":task.attempt,"preview_md":task.preview_md}));
+    }
+    tasks.sort_by(|a, b| {
+        let active =
+            |t: &serde_json::Value| matches!(t["status"].as_str(), Some("queued" | "running"));
+        active(b)
+            .cmp(&active(a))
+            .then_with(|| b["updated_at"].as_i64().cmp(&a["updated_at"].as_i64()))
+            .then_with(|| b["id"].as_str().cmp(&a["id"].as_str()))
+    });
+    tasks.truncate(50);
+    Ok(tasks)
 }
 #[tauri::command]
 pub fn cmd_get_agent_run(state: State<'_, AppState>, id: String) -> Result<AgentRun, String> {

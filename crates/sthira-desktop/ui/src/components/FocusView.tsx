@@ -1,3 +1,4 @@
+import { openAgentTasks } from '../api/workspaceAgent';
 import { PageMediaTools, type PageMediaToolsHandle } from './PageMediaTools';
 import { isPublicBeta } from '../releaseProfile';
 import { applyDocumentTitle } from '../api/naming';
@@ -13,7 +14,6 @@ import {
   History,
   Check,
   Quote,
-  Search,
   Loader2,
   CheckSquare,
   Info,
@@ -115,6 +115,7 @@ interface FocusViewProps {
   backLabel?: string;
   onOpenStandaloneNotes?: () => void;
   onOpenCanvas: (canvasId?: string) => void;
+  /** Compatibility for existing callers; global search lives in the main toolbar. */
   onOpenSearch?: () => void;
   onContentUpdate?: (content: string) => void;
   onSave?: (savedArtifact: Artifact) => void;
@@ -138,7 +139,6 @@ export const FocusView: React.FC<FocusViewProps> = ({
   onBack,
   backLabel = 'Home',
   onOpenStandaloneNotes,
-  onOpenSearch,
   onContentUpdate,
   onSave,
   onTitleUpdate,
@@ -1687,7 +1687,6 @@ export const FocusView: React.FC<FocusViewProps> = ({
             disabled={isLoadingDocument || !!loadError} onClick={() => { titleInputRef.current?.focus(); titleInputRef.current?.select(); }}>{title || 'Untitled Note'}</button>
         </nav>
         <div className="focus-header-actions">
-          {onOpenSearch && <button type="button" onClick={onOpenSearch} className="focus-search-action focus-icon-button" aria-label="Search workspace" title="Search workspace"><Search size={16} /></button>}
           {!isPublicBeta() && explicitRouteProjectId && <button type="button" className="focus-header-action" aria-label="Resume" data-guide-target="resume-action" aria-expanded={showResume} disabled={isLoadingDocument||!!loadError} onClick={async()=>{const target=explicitRouteProjectId;if(isDirty&&!(await handleSave()))return;if(target===currentProjectIdRef.current)setShowResume(value=>!value);}}><Sparkles size={16}/><span>Resume</span></button>}
           <button type="button" className="focus-header-action" onClick={() => setIsHistoryOpen(true)} disabled={!history} aria-label="History" title={history ? 'Project history' : 'History is available for project documents'}><History size={16} /><span>History</span></button>
           {!isPublicBeta() && artifactId && <button type="button" disabled={!conversation && !chatLoadError} ref={chatButtonRef} className="focus-header-action" aria-label="Conversation" aria-expanded={showChat} aria-controls="document-chat" onClick={() => { if (chatLoadError) setChatReload(value => value + 1); else setChatOpen(!showChat); }}><MessageSquare size={16} /><span>Chat</span></button>}
@@ -1830,7 +1829,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                         <Globe className="w-3 h-3" />
                       )}
                       {documentRun.kind === 'plan'
-                        ? 'Planning'
+                        ? documentRun.status === 'running' ? 'Planning' : documentRun.status === 'done' ? 'Plan ready' : 'Plan needs attention'
                         : documentRun.status === 'error' ? 'Research failed'
                         : documentRun.mode === 'local_vault_only' ||
                           documentRun.message.includes('Web search returned no results') ||
@@ -1850,7 +1849,8 @@ export const FocusView: React.FC<FocusViewProps> = ({
                   </p>
                 </div>
 
-                {documentRun.status !== 'running' && onDismissDocumentRun && (
+                {documentRun.kind === 'plan' && <button type="button" className="focus-brief-source" onClick={openAgentTasks}>Task controls</button>}
+                {documentRun.kind !== 'plan' && documentRun.status !== 'running' && onDismissDocumentRun && (
                   <button
                     type="button"
                     data-testid="btn-dismiss-document-run"

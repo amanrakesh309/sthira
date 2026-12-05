@@ -46,6 +46,16 @@ async function openCreation(command: string, props: Partial<React.ComponentProps
 }
 
 describe('Workspace creation from slash commands (mocked IPC)', () => {
+  it('keeps naming focus when the source editor applies delayed focus', async () => {
+    const user = userEvent.setup();
+    await openCreation('page');
+    const title = screen.getByLabelText('Title');
+    await user.type(title, 'Full ');
+    act(() => { screen.getByRole('textbox', { name: 'Document content' }).focus(); });
+    expect(title).toHaveFocus();
+    await user.keyboard('title');
+    expect(title).toHaveValue('Full title');
+  });
   it.each([['project', 'project'], [null, null]])('saves the source before opening a new page with membership %s', async (membership, expected) => {
     projectId = membership;
     const user = userEvent.setup();

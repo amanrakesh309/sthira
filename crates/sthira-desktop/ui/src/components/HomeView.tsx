@@ -1,3 +1,4 @@
+import { GlobalSearchButton } from './GlobalSearchButton';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -20,13 +21,12 @@ import {
   type HomeBlockView,
   type HomeLayoutView,
 } from '../api/homeLayout';
-import { UniversalInputBar } from './UniversalInputBar';
+import { UniversalInputBar, type HomeComposerWorkflow } from './UniversalInputBar';
 import { Button } from './ui';
 import { isPublicBeta, spatialCanvasEnabled } from '../releaseProfile';
 import { useCreatedHighlight } from '../utils/motion';
 import type {
   HomeStateView,
-  OperationalMode,
   RecentItemView,
   WebResearchResult,
   WebSearchMode,
@@ -55,6 +55,7 @@ interface HomeViewProps {
     projectId?: string | null,
     templateId?: string | null,
     modelId?: string | null,
+    scopeProjectId?: string | null,
   ) => Promise<WebResearchResult | null>;
   onStartPlan?: (
     goal: string,
@@ -71,6 +72,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenCanvas,
   onRefresh,
   onOpenSettings,
+  onOpenSearch,
   onOpenFlow,
   onNavigateWorkspaceIndex,
   onStartResearch,
@@ -88,7 +90,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [layoutLoading, setLayoutLoading] = useState(true);
   const [layoutError, setLayoutError] = useState('');
   const epoch = useRef(0);
-  const captureDraftRef = useRef<{ text: string; mode: OperationalMode }>({
+  const captureDraftRef = useRef<{ text: string; mode: HomeComposerWorkflow }>({
     text: '',
     mode: 'capture',
   });
@@ -177,7 +179,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     };
   }, [isNewMenuOpen]);
 
-  const onCaptureDraftChange = useCallback((text: string, mode: OperationalMode) => {
+  const onCaptureDraftChange = useCallback((text: string, mode: HomeComposerWorkflow) => {
     captureDraftRef.current = { text, mode };
   }, []);
 
@@ -530,6 +532,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <header className="home-toolbar" aria-label="Home actions">
         <span className="home-location">Workspace / Home</span>
         <div className="home-toolbar-actions">
+          {onOpenSearch && <GlobalSearchButton onOpen={onOpenSearch} />}
           <Button
             type="button"
             data-testid="home-model-chip"

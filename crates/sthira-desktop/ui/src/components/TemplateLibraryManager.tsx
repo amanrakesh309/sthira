@@ -1,3 +1,6 @@
+import { createPortal } from 'react-dom';
+import { useDialogFocus } from '../hooks/useDialogFocus';
+import { isPublicBeta } from '../releaseProfile';
 import { ContextInfo } from './ContextInfo';
 import { DirectoryMenu, type DirectoryMenuItem } from './DirectoryMenu';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -31,6 +34,8 @@ const badge = (template: SynthesisTemplate) => template.is_builtin ? 'Built-in' 
 const label = (target: string) => target === 'research' ? 'Research' : target === 'plan' ? 'Plan' : 'Pages';
 
 export function TemplateLibraryManager() {
+  const structureInput = useRef<HTMLTextAreaElement>(null);
+  const editorPanel = useRef<HTMLDivElement>(null), nameInput = useRef<HTMLInputElement>(null);
   const [templates, setTemplates] = useState<SynthesisTemplate[]>([]);
   const [filter, setFilter] = useState<Filter>('all');
   const [includeArchived, setIncludeArchived] = useState(false);
@@ -41,6 +46,7 @@ export function TemplateLibraryManager() {
   const [editor, setEditor] = useState<Editor>(null);
   const previewRef = useRef<HTMLElement>(null);
   const previewOpener=useRef<HTMLButtonElement|null>(null);
+  useDialogFocus(editor !== null, editorPanel, () => setEditor(null), { initialFocus: nameInput, preventScrollOnWrap: true });
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [pageSize, setPageSize] = useState(50);
 
@@ -108,6 +114,18 @@ export function TemplateLibraryManager() {
     } finally {
       setPending(false);
     }
+  };
+
+  const insertStructure = (text: string) => {
+    if (!editor || !structureInput.current) return;
+    const input = structureInput.current;
+    const body = editor.draft.template_skeleton_md, caret = input.selectionEnd;
+    const before = body.slice(0, caret), after = body.slice(caret);
+    const insertion = `${before && !before.endsWith('\n\n') ? '\n\n' : ''}${text}\n\n`;
+    if (body.length + insertion.length > 20000) { setError('Template structure must fit within 20,000 characters.'); return; }
+    setEditor({ ...editor, draft: { ...editor.draft, template_skeleton_md: before + insertion + after } });
+    input.focus({ preventScroll: true });
+    requestAnimationFrame(() => { if (input.isConnected) input.setSelectionRange(caret + insertion.length, caret + insertion.length); });
   };
 
   const save = async () => {
@@ -275,16 +293,16 @@ export function TemplateLibraryManager() {
         </aside>}
       </div>
 
-      {editor && (
+      {editor && createPortal(
         <div className="template-editor" role="dialog" aria-modal="true" aria-label={editor.mode === 'create' ? 'Create template' : 'Edit template'} data-testid="template-editor">
-          <div className="template-editor-card">
+          <div className="template-editor-card" ref={editorPanel}>
             <div className="template-editor-head">
               <h4>{editor.mode === 'create' ? 'New template' : 'Edit template'}</h4>
               <button type="button" className="template-icon" aria-label="Close template editor" onClick={() => setEditor(null)}><X size={16} /></button>
             </div>
             <div className="template-form">
               <label>Name
-                <input data-testid="template-name" autoFocus value={editor.draft.name} maxLength={120} disabled={pending}
+                <input ref={nameInput} data-testid="template-name" autoFocus value={editor.draft.name} maxLength={120} disabled={pending}
                   onChange={event => setEditor({ ...editor, draft: { ...editor.draft, name: event.target.value } })} />
               </label>
               <label>Workflow
@@ -299,8 +317,13 @@ export function TemplateLibraryManager() {
                 <textarea data-testid="template-description" rows={2} maxLength={2000} value={editor.draft.description} disabled={pending}
                   onChange={event => setEditor({ ...editor, draft: { ...editor.draft, description: event.target.value } })} />
               </label>
+              {import.meta.env.DEV && import.meta.env.VITE_DEV_TEMPLATE_LIBRARY === '1' && !isPublicBeta() && <div className="wide template-structure-tools" role="group" aria-label="Insert a passive structure">
+                <button type="button" className="template-secondary" disabled={pending} onClick={() => insertStructure('## [Section title]')}>Add section</button>
+                <button type="button" className="template-secondary" disabled={pending} onClick={() => insertStructure('- [ ] [First check]\n- [ ] [Next check]')}>Add checklist</button>
+                <button type="button" className="template-secondary" disabled={pending} onClick={() => insertStructure('| Item | Notes |\n| --- | --- |\n| [Item] | [Notes] |')}>Add table</button>
+              </div>}
               <label className="wide">Markdown structure
-                <textarea data-testid="template-skeleton" rows={10} maxLength={20000} value={editor.draft.template_skeleton_md} disabled={pending}
+                <textarea ref={structureInput} data-testid="template-skeleton" rows={10} maxLength={20000} value={editor.draft.template_skeleton_md} disabled={pending}
                   onChange={event => setEditor({ ...editor, draft: { ...editor.draft, template_skeleton_md: event.target.value } })} />
               </label>
               <label className="wide">Generation guidance (optional)
@@ -325,7 +348,7 @@ export function TemplateLibraryManager() {
               <p>{renderTemplateSkeleton(editor.draft.template_skeleton_md, 'Example page title').split('\n').filter((line: string) => line.startsWith('#')).slice(0, 6).join(' · ') || 'Add Markdown headings to see a structure summary.'}</p>
             </div>
           </div>
-        </div>
+        </div>, document.body
       )}
     </section>
   );

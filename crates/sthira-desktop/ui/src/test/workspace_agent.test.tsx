@@ -29,10 +29,10 @@ it('paginates saved goals and opens the activity details with the mouse and keyb
   const user = userEvent.setup();
   render(<AgentView onOpenArtifact={vi.fn()} />);
 
-  const goals = await screen.findByRole('table', { name: 'Recent goals' });
-  expect(within(goals).getAllByRole('row')).toHaveLength(9);
+  const goals = await screen.findByRole('list', { name: 'Recent goals' });
+  expect(within(goals).getAllByRole('listitem')).toHaveLength(8);
   await user.click(screen.getByRole('button', { name: 'Next' }));
-  await user.click(within(goals).getByRole('cell', { name: 'Finished' }));
+  await user.click(within(goals).getByText('Finished'));
   expect(api.getAgentRun).toHaveBeenCalledWith(run.id);
   const activity = await screen.findByRole('table', { name: 'Recorded actions' });
   const detail = within(activity).getByRole('button', { name: 'Read saved page' });
@@ -141,4 +141,55 @@ it('discovers an external invocation on task refresh without replacing an unsent
 });
 it('guards a handoff draft against switching goals and leaving the Agent view',async()=>{
  vi.mocked(api.getAgentRun).mockResolvedValue(saved);let guard:(()=>Promise<boolean>)|null=null;const user=userEvent.setup();render(<AgentView initialRunId="run-a" onOpenArtifact={vi.fn()} registerBeforeLeave={value=>{guard=value;}}/>);await user.click(await screen.findByText('Save a new handoff'));await user.type(screen.getByRole('textbox',{name:'Handoff title'}),'Preserve this handoff');await waitFor(()=>expect(screen.getByRole('button',{name:'Discard handoff draft'})).toBeInTheDocument());expect(await guard!()).toBe(false);await user.click(screen.getByRole('button',{name:'New goal'}));expect(screen.getByRole('textbox',{name:'Handoff title'})).toHaveValue('Preserve this handoff');await user.click(screen.getByRole('button',{name:'Discard handoff draft'}));await waitFor(async()=>expect(await guard!()).toBe(true));
+});
+
+it('keeps long goals scannable while revealing the full original goal and setup', async () => {
+  const goal = 'Review the reading journal and identify unresolved questions, then compare alternative explanations without changing any saved page. Keep every quote and reference, including this additional instruction at the end.';
+  const run = {...saved, goal, project_id:null};
+  vi.mocked(api.listAgentRuns).mockResolvedValue([run]);
+  vi.mocked(api.getAgentRun).mockResolvedValue(run);
+  const user = userEvent.setup();
+  render(<AgentView initialRunId={run.id} onOpenArtifact={vi.fn()} />);
+  const history = await screen.findByRole('list', {name:'Recent goals'});
+  const button = within(history).getByRole('button', {name:goal});
+  expect(button).toHaveAttribute('aria-current', 'true');
+  expect(button).toHaveAccessibleDescription('Finished');
+  const heading = screen.getByRole('heading', {level:2, name:/Review the reading journal/});
+  expect(heading.textContent!.length).toBeLessThanOrEqual(84);
+  expect(heading).not.toHaveTextContent('additional instruction at the end');
+  const summary = screen.getByText('Goal & setup');
+  const details = summary.closest('details')!;
+  expect(within(details).getByText(goal)).not.toBeVisible();
+  await user.click(summary);
+  expect(within(details).getByText(goal)).toBeVisible();
+  expect(details).toHaveTextContent('Configured provider');
+  expect(details).toHaveTextContent('Entire workspace');
+  expect(api.createAgentRun).not.toHaveBeenCalled();
+});
+
+it('uses a preset through the existing setup without changing scope, model or grants',async()=>{
+ vi.mocked(getWorkspaceTree).mockResolvedValue({projects:[{id:'project-a',name:'Reading journal'}]} as any);vi.stubEnv('VITE_DEV_AGENT_PRESETS','1');const user=userEvent.setup();render(<AgentView onOpenArtifact={vi.fn()}/>);
+ await screen.findByRole('option',{name:'Reading journal'});await user.selectOptions(screen.getByRole('combobox',{name:'Agent scope'}),'project-a');
+ await user.click(screen.getByRole('button',{name:'Browse presets'}));await user.click(screen.getByRole('button',{name:/Weekly project review/}));await user.click(screen.getByRole('button',{name:'Use this preset'}));
+ expect(screen.getByRole('combobox',{name:'Agent scope'})).toHaveValue('project-a');expect(screen.getByRole('combobox',{name:'Agent model'})).toHaveValue('m');expect(screen.getByRole('checkbox',{name:'Allow web research'})).not.toBeChecked();expect(screen.getByRole('checkbox',{name:'Include workspace-wide memory'})).not.toBeChecked();
+ expect(api.createAgentRun).not.toHaveBeenCalled();expect((screen.getByRole('textbox',{name:'Agent goal'}) as HTMLTextAreaElement).value).toContain('Do not invent completed work');vi.unstubAllEnvs();
+});
+it('keeps the preset library hidden without its development flag',async()=>{
+ vi.stubEnv('VITE_DEV_AGENT_PRESETS','');render(<AgentView onOpenArtifact={vi.fn()}/>);await screen.findByRole('textbox',{name:'Agent goal'});expect(screen.queryByRole('button',{name:'Browse presets'})).not.toBeInTheDocument();vi.unstubAllEnvs();
+});
+
+
+it('shows the preset title in saved history while retaining the complete goal for inspection', async () => {
+  const goal = 'Weekly project review\n\nReview the saved pages, cite evidence and suggest three next steps.';
+  const run = {...saved, goal};
+  vi.mocked(api.listAgentRuns).mockResolvedValue([run]);
+  vi.mocked(api.getAgentRun).mockResolvedValue(run);
+  const user = userEvent.setup();
+  render(<AgentView initialRunId={run.id} onOpenArtifact={vi.fn()} />);
+  expect(await screen.findByRole('heading', {level:2, name:'Weekly project review'})).toBeInTheDocument();
+  const history = screen.getByRole('list', {name:'Recent goals'});
+  expect(within(history).getByRole('button', {name:goal.replace(/\s+/g, ' ')})).toHaveTextContent('Weekly project review');
+  expect(within(history).getByRole('button', {name:goal.replace(/\s+/g, ' ')})).not.toHaveTextContent('Review the saved pages');
+  await user.click(screen.getByText('Goal & setup'));
+  expect(screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === goal)).toBeInTheDocument();
 });

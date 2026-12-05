@@ -193,7 +193,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Search projects and pages…"
+            placeholder="Search names and page content…"
             className="workspace-search-input"
           />
           {query && (
@@ -246,7 +246,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
           {!isSearching && !query.trim() && (
             <div className="workspace-search-empty">
-              Find projects and saved pages in your workspace.
+              Search saved page names, their contents and projects. Imported files are included once saved as pages. No AI or web search is used.
             </div>
           )}
 

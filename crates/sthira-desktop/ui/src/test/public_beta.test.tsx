@@ -53,7 +53,8 @@ describe('personal public-beta presentation with mocked native API',()=>{
  it('keeps Capture available and keyboard cycling cannot select a hidden generation mode',async()=>{
   const open=vi.fn();render(<UniversalInputBar onOpenArtifact={open}/>);
   const input=screen.getByRole('textbox',{name:'Your thought or question'});fireEvent.change(input,{target:{value:'My beta capture'}});fireEvent.keyDown(input,{key:'Tab'});
-  expect(screen.getByRole('button',{name:'Capture'})).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByText('Capture',{selector:'.composer-capture-label'})).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:/^Workflow:/})).not.toBeInTheDocument();
   for(const name of ['Research','Plan','Draft'])expect(screen.queryByRole('button',{name})).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Submit input'}));await waitFor(()=>expect(open).toHaveBeenCalledWith('beta-page',null));
   expect(invoke).toHaveBeenCalledWith('cmd_create_page',expect.anything());expect(invoke).toHaveBeenCalledWith('cmd_save_artifact',expect.objectContaining({contentMd:expect.stringContaining('My beta capture')}));
@@ -66,7 +67,7 @@ describe('personal public-beta presentation with mocked native API',()=>{
  it('coerces a stale deferred Settings link and never loads search-provider configuration',async()=>{
   render(<ModelSettingsModal isOpen onClose={vi.fn()} onVaultMutated={vi.fn()} initialTab="agents"/>);
   await screen.findByRole('navigation',{name:'Settings categories'});
-  for(const name of ['Agent connections','Templates','Web Search','Speech input'])expect(screen.queryByRole('button',{name})).not.toBeInTheDocument();
+  for(const name of ['Agent connections','Templates','Search','Speech input'])expect(screen.queryByRole('button',{name})).not.toBeInTheDocument();
   expect(screen.getByRole('button',{name:'AI & Models'})).toHaveAttribute('aria-current','page');
   await waitFor(()=>expect(invoke).toHaveBeenCalledWith('cmd_get_provider_catalog'));
   expect(invoke.mock.calls.some(([name])=>name==='cmd_get_search_providers')).toBe(false);

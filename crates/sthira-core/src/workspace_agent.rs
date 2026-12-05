@@ -1006,6 +1006,7 @@ impl Engine {
                 let reader = self.db().reader()?;
                 agent_capability_context(&reader, run)?
             };
+            let response_schema = workflow_action_schema(&schema, &capabilities);
             let prompt = json!({"saved_handoff":self.handoff_model_context(&run.id)?,"document":document_context,"allow_edits":run.allow_edits,"scope":if run.document_id.is_some(){"document"}else if run.project_id.is_some(){"project"}else{"workspace"},"capabilities":capabilities,"external_tools":self.run_tool_catalog(&run.id)?.iter().map(|c|json!({"connection_id":c.id,"name":c.name,"tools":c.tools})).collect::<Vec<_>>(),"history":history,"goal":run.goal,"project_id":run.project_id,"memory":memories,"activity":transcript,"actions_remaining":MAX_STEPS-sequence+1});
             if prompt.to_string().chars().count() > 48000 {
                 return Err(error(
@@ -1013,7 +1014,7 @@ impl Engine {
                 ));
             }
             let prompt_text = prompt.to_string();
-            let raw = tokio::select! {biased; _=token.wait_for_cancellation()=>return Err(error("Agent stopped.")), result=model.provider.generate_json(&schema,SYSTEM,&prompt_text)=>result?};
+            let raw = tokio::select! {biased; _=token.wait_for_cancellation()=>return Err(error("Agent stopped.")), result=model.provider.generate_json(&response_schema,SYSTEM,&prompt_text)=>result?};
             if raw.len() > 96000 {
                 return Err(error("The model returned an oversized agent response."));
             }
@@ -2153,6 +2154,33 @@ impl Engine {
         self.emit_event(CoreEvent::AgentChanged { id: run_id.into() });
         self.agent_run(run_id)
     }
+}
+
+/// Match the model's advertised workflow choices to the same live settings used
+/// by execution. Removing unavailable choices does not replace runtime checks.
+fn workflow_action_schema(schema: &Value, capabilities: &Value) -> Value {
+    let document = capabilities["document_scope"].as_bool().unwrap_or(false);
+    let enabled =
+        |name: &str| !document && capabilities[name]["enabled"].as_bool().unwrap_or(false);
+    let templates = ["research", "plan"].iter().any(|name| {
+        enabled(name)
+            && capabilities[name]["templates_enabled"]
+                .as_bool()
+                .unwrap_or(false)
+    });
+    let mut result = schema.clone();
+    if let Some(choices) = result.get_mut("oneOf").and_then(Value::as_array_mut) {
+        choices.retain(|choice| {
+            let tag = &choice["properties"]["type"];
+            match tag["const"].as_str().or_else(|| tag["enum"][0].as_str()) {
+                Some("propose_research") => enabled("research"),
+                Some("propose_plan") => enabled("plan"),
+                Some("list_templates" | "read_template") => templates,
+                _ => true,
+            }
+        });
+    }
+    result
 }
 
 fn agent_capability_context(conn: &Connection, run: &AgentRun) -> Result<Value, CoreError> {

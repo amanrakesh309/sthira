@@ -73,6 +73,7 @@ const TABLES: &[&str] = &[
     "agent_progress_events",
     "project_outcomes",
     "outcome_lineage",
+    "plan_tasks",
 ];
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -338,8 +339,9 @@ impl PersonalBackup {
             .iter()
             .copied()
             .filter(|name| {
-                self.payload.schema_version != 30
-                    || !matches!(*name, "project_outcomes" | "outcome_lineage")
+                (self.payload.schema_version != 30
+                    || !matches!(*name, "project_outcomes" | "outcome_lineage"))
+                    && (self.payload.schema_version >= 33 || *name != "plan_tasks")
             })
             .collect();
         if names.len() != self.payload.tables.len() || names != expected {
@@ -555,7 +557,7 @@ impl PersonalBackup {
         db::migrations::run_migrations(&mut conn)?;
         let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if version != self.payload.schema_version
-            && !(version == 32 && (30..=31).contains(&self.payload.schema_version))
+            && !(version == 33 && (30..=32).contains(&self.payload.schema_version))
         {
             return Err(invalid("This backup needs a Sthira version with the same database schema. No destination was published."));
         }
@@ -593,8 +595,9 @@ impl PersonalBackup {
         }
         for name in TABLES {
             let Some(table) = self.payload.tables.iter().find(|table| table.name == *name) else {
-                if self.payload.schema_version == 30
-                    && matches!(*name, "project_outcomes" | "outcome_lineage")
+                if (self.payload.schema_version == 30
+                    && matches!(*name, "project_outcomes" | "outcome_lineage"))
+                    || (self.payload.schema_version < 33 && *name == "plan_tasks")
                 {
                     continue;
                 }
@@ -629,6 +632,7 @@ impl PersonalBackup {
         }
         tx.execute("UPDATE external_connections SET revoked_at=COALESCE(revoked_at,?1),vault_instance_id='restored-disabled'",[self.payload.captured_at_ms])?;
         tx.execute("UPDATE scheduled_topics SET is_active=0", [])?;
+        tx.execute("UPDATE plan_tasks SET status='interrupted',payload=json_set(payload,'$.status','interrupted','$.error','Restored from backup. Your draft was kept. Retry explicitly.','$.revision',json_extract(payload,'$.revision')+1) WHERE status='running'",[])?;
         tx.execute("UPDATE project_outcomes SET status='interrupted',revision=revision+1,error='Restored from backup. Review sources before retrying.' WHERE status='running'",[])?;
         tx.execute("UPDATE document_conversation_turns SET proposal_state='dismissed' WHERE reply IS NULL AND id IN (SELECT document_turn_id FROM agent_runs WHERE status IN ('queued','running'))",[])?;
         tx.execute("UPDATE agent_runs SET revision=revision+1,status='interrupted',error='Restored from backup. Start a new run to continue.',progress_stage='interrupted',progress_message='Restored from backup. Start a new run to continue.',updated_at=?1 WHERE status IN ('queued','running')",[self.payload.captured_at_ms])?;
@@ -1301,9 +1305,12 @@ mod tests {
         let e = engine(&root.path().join("source"));
         let mut b = e.create_personal_backup(None).unwrap();
         b.payload.schema_version = 30;
-        b.payload
-            .tables
-            .retain(|t| !matches!(t.name.as_str(), "project_outcomes" | "outcome_lineage"));
+        b.payload.tables.retain(|t| {
+            !matches!(
+                t.name.as_str(),
+                "project_outcomes" | "outcome_lineage" | "plan_tasks"
+            )
+        });
         resign(&mut b);
         b.validate_for_restore(None).unwrap();
         let destination = root.path().join("restored");
@@ -1316,7 +1323,7 @@ mod tests {
                 .unwrap()
                 .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
                 .unwrap(),
-            32
+            33
         );
         assert_eq!(
             restored
@@ -1569,6 +1576,7 @@ mod tests {
             .any(|table| table.name == "external_tool_connections"
                 || table.name == "agent_tool_grants"));
         backup.payload.schema_version = 31;
+        backup.payload.tables.retain(|t| t.name != "plan_tasks");
         resign(&mut backup);
         let destination = root.path().join("restored");
         backup.restore(&destination, None).unwrap();

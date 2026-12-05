@@ -1447,6 +1447,8 @@ pub fn handle_clear_vault_data(engine: &Engine) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM migration_imports;", [])
             .map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM plan_tasks;", [])
+            .map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM agent_runs;", [])
             .map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM external_connections;", [])
@@ -1583,7 +1585,12 @@ pub fn handle_search_all(engine: &Engine, query: String) -> Result<Vec<SearchRes
             .collect());
     }
     let reader = engine.db().reader().map_err(|e| e.to_string())?;
-    let pattern = format!("%{}%", query.trim());
+    let literal = query
+        .trim()
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    let pattern = format!("%{literal}%");
     let mut results = Vec::new();
 
     if query.trim().is_empty() {
@@ -1595,7 +1602,7 @@ pub fn handle_search_all(engine: &Engine, query: String) -> Result<Vec<SearchRes
         .prepare(
             "SELECT p.id, p.name, pp.purpose FROM projects p
          LEFT JOIN project_purposes pp ON p.id = pp.project_id AND pp.superseded_at IS NULL
-         WHERE p.deleted_at IS NULL AND p.status = 'active' AND (p.name LIKE ?1 OR pp.purpose LIKE ?1) LIMIT 10;",
+         WHERE p.deleted_at IS NULL AND p.status = 'active' AND (p.name LIKE ?1 ESCAPE '\\' OR pp.purpose LIKE ?1 ESCAPE '\\') LIMIT 10;",
         )
         .map_err(|e| e.to_string())?;
 
@@ -1618,7 +1625,7 @@ pub fn handle_search_all(engine: &Engine, query: String) -> Result<Vec<SearchRes
     // Search artifacts
     let mut art_stmt = reader
         .prepare(
-            "SELECT a.id, a.title, SUBSTR(a.content_md, 1, 120),
+            "SELECT a.id, a.title, SUBSTR(a.content_md, MAX(1, instr(lower(a.content_md), lower(?2)) - 60), 220),
                     CASE WHEN (
                         SELECT COUNT(*) FROM project_artifacts pa
                         JOIN projects p ON p.id = pa.project_id
@@ -1632,12 +1639,12 @@ pub fn handle_search_all(engine: &Engine, query: String) -> Result<Vec<SearchRes
                     )
                     ELSE NULL END
          FROM artifacts a
-         WHERE a.deleted_at IS NULL AND (a.title LIKE ?1 OR a.content_md LIKE ?1) LIMIT 15;",
+         WHERE a.deleted_at IS NULL AND (a.title LIKE ?1 ESCAPE '\\' OR a.content_md LIKE ?1 ESCAPE '\\') LIMIT 15;",
         )
         .map_err(|e| e.to_string())?;
 
     let arts = art_stmt
-        .query_map(params![pattern], |r| {
+        .query_map(params![pattern, query.trim()], |r| {
             Ok(SearchResultItem {
                 id: r.get(0)?,
                 title: r
@@ -2471,6 +2478,12 @@ pub fn handle_instantiate_object_from_template(
     title: String,
     project_id: Option<String>,
 ) -> Result<String, String> {
+    let valid_project_id = resolve_active_project_id(engine, project_id.clone());
+    if project_id.is_some() && valid_project_id.is_none() {
+        return Err(
+            "Project is unavailable. Choose a destination before creating this page.".into(),
+        );
+    }
     let reader = engine.db().reader().map_err(|e| e.to_string())?;
 
     let obj_type = sthira_core::db::objects_repo::get_object_type(&reader, &type_id)
@@ -2481,8 +2494,13 @@ pub fn handle_instantiate_object_from_template(
     let explicit_template = if requested.is_empty() || requested == "blank" {
         None
     } else {
-        sthira_core::db::objects_repo::get_object_template(&reader, requested)
+        let template = sthira_core::db::objects_repo::get_object_template(&reader, requested)
             .map_err(|e| e.to_string())?
+            .ok_or_else(|| "Template is unavailable. Choose another template.".to_string())?;
+        if template.object_type_id != type_id {
+            return Err("This template belongs to a different page type.".into());
+        }
+        Some(template)
     };
     drop(reader);
 
@@ -2527,7 +2545,6 @@ pub fn handle_instantiate_object_from_template(
         )
         .map_err(|e| e.to_string())?;
 
-    let valid_project_id = resolve_active_project_id(engine, project_id);
     if let Some(ref pid) = valid_project_id {
         engine
             .attach_artifact(pid, &art.id, "user_explicit", None)
@@ -4146,6 +4163,14 @@ pub fn cmd_save_generated_artifact(
     )
 }
 
+#[derive(Default)]
+pub struct ResearchIntoPageOptions {
+    pub web_search_mode: Option<String>,
+    pub template_id: Option<String>,
+    pub model_id: Option<String>,
+    pub scope_project_id: Option<String>,
+}
+
 pub async fn handle_run_research_into_page(
     engine: &Engine,
     artifact_id: String,
@@ -4155,6 +4180,34 @@ pub async fn handle_run_research_into_page(
     model_id: Option<String>,
     on_progress: tauri::ipc::Channel<sthira_core::engines::research_engine::ResearchStage>,
 ) -> Result<sthira_core::engines::research_engine::WebResearchResult, String> {
+    handle_run_research_into_page_scoped(
+        engine,
+        artifact_id,
+        query,
+        ResearchIntoPageOptions {
+            web_search_mode,
+            template_id,
+            model_id,
+            scope_project_id: None,
+        },
+        on_progress,
+    )
+    .await
+}
+
+pub async fn handle_run_research_into_page_scoped(
+    engine: &Engine,
+    artifact_id: String,
+    query: String,
+    options: ResearchIntoPageOptions,
+    on_progress: tauri::ipc::Channel<sthira_core::engines::research_engine::ResearchStage>,
+) -> Result<sthira_core::engines::research_engine::WebResearchResult, String> {
+    let ResearchIntoPageOptions {
+        web_search_mode,
+        template_id,
+        model_id,
+        scope_project_id,
+    } = options;
     let model_id = crate::workflow_settings::workflow_model(engine, "research", model_id)?;
     use sthira_core::engines::research_engine::{
         execute_research_with_options, ResearchRunOptions, WebSearchMode,
@@ -4235,7 +4288,7 @@ pub async fn handle_run_research_into_page(
             template_id: None,
             template_snapshot: template_snapshot.as_ref(),
             exclude_artifact_id: Some(artifact_id.as_str()),
-            scope_project_id: None,
+            scope_project_id: scope_project_id.as_deref(),
             on_stage: Some(&progress),
             cancellation: None,
             budget: research_budget,
@@ -4280,22 +4333,28 @@ pub async fn handle_run_research_into_page(
 }
 
 #[tauri::command]
+// Keep existing IPC fields compatible; the engine adapter groups them into options.
+#[allow(clippy::too_many_arguments)]
 pub async fn cmd_run_research_into_page(
     artifact_id: String,
     query: String,
     web_search_mode: Option<String>,
     template_id: Option<String>,
     model_id: Option<String>,
+    scope_project_id: Option<String>,
     on_progress: tauri::ipc::Channel<sthira_core::engines::research_engine::ResearchStage>,
     state: State<'_, AppState>,
 ) -> Result<sthira_core::engines::research_engine::WebResearchResult, String> {
-    handle_run_research_into_page(
+    handle_run_research_into_page_scoped(
         &state.engine,
         artifact_id,
         query,
-        web_search_mode,
-        template_id,
-        model_id,
+        ResearchIntoPageOptions {
+            web_search_mode,
+            template_id,
+            model_id,
+            scope_project_id,
+        },
         on_progress,
     )
     .await
@@ -4339,16 +4398,7 @@ pub async fn handle_stream_adaptive_run(
 
 /// Dispatch-time identity for a directly streamed generation. The snapshot is captured
 /// before streaming and must be saved with the completed document, never re-resolved.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GenerationReceipt {
-    pub generation_key: String,
-    pub workflow: String,
-    pub template_mode: String,
-    pub template: Option<sthira_core::SynthesisTemplateSnapshot>,
-    pub model_id: String,
-    pub model_name: String,
-    pub provider_name: String,
-}
+pub use sthira_core::plan_tasks::PlanGeneration as GenerationReceipt;
 
 /// Prepare a directly streamed generation exactly once: model resolution, template
 /// decision, prompt, and the dispatch-time receipt used later at save time.

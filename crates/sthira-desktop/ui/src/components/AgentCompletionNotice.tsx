@@ -5,7 +5,7 @@ import { openAgentTasks } from '../api/workspaceAgent';
 import { isPublicBeta } from '../releaseProfile';
 import { usePriorityToastActive } from '../utils/motion';
 
-interface CompletionNotice { tasks: { id: string; goal: string; kind: 'review' | 'completed' }[] }
+interface CompletionNotice { tasks: { id: string; goal: string; kind: 'review' | 'completed'; plan?: boolean }[] }
 interface Props {
   onOpenRun: (runId: string) => void | boolean | Promise<void | boolean>;
   visibleRunId?: string | null;
@@ -113,7 +113,7 @@ export function AgentCompletionNotice({ onOpenRun, visibleRunId }: Props) {
       if (['failed','cancelled','interrupted'].includes(task.status) || task.status === 'completed' && previous?.announced &&
         [...(current.current?.tasks || []),...pending.current].some(item => item.id === task.id && item.kind === 'review')) invalid.add(task.id);
       if (initialized.current && ready && !announced) {
-        fresh.push({ id: task.id, goal: compactGoal(task.goal), kind: task.status as 'review' | 'completed' });
+        fresh.push({ id: task.id, goal: compactGoal(task.goal), kind: task.status as 'review' | 'completed', plan: task.kind === 'plan' });
       }
     }
     initialized.current = true;
@@ -151,7 +151,7 @@ export function AgentCompletionNotice({ onOpenRun, visibleRunId }: Props) {
   const first = notice?.tasks[0];
   const multiple = !!notice && notice.tasks.length > 1;
   const status = multiple ? notice!.tasks.length + ' tasks have updates' :
-    first?.kind === 'review' ? 'Ready for review' : 'Agent finished';
+    first?.kind === 'review' ? 'Ready for review' : first?.plan ? 'Plan finished' : 'Agent finished';
   const key = notice?.tasks.map(task => task.id).join(':') || '';
   useEffect(() => {
     if (!allowed || !key || key === announcedKey.current) return;

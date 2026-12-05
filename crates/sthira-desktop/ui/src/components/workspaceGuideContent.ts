@@ -204,7 +204,7 @@ const focused = {
   },
   searchSetup: {
     title: 'Configure web search',
-    location: 'Settings → Web Search',
+    location: 'Settings → Search',
     text: 'Choose a web-search provider if you need external sources. Each agent run requires an explicit web grant. Local research uses the saved material in scope.',
     target: 'search-settings', fallback: 'settings',
   },

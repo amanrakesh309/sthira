@@ -144,6 +144,7 @@ describe('Universal Input Bar Actions: Capture, Research, Plan, Act', () => {
     );
 
     // Switch to Research mode
+    await user.click(screen.getByRole('button', { name: /^Workflow:/ }));
     const researchBtn = screen.getByTestId('mode-btn-research');
     await user.click(researchBtn);
 
@@ -215,6 +216,7 @@ describe('Universal Input Bar Actions: Capture, Research, Plan, Act', () => {
       />
     );
 
+    await user.click(screen.getByRole('button', { name: /^Workflow:/ }));
     const planBtn = screen.getByTestId('mode-btn-plan');
     await user.click(planBtn);
 
@@ -286,6 +288,7 @@ describe('Universal Input Bar Actions: Capture, Research, Plan, Act', () => {
       />
     );
 
+    await user.click(screen.getByRole('button', { name: /^Workflow:/ }));
     const actBtn = screen.getByTestId('mode-btn-act');
     await user.click(actBtn);
 

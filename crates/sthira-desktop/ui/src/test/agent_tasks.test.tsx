@@ -1,3 +1,5 @@
+import * as plans from '../api/planTasks';
+vi.mock('../api/planTasks',()=>({stopPlanTask:vi.fn(async()=>{}),retryPlanTask:vi.fn(async()=>{})}));
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -31,4 +33,22 @@ it('ignores a late cancellation error from the vault that was reset',async()=>{
 });
 it('loads saved tasks without dispatching them and provides keyboard dismissal',async()=>{
   current=[{...active,status:'interrupted'}];const close=vi.fn(),user=userEvent.setup();render(<AgentTasksProvider><AgentTaskCenter open onClose={close} onOpenRun={vi.fn()} onOpenDocument={vi.fn()}/></AgentTasksProvider>);await screen.findByText(/Interrupted/);expect(api.executeAgentRun).not.toHaveBeenCalled();await user.keyboard('{Escape}');expect(close).toHaveBeenCalled();
+});
+
+it('recovers Plan through the existing task panel without opening an agent goal',async()=>{
+ const user=userEvent.setup(),openRun=vi.fn(),openDocument=vi.fn();
+ current=[{...active,kind:'plan',status:'failed',error:'Transport interrupted. Draft kept.',attempt:1,preview_md:'Partial useful output'}];
+ render(<AgentTasksProvider><AgentTaskCenter open onClose={vi.fn()} onOpenRun={openRun} onOpenDocument={openDocument}/></AgentTasksProvider>);
+ await screen.findByText('Transport interrupted. Draft kept.');
+ await user.click(screen.getByRole('button',{name:'Open draft'}));expect(openDocument).toHaveBeenCalledWith('doc-a');expect(openRun).not.toHaveBeenCalled();
+ await user.click(screen.getByRole('button',{name:'Retry Plan'}));expect(plans.retryPlanTask).toHaveBeenCalledWith('task-a');expect(api.createAgentRun).not.toHaveBeenCalled();
+ current=[{...active,kind:'plan'}];act(()=>api.notifyAgentTasksChanged());await user.click(await screen.findByRole('button',{name:'Stop Plan'}));expect(plans.stopPlanTask).toHaveBeenCalledWith('task-a');expect(api.cancelAgentRun).not.toHaveBeenCalled();
+});
+
+it('uses a completed Plan label and plain recovery copy',async()=>{
+ current=[{...active,kind:'plan',status:'completed',id:'done'}, {...active,kind:'plan',status:'failed',error:'Invariant violation: Draft changed. Your edits were kept.'}];
+ render(<AgentTasksProvider><AgentTaskCenter open onClose={vi.fn()} onOpenRun={vi.fn()} onOpenDocument={vi.fn()}/></AgentTasksProvider>);
+ await screen.findByRole('button',{name:'Open plan'});
+ expect(screen.getByText('Draft changed. Your edits were kept.')).toBeInTheDocument();
+ expect(screen.queryByText(/Invariant violation/)).not.toBeInTheDocument();
 });

@@ -606,7 +606,7 @@ export async function searchAll(query: string): Promise<SearchResultItem[]> {
   const reference=parseReferenceQuery(query);
   const directId=/^[0-9a-f-]{36}$/i.test(query.trim());
   return getBrowserConnectionItems().filter(item=>reference?sameEntity(item.entity,reference):directId?item.entity.id===query.trim():`${item.entity.title} ${item.content_md}`.toLowerCase().includes(query.trim().toLowerCase()))
-    .slice(0,25).map(item=>({id:item.entity.id,title:item.entity.title,kind:item.entity.kind==='project'?'project':'document',project_id:item.entity.project_id,excerpt:item.content_md.slice(0,120)}));
+    .slice(0,25).map(item=>({id:item.entity.id,title:item.entity.title,kind:item.entity.kind==='project'?'project':'document',project_id:item.entity.project_id,excerpt:item.content_md.slice(Math.max(0,item.content_md.toLowerCase().indexOf(query.trim().toLowerCase())-60),Math.max(0,item.content_md.toLowerCase().indexOf(query.trim().toLowerCase())-60)+220)}));
 }
 
 export async function synthesizeAndCreateResearch(
@@ -1980,7 +1980,8 @@ export async function runResearchIntoPage(
   webSearchMode: WebSearchMode,
   onStage?: (stage: ResearchStage) => void,
   templateId?: string | null,
-  modelId?: string | null
+  modelId?: string | null,
+  scopeProjectId?: string | null
 ): Promise<WebResearchResult> {
   if (isTauri) {
     const channel = new Channel<ResearchStage>();
@@ -1988,6 +1989,7 @@ export async function runResearchIntoPage(
       onStage?.(message);
     };
     return await invoke<WebResearchResult>('cmd_run_research_into_page', {
+      scopeProjectId: scopeProjectId ?? null,
       artifactId,
       artifact_id: artifactId,
       query,

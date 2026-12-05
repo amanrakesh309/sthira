@@ -1,3 +1,5 @@
+import {AgentPresetLibrary} from '../components/AgentPresetLibrary';
+import {agentPresetsEnabled} from '../data/agentPresets';
 import { listExternalTools, cancelExternalTool, type ToolConnection } from '../api/externalTools';
 import { HelpTopicButton } from '../components/HelpTopicButton';
 import { ContextInfo } from '../components/ContextInfo';
@@ -26,6 +28,16 @@ const workflowLabels:Record<string,string>={propose_project_create:'New project 
 const actionLabel=(step:AgentStep)=>workflowLabels[step.action.type] || (step.action.type==='propose_external_tool'?`External tool · ${step.action.tool_name}`:step.action.type==='search'?`Search · ${step.action.query}`:step.action.type==='read_page'?'Read saved page':step.action.type==='propose_create'?`New page · ${step.action.title}`:step.action.type==='propose_edit'?'Suggested document edit':'Summary and handoff');
 function Prose({children,onOpen,onOpenProject}:{children:string;onOpen:(id:string)=>void;onOpenProject?:(id:string)=>void}) {return <div className="agent-prose"><ReactMarkdown remarkPlugins={[remarkGfm]} urlTransform={url=>url.startsWith('sthira://artifact/')||url.startsWith('sthira://project/')?url:defaultUrlTransform(url)} components={{a:({href,children})=>href?.startsWith('sthira://artifact/')?<button type="button" className="agent-link" onClick={()=>onOpen(href.slice('sthira://artifact/'.length))}>{children}</button>:href?.startsWith('sthira://project/')?<button type="button" className="agent-link" disabled={!onOpenProject} onClick={()=>onOpenProject?.(href.slice('sthira://project/'.length))}>{children}</button>:<a href={href} target="_blank" rel="noreferrer">{children}</a>}}>{children}</ReactMarkdown></div>;}
 
+// Display-only excerpt: the saved goal remains verbatim and is available below.
+function goalTitle(goal: string): string {
+  const text = goal.trim().split(/\r?\n/, 1)[0].replace(/\s+/g, ' ').trim();
+  const letters = Array.from(text);
+  if (letters.length <= 80) return text;
+  const excerpt = letters.slice(0, 79).join('');
+  const boundary = excerpt.lastIndexOf(' ');
+  return `${(boundary > 48 ? excerpt.slice(0, boundary) : excerpt).trimEnd()}…`;
+}
+
 const goalsPerPage = 8;
 const stepStatus: Record<string, string> = { done: 'Completed', pending: 'Pending review', applied: 'Applied', dismissed: 'Dismissed', reverted: 'Reverted' };
 
@@ -33,20 +45,21 @@ function RecentGoals({ runs, selectedId, busy, onChoose }: {
   runs: AgentRun[]; selectedId?: string; busy: boolean; onChoose: (run: AgentRun) => void;
 }) {
   const [page, setPage] = useState(0);
+  const historyId = useId();
   const pageCount = Math.ceil(runs.length / goalsPerPage);
   const currentPage = Math.min(page, pageCount - 1);
   const start = currentPage * goalsPerPage;
   return <>
-    <table className="agent-table agent-goals-table" aria-label="Recent goals">
-      <thead><tr><th scope="col">Goal</th><th scope="col">Status</th></tr></thead>
-      <tbody>{runs.slice(start, start + goalsPerPage).map(run => <tr key={run.id}
-        className="agent-table-selectable" data-selected={run.id === selectedId}
-        onClick={event => { if (!busy && !(event.target as Element).closest('button')) onChoose(run); }}>
-        <th scope="row"><button type="button" className="agent-table-trigger" aria-current={run.id === selectedId ? 'true' : undefined}
-          disabled={busy} onClick={() => onChoose(run)} title={run.goal}>{run.goal}</button></th>
-        <td>{statusLabel[run.status] || run.status}</td>
-      </tr>)}</tbody>
-    </table>
+    <ul className="agent-goal-list" aria-label="Recent goals">
+      {runs.slice(start, start + goalsPerPage).map(run => <li key={run.id}>
+        <button type="button" className="agent-goal-button" aria-label={run.goal}
+          aria-describedby={`${historyId}-${run.id}-status`} aria-current={run.id === selectedId ? 'true' : undefined}
+          disabled={busy} onClick={() => onChoose(run)} title={run.goal}>
+          <span className="agent-goal-label">{goalTitle(run.goal)}</span>
+          <span className="agent-goal-status" id={`${historyId}-${run.id}-status`}>{statusLabel[run.status] || run.status}</span>
+        </button>
+      </li>)}
+    </ul>
     {pageCount > 1 && <nav className="agent-history-pagination" aria-label="Recent goals pages">
       <button type="button" className="agent-secondary" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</button>
       <span aria-live="polite">{currentPage + 1} / {pageCount}</span>
@@ -136,6 +149,7 @@ export function AgentView({initialRunId,onOpenArtifact,onOpenProject,registerBef
   const handoffDraftChanged=useCallback((dirty:boolean,pending:boolean)=>setHandoffDraft(previous=>previous.dirty===dirty&&previous.pending===pending?previous:{dirty,pending}),[]);
   const [followup,setFollowup]=useState(''),[followupModel,setFollowupModel]=useState('');
   const tasks=useAgentTasks();
+  const goalInput=useRef<HTMLTextAreaElement>(null);
   const [goal,setGoal]=useState(''),[project,setProject]=useState(''),[workspaceMemory,setWorkspaceMemory]=useState(false),[model,setModel]=useState('');
   const [allowWeb,setAllowWeb]=useState(false);
   const [toolConnections,setToolConnections]=useState<ToolConnection[]>([]),[toolIds,setToolIds]=useState<string[]>([]),[toolError,setToolError]=useState('');
@@ -182,7 +196,7 @@ export function AgentView({initialRunId,onOpenArtifact,onOpenProject,registerBef
   const start=async()=>{
     if(busy||active||!goal.trim())return;
     const enabledSearch=searchProviders.filter(provider=>provider.is_enabled);
-    if(allowWeb&&!enabledSearch.length){setError('Web research is allowed, but no enabled search provider is configured. Configure one in Settings → Web Search or turn web research off.');return;}
+    if(allowWeb&&!enabledSearch.length){setError('Web research is allowed, but no enabled search provider is configured. Configure one in Settings → Search or turn web research off.');return;}
     if(researchTemplateMode==='explicit'&&!researchTemplateId){setError('Choose a Research template, or switch that tool to inherit or no template.');return;}
     if(planTemplateMode==='explicit'&&!planTemplateId){setError('Choose a Plan template, or switch that tool to inherit or no template.');return;}
     setBusy(true);setError('');const epoch=selection.current;
@@ -226,10 +240,12 @@ export function AgentView({initialRunId,onOpenArtifact,onOpenProject,registerBef
     {error&&<p role="alert" className="agent-error">{error}</p>}
     <div className="agent-layout"><aside className="agent-runs" aria-label="Saved agent runs"><h2>Recent goals</h2>{!loading&&!runs.length&&<div className="agent-history-empty"><Compass size={24}/><p>Your goals and their handoffs will stay here.</p></div>}{runs.length>0&&<RecentGoals runs={runs} selectedId={selected?.id} busy={busy} onChoose={run=>void choose(run)}/>}</aside>
       <div className="agent-main">{!selected?<>
-        <form className="agent-goal-form" onSubmit={e=>{e.preventDefault();void start();}}><label>Your goal<textarea aria-label="Agent goal" rows={5} maxLength={8000} value={goal} onChange={e=>setGoal(e.target.value)} placeholder="Review my reading notes and propose a page outlining the unresolved questions…" disabled={busy}/></label>
+        {agentPresetsEnabled()&&<AgentPresetLibrary goal={goal} onUse={text=>{setGoal(text);requestAnimationFrame(()=>goalInput.current?.focus());}} disabled={busy||loading}/>}
+        <form className="agent-goal-form" onSubmit={e=>{e.preventDefault();void start();}}><label>Your goal<textarea ref={goalInput} aria-label="Agent goal" rows={5} maxLength={8000} value={goal} onChange={e=>setGoal(e.target.value)} placeholder="Review my reading notes and propose a page outlining the unresolved questions…" disabled={busy}/></label>
           <div className="agent-options"><label>Work within<select aria-label="Agent scope" value={project} disabled={busy} onChange={e=>setProject(e.target.value)}><option value="">Entire workspace</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label>Model<select aria-label="Agent model" value={chosen} disabled={busy} onChange={e=>setModel(e.target.value)}><option value="">Choose a configured model</option>{models.map(m=><option key={m.id} value={m.id}>{m.display_name} · {providers.find(p=>p.id===m.provider_id)?.display_name}</option>)}</select></label></div>
           <div className="context-info-heading"><label className="agent-check"><input type="checkbox" checked={workspaceMemory} disabled={busy} onChange={e=>setWorkspaceMemory(e.target.checked)}/> Include workspace-wide memory</label><ContextInfo title="agent scope and memory">Project scope includes the project's attached pages and memory. Entire workspace includes saved pages and project memories. Workspace-wide memory requires the checkbox. Follow-ups inherit this scope.</ContextInfo></div>
           <p className="agent-helper">Selected context is sent to your chosen model.</p>
+          {agentPresetsEnabled()&&<p className="agent-helper">Generating text and following agent actions are different capabilities. Agent action compatibility is unverified until a run succeeds. A local model does not provide web search by itself.</p>}
           <details className="agent-tools">
             <summary>Research &amp; Plan tools (optional)</summary>
             <div className="agent-tools-body">
@@ -268,7 +284,29 @@ export function AgentView({initialRunId,onOpenArtifact,onOpenProject,registerBef
           <div className="agent-form-actions"><button type="submit" className="agent-primary" disabled={!isTauri||busy||loading||!!loadError||workflows.loading||!!workflows.error||!workflows.settings.agent?.enabled||!models.some(m=>m.id===chosen)||!goal.trim()}>{busy?'Starting…':'Start working'}</button><button type="button" className="agent-secondary" disabled={busy||loading} onClick={()=>setReload(n=>n+1)}>Refresh setup</button>{goal&&<button type="button" className="agent-secondary" disabled={busy} onClick={()=>{setGoal('');setError('');}}>Clear goal</button>}</div>
         </form><div className="agent-boundaries"><span><Search size={16}/> Search and read saved context</span><span><FileText size={16}/> Refine, derive, name, and remember with review</span><span><Check size={16}/> You choose what gets applied</span></div>
       </>:<>
-        <header className="agent-run-heading"><div><p className="agent-eyebrow inline-flex items-center gap-1.5">{active && <span className="sthira-agent-active-dot" aria-hidden="true" />}{statusLabel[selected.status]||selected.status}</p><h2>{selected.goal}</h2><p>{selected.model_name} · {selected.provider_name}</p><p>Web research {selected.allow_web?'allowed':'off'}{selected.allow_web&&selected.search_provider_name?` · ${selected.search_provider_name}`:''} · Research template {selected.research_template_mode==='explicit'?templates.find(t=>t.id===selected.research_template_id)?.name||'selected template':selected.research_template_mode==='none'?'none':'workflow default'} · Plan template {selected.plan_template_mode==='explicit'?templates.find(t=>t.id===selected.plan_template_id)?.name||'selected template':selected.plan_template_mode==='none'?'none':'workflow default'}</p><p>{selected.document_id?'This document':selected.project_id?projects.find(p=>p.id===selected.project_id)?.name||'Original project':'Entire workspace'} · Workspace memory {selected.workspace_memory?'included':'excluded'}</p>{active&&selected.progress_message&&<p className="agent-progress" role="status" data-testid="agent-progress">{selected.progress_message}</p>}</div>{active&&<button className="agent-secondary" disabled={busy} onClick={()=>void stop()}><Square size={14}/> Stop run</button>}</header>
+        <header className="agent-run-heading">
+          <div className="agent-run-summary">
+            <p className="agent-eyebrow">{active && <span className="sthira-agent-active-dot" aria-hidden="true" />}{statusLabel[selected.status]||selected.status}</p>
+            <h2>{goalTitle(selected.goal)}</h2>
+            <p className="agent-run-model">{selected.model_name} · {selected.provider_name}</p>
+            <p className="agent-run-scope"><span>{selected.document_id?'This document':selected.project_id?projects.find(p=>p.id===selected.project_id)?.name||'Original project':'Entire workspace'}</span><span>Web research {selected.allow_web?'allowed':'off'}</span><span>Workspace memory {selected.workspace_memory?'included':'excluded'}</span></p>
+            <details key={selected.id} className="agent-run-context">
+              <summary>Goal &amp; setup</summary>
+              <div className="agent-run-context-body">
+                <h3>Original goal</h3><p className="agent-original-goal">{selected.goal}</p>
+                <dl><div><dt>Sources</dt><dd>{selected.document_id?'This document':selected.project_id?projects.find(p=>p.id===selected.project_id)?.name||'Original project':'Entire workspace'}</dd></div>
+                  <div><dt>Model</dt><dd>{selected.model_name} · {selected.provider_name}</dd></div>
+                  <div><dt>Web research</dt><dd>{selected.allow_web?`Allowed · ${selected.search_provider_name || 'No search provider recorded'}`:'Off'}</dd></div>
+                  <div><dt>Workspace memory</dt><dd>{selected.workspace_memory?'Included':'Excluded'}</dd></div>
+                  <div><dt>Research template</dt><dd>{selected.research_template_mode==='explicit'?templates.find(t=>t.id===selected.research_template_id)?.name||'Selected template':selected.research_template_mode==='none'?'None':'Workflow default'}</dd></div>
+                  <div><dt>Plan template</dt><dd>{selected.plan_template_mode==='explicit'?templates.find(t=>t.id===selected.plan_template_id)?.name||'Selected template':selected.plan_template_mode==='none'?'None':'Workflow default'}</dd></div>
+                </dl>
+              </div>
+            </details>
+            {active&&selected.progress_message&&<p className="agent-progress" role="status" data-testid="agent-progress">{selected.progress_message}</p>}
+          </div>
+          {active&&<button className="agent-secondary" disabled={busy} onClick={()=>void stop()}><Square size={14}/> Stop run</button>}
+        </header>
         {selected.error&&<p role="alert" className="agent-error">{selected.error}</p>}{active&&<p role="status">Working with your selected context… {selected.steps.length} of 8 actions recorded.</p>}{active&&<p className="agent-background-note">You can leave this view and keep working. <button type="button" className="agent-link" onClick={openAgentTasks}>Open agent tasks</button></p>}{selected.parent_run_id&&<button type="button" className="agent-thread-link" disabled={busy} onClick={()=>void openSavedRun(selected.parent_run_id!)}>Previous conversation turn</button>}{selected.document_id&&<button type="button" className="agent-link" disabled={busy} onClick={()=>onOpenArtifact(selected.document_id!)}>Open original document</button>}
         {selected.summary&&<section className="agent-result" aria-label="Agent result"><h3>Result</h3><Prose onOpenProject={onOpenProject} onOpen={id=>onOpenArtifact(id,selected?.project_id)}>{selected.summary}</Prose></section>}
         <section className="agent-activity" data-guide-target="agent-activity" aria-label="Agent activity">

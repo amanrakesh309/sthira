@@ -1,3 +1,9 @@
+import * as conversation from '../api/conversation';
+import {startPlanTask} from '../api/planTasks';
+import {notifyAgentTasksChanged,type AgentTask} from '../api/workspaceAgent';
+vi.mock('../api/planTasks',()=>({startPlanTask:vi.fn()}));
+let savedTasks:AgentTask[]=[];
+vi.mock('../api/workspaceAgent',async original=>({...await original<typeof import('../api/workspaceAgent')>(),listAgentTasks:vi.fn(async()=>savedTasks)}));
 import { editorMarkdown } from './editor-helpers';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
@@ -103,8 +109,14 @@ const renderApp = async () => {
 
 /** Types a prompt into the Universal Input Bar in the given mode and presses Enter. */
 const submitFromUniversalInput = async (mode: 'research' | 'plan', text: string) => {
+  fireEvent.click(screen.getByRole('button', { name: /^Workflow:/ }));
   fireEvent.click(screen.getByTestId(`mode-btn-${mode}`));
   await waitFor(() => expect(screen.getByTestId('home-model-selector')).toHaveTextContent('QA model'));
+  if (mode === 'research') {
+    fireEvent.click(screen.getByRole('button', { name: /^Sources:/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Web access' }));
+    fireEvent.keyDown(screen.getByRole('checkbox', { name: 'Web access' }), { key: 'Escape' });
+  }
   const input = screen.getByRole('textbox', { name: 'Your thought or question' });
   fireEvent.change(input, { target: { value: text } });
   fireEvent.keyDown(input, { key: 'Enter', shiftKey: false });
@@ -114,6 +126,7 @@ const submitFromUniversalInput = async (mode: 'research' | 'plan', text: string)
 describe('Phase 20: research & plan stream into the full-width center workspace', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    savedTasks=[];
     localStorage.clear();
     currentBody = `# Research: ${QUERY}\n\n> **Status:** draft — researching…\n`;
     currentArtifactId = RESEARCH_ARTIFACT_ID;
@@ -172,7 +185,7 @@ describe('Phase 20: research & plan stream into the full-width center workspace'
       RESEARCH_ARTIFACT_ID,
       QUERY,
       'always_search',
-      expect.any(Function), null, 'qa-model'
+      expect.any(Function), null, 'qa-model', null
     );
 
     // 3. Stages stream in live, in order.
@@ -236,26 +249,10 @@ describe('Phase 20: research & plan stream into the full-width center workspace'
     } as any);
     vi.mocked(ipc.saveArtifact).mockResolvedValue({} as any);
 
-    // Hold the token stream open so tokens can be pushed by hand.
-    let pushChunk: ((chunk: any) => void) | null = null;
-    let finishStream: (() => void) | null = null;
-    vi.mocked(ipc.streamAdaptiveRun).mockImplementation(
-      async (_raw, _mode, _modelId, onChunk) => {
-        pushChunk = onChunk;
-        await new Promise<void>((resolve) => {
-          finishStream = resolve;
-        });
-        return {
-          generation_key: 'plan-generation-test',
-          workflow: 'plan',
-          template_mode: 'explicit',
-          template: { id: 'plan-template', name: 'Launch Plan', target_mode: 'plan', version: 3, skeleton_md: '# {{title}}', guidance: 'Keep it evidence-led.' },
-          model_id: 'model-a',
-          model_name: 'Configured model',
-          provider_name: 'Configured connection',
-        };
-      }
-    );
+    vi.mocked(startPlanTask).mockImplementation(async()=>{
+      savedTasks=[{id:'plan-task',kind:'plan',document_id:PLAN_ARTIFACT_ID,thread_id:'plan-task',parent_run_id:null,project_id:null,goal:GOAL,model_name:'Configured model',provider_name:'Configured connection',status:'running',error:null,updated_at:1,revision:1,preview_md:''}];
+      notifyAgentTasksChanged();return {};
+    });
 
     await renderApp();
     await submitFromUniversalInput('plan', GOAL);
@@ -275,32 +272,37 @@ describe('Phase 20: research & plan stream into the full-width center workspace'
 
     // 3. Tokens render live in the center document canvas as they arrive.
     await act(async () => {
-      pushChunk!({ type: 'text_token', payload: '## Phase 1\n' });
+      savedTasks=[{...savedTasks[0],preview_md:'## Phase 1\n',revision:2}];notifyAgentTasksChanged();
     });
     await waitFor(() => {
       expect(screen.getByTestId('document-live-stream')).toHaveTextContent('## Phase 1');
     });
 
     await act(async () => {
-      pushChunk!({ type: 'text_token', payload: 'Ship the shell refactor.' });
+      savedTasks=[{...savedTasks[0],preview_md:'## Phase 1\nShip the shell refactor.',revision:3}];notifyAgentTasksChanged();
     });
     await waitFor(() => {
       expect(screen.getByTestId('document-live-stream')).toHaveTextContent('Ship the shell refactor.');
     });
 
-    // 4. The finished plan is persisted back into the artifact.
-    await act(async () => {
-      finishStream!();
-    });
-    await waitFor(() => {
-      expect(ipc.saveGeneratedArtifact).toHaveBeenCalledWith(
-        PLAN_ARTIFACT_ID,
-        expect.stringContaining('Ship the shell refactor.'),
-        `Plan: ${GOAL}`,
-        null,
-        expect.objectContaining({ generation_key: 'plan-generation-test', template_mode: 'explicit', template: expect.objectContaining({ id: 'plan-template', version: 3 }) })
-      );
-    });
+    // The native worker owns saving; renderer refreshes from its durable task.
+    await act(async()=>{savedTasks=[{...savedTasks[0],status:'completed',preview_md:'',revision:4}];notifyAgentTasksChanged();});
+    await waitFor(()=>expect(screen.getByTestId('document-run-banner')).toHaveAttribute('data-run-status','done'));
+    expect(startPlanTask).toHaveBeenCalledWith(PLAN_ARTIFACT_ID,GOAL,expect.anything(),null,null);
+    expect(ipc.saveGeneratedArtifact).not.toHaveBeenCalled();
+
+  });
+
+  it('saves the goal before conversation setup can fail and keeps the composer draft',async()=>{
+    const alert=vi.spyOn(window,'alert').mockImplementation(()=>{});
+    const setup=vi.spyOn(conversation,'getDocumentConversation').mockRejectedValueOnce(new Error('Conversation setup failed'));
+    vi.mocked(ipc.createPage).mockResolvedValue({id:PLAN_ARTIFACT_ID} as any);
+    vi.mocked(ipc.saveArtifact).mockResolvedValue({} as any);
+    await renderApp();await submitFromUniversalInput('plan',GOAL);
+    await waitFor(()=>expect(alert).toHaveBeenCalled());
+    expect(ipc.saveArtifact).toHaveBeenCalledWith(PLAN_ARTIFACT_ID,expect.stringContaining(GOAL),expect.any(String),null);
+    expect(screen.getByRole('textbox',{name:'Your thought or question'})).toHaveValue(GOAL);
+    expect(startPlanTask).not.toHaveBeenCalled();setup.mockRestore();alert.mockRestore();
   });
 
   // ---------------------------------------------------------------------------

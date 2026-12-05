@@ -10,12 +10,14 @@ pub mod external_tools;
 pub mod first_use;
 pub mod home_layout;
 mod live_collab;
+pub mod local_search;
 #[cfg(target_os = "macos")]
 mod macos_dialogs;
 pub mod migration;
 pub mod naming;
 pub mod page_media;
 pub mod personal_backups;
+pub mod plan_tasks;
 pub mod project_outcomes;
 pub mod projects;
 pub mod release_profile;
@@ -308,6 +310,8 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
             commands::cmd_clear_vault_data,
             commands::cmd_seed_demo_workspace,
             commands::cmd_search_all,
+            local_search::cmd_local_search_status,
+            local_search::cmd_rebuild_local_search_index,
             commands::cmd_synthesize_and_create_research,
             commands::cmd_answer_question,
             workspace_answers::cmd_ask_workspace,
@@ -361,6 +365,9 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
             commands::cmd_create_research_page,
             commands::cmd_run_research_into_page,
             commands::cmd_stream_adaptive_run,
+            plan_tasks::cmd_start_plan_task,
+            plan_tasks::cmd_stop_plan_task,
+            plan_tasks::cmd_retry_plan_task,
             commands::cmd_get_sidebar_items,
             commands::cmd_toggle_pin,
             commands::cmd_get_workspace_index,

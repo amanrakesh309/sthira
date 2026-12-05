@@ -103,7 +103,7 @@ describe('Phase 10: Search Providers UI Tests', () => {
     );
 
     // Switch to "Web Search Providers" tab
-    const searchTabBtn = screen.getByRole('button', { name: /^Web Search$/i });
+    const searchTabBtn = screen.getByRole('button', { name: /^Search$/i });
     fireEvent.click(searchTabBtn);
 
     // Assert provider titles are displayed
@@ -142,7 +142,7 @@ describe('Phase 10: Search Providers UI Tests', () => {
       />
     );
 
-    const searchTabBtn = screen.getByRole('button', { name: /^Web Search$/i });
+    const searchTabBtn = screen.getByRole('button', { name: /^Search$/i });
     fireEvent.click(searchTabBtn);
 
     await waitFor(() => {
@@ -176,7 +176,7 @@ describe('Phase 10: Search Providers UI Tests', () => {
       />
     );
 
-    const searchTabBtn = screen.getByRole('button', { name: /^Web Search$/i });
+    const searchTabBtn = screen.getByRole('button', { name: /^Search$/i });
     fireEvent.click(searchTabBtn);
 
     await waitFor(() => {
@@ -215,7 +215,7 @@ describe('Phase 10: Search Providers UI Tests', () => {
       />
     );
 
-    const searchTabBtn = screen.getByRole('button', { name: /^Web Search$/i });
+    const searchTabBtn = screen.getByRole('button', { name: /^Search$/i });
     fireEvent.click(searchTabBtn);
 
     await waitFor(() => {
@@ -256,7 +256,7 @@ describe('Phase 10: Search Providers UI Tests', () => {
       />
     );
 
-    const searchTabBtn2 = screen.getByRole('button', { name: /^Web Search$/i });
+    const searchTabBtn2 = screen.getByRole('button', { name: /^Search$/i });
     fireEvent.click(searchTabBtn2);
 
     await waitFor(() => {

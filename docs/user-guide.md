@@ -13,9 +13,15 @@ Development builds also expose collaboration pilots and other deferred features.
 4. Search from the sidebar or use Ctrl+K (Command+K on Mac). References link existing pages;
    attaching a page to a project does not create another copy.
 
+## Home composer
+
+Capture is the default: type your own words and use the arrow or Enter to save a page. Shift Enter adds a new line. Development builds offer a workflow dropdown with Ask, Research, Plan and Draft. Choosing a workflow, model or source does not start work.
+
+Ask answers from saved personal pages with quotes and links, without creating a page. Choose its model and use Sources to restrict retrieval to one project. Research uses saved pages with web access off by default; enable web access explicitly in Sources when wanted. Web runs use web sources, with the saved-page scope controlling local retrieval or fallback. Plan and Draft use your prompt only. AI workflows must be enabled in Settings → Workflows. Public beta retains Capture only.
+
 ## Create and review an outcome
 
-Use First outcome from Home/Help or Create an outcome from a personal project. Choose the saved
+Use the first-outcome guide in Help or Create an outcome from a personal project. Choose the saved
 source pages explicitly. In Settings → AI & Models, configure a provider and select an enabled text
 model. The guide tests the connection without sending project text. Enable Draft explicitly.
 
@@ -115,3 +121,9 @@ Open Search and choose **Ask your workspace**. Enable **Document chat & workspac
 ## Tool connections (development)
 
 In Settings → Agent connections, **Tools Sthira can use** configures a local MCP server and selected tools; **Apps using Sthira** gives another app scoped access to a project. Choose outbound connections on an Agent request. Every proposed call waits for your review of the server and exact arguments. Review the actual result before continuing; failed or interrupted calls may have external effects and are never retried automatically. See [external tools](features/external-tools.md).
+
+### Recovering a Plan (development builds)
+
+Open **Agent tasks** or **Task controls** on the Plan page. **Stop Plan** keeps your draft. A failed, stopped or interrupted run offers **Retry Plan**, which uses the same page and the original model/template choices. Nothing resumes automatically after the app closes.
+
+If you edited the draft, Plan keeps those edits and leaves generated text under **Generated text · draft unchanged** in the task. Select and copy any useful parts into your page. A retry never treats your later edits as permission to replace them. Older Plan pages made before task tracking retain their saved content but have no reconstructed task history.

@@ -29,6 +29,42 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 // Controlled HTTP Test Fixture
 // ---------------------------------------------------------------------------
 
+// Paused Tokio runtimes auto-advance while real TCP readiness is still pending.
+// Keep real time during I/O; freeze only for explicit deadline jumps, then resume.
+// This tests the actual HTTP path without racing OS readiness against virtual time.
+async fn advance_deadline(duration: Duration) {
+    // Drain ready work first: token delivery may yield once before the reader
+    // installs its next inactivity timer. No socket readiness is assumed here;
+    // callers separately synchronize request acceptance/token consumption.
+    tokio::time::sleep(Duration::from_millis(1)).await;
+    tokio::time::pause();
+    tokio::time::advance(duration).await;
+    tokio::time::resume();
+}
+
+async fn io_ready<T>(future: impl std::future::Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(5), future)
+        .await
+        .expect("fixture I/O did not become ready within 5 real seconds")
+}
+
+async fn next_token(
+    receiver: &mut tokio::sync::mpsc::Receiver<sthira_core::llm::streaming::ProgressiveStreamChunk>,
+) -> String {
+    loop {
+        match io_ready(receiver.recv())
+            .await
+            .expect("stream ended before next token")
+        {
+            sthira_core::llm::streaming::ProgressiveStreamChunk::TextToken(text) => return text,
+            sthira_core::llm::streaming::ProgressiveStreamChunk::Complete { .. } => {
+                panic!("stream completed before expected token")
+            }
+            _ => {}
+        }
+    }
+}
+
 #[allow(dead_code)]
 #[derive(Clone)]
 enum LifecycleResponse {
@@ -89,13 +125,11 @@ struct LifecycleFixture {
     request_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::UnboundedReceiver<String>>>,
     pub request_count: Arc<std::sync::atomic::AtomicUsize>,
     task: tokio::task::JoinHandle<()>,
-    clock_driver: tokio::task::JoinHandle<()>,
 }
 
 impl Drop for LifecycleFixture {
     fn drop(&mut self) {
         self.task.abort();
-        self.clock_driver.abort();
     }
 }
 
@@ -106,7 +140,7 @@ impl LifecycleFixture {
 
     async fn wait_for_request_containing(&self, text: &str) {
         let mut rx = self.request_rx.lock().await;
-        while let Some(body) = rx.recv().await {
+        while let Some(body) = io_ready(rx.recv()).await {
             if body.contains(text) {
                 return;
             }
@@ -115,14 +149,6 @@ impl LifecycleFixture {
     }
 
     async fn start(initial: LifecycleResponse) -> Self {
-        // Paused Tokio time otherwise auto-advances a connect/deadline timer
-        // while macOS is still delivering real loopback I/O. Keep a runnable
-        // task so only the test's explicit advance calls move virtual time.
-        let clock_driver = tokio::spawn(async {
-            loop {
-                tokio::task::yield_now().await;
-            }
-        });
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let mode = Arc::new(Mutex::new(initial));
@@ -418,7 +444,6 @@ impl LifecycleFixture {
             request_rx: Arc::new(tokio::sync::Mutex::new(request_rx)),
             request_count,
             task,
-            clock_driver,
         }
     }
 }
@@ -627,7 +652,7 @@ fn setup_test_engine(endpoint: &str) -> (tempfile::TempDir, Arc<Engine>) {
 // Test A: A response taking longer than 60s succeeds within new budget
 // ---------------------------------------------------------------------------
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_a_slow_response_beyond_60s_succeeds_within_new_budget() {
     let fixture = LifecycleFixture::start(LifecycleResponse::ValidRefine {
         delay: Duration::from_secs(75),
@@ -664,9 +689,9 @@ async fn test_a_slow_response_beyond_60s_succeeds_within_new_budget() {
     fixture.wait_for_request().await;
 
     // Advance virtual time by 76 seconds (past old 60s limit, well within 180s budget)
-    tokio::time::advance(Duration::from_secs(76)).await;
+    advance_deadline(Duration::from_secs(76)).await;
 
-    let res = handle.await.expect("join handle");
+    let res = io_ready(handle).await.expect("join handle");
     assert!(
         res.is_ok(),
         "Must succeed at 75s under new budget, got error: {:?}",
@@ -689,7 +714,7 @@ async fn test_a_slow_response_beyond_60s_succeeds_within_new_budget() {
 // Test B: Request exceeding declared overall deadline fails with truthful error and zero persistence
 // ---------------------------------------------------------------------------
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_b_request_exceeding_overall_deadline_fails_honestly_without_persistence() {
     let fixture = LifecycleFixture::start(LifecycleResponse::Hangs).await;
     let (_tmp, engine) = setup_test_engine(&fixture.base);
@@ -717,9 +742,9 @@ async fn test_b_request_exceeding_overall_deadline_fails_honestly_without_persis
     fixture.wait_for_request().await;
 
     // Advance virtual time past the 185s standard workflow deadline
-    tokio::time::advance(Duration::from_secs(186)).await;
+    advance_deadline(Duration::from_secs(186)).await;
 
-    let res = handle.await.expect("join handle");
+    let res = io_ready(handle).await.expect("join handle");
     assert!(res.is_err(), "Must fail when deadline expires");
     let err = res.unwrap_err();
     assert!(
@@ -739,7 +764,7 @@ async fn test_b_request_exceeding_overall_deadline_fails_honestly_without_persis
 // Test C: Stalled / refused connection is bounded and classified separately
 // ---------------------------------------------------------------------------
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_c1_refused_connection_is_classified_as_connection_failure() {
     // Port 1 is an unallocated port where connection is refused immediately
     let unreachable_endpoint = "http://127.0.0.1:1";
@@ -853,7 +878,7 @@ async fn test_c2_deterministic_connect_timeout() {
 // Test D: Synchronized request accepted but provider never completes
 // ---------------------------------------------------------------------------
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_d_request_accepted_synchronization_before_virtual_advance() {
     let fixture = LifecycleFixture::start(LifecycleResponse::Hangs).await;
     let (_tmp, engine) = setup_test_engine(&fixture.base);
@@ -893,9 +918,9 @@ async fn test_d_request_accepted_synchronization_before_virtual_advance() {
     );
 
     // Advance virtual time past the workflow deadline
-    tokio::time::advance(Duration::from_secs(186)).await;
+    advance_deadline(Duration::from_secs(186)).await;
 
-    let res = handle.await.expect("join handle");
+    let res = io_ready(handle).await.expect("join handle");
     assert!(res.is_err(), "Must fail on provider hang");
     let err = res.unwrap_err();
     assert!(
@@ -915,7 +940,7 @@ async fn test_d_request_accepted_synchronization_before_virtual_advance() {
 // Test E: Provider and caller deadlines exercised separately with distinct budgets
 // ---------------------------------------------------------------------------
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_e1_provider_deadline_fires_when_shorter_than_caller_deadline() {
     let fixture = LifecycleFixture::start(LifecycleResponse::Hangs).await;
     let (_tmp, engine) = setup_test_engine(&fixture.base);
@@ -952,9 +977,9 @@ async fn test_e1_provider_deadline_fires_when_shorter_than_caller_deadline() {
     fixture.wait_for_request().await;
 
     // Advance 31 seconds: exceeds provider budget (30s) but within caller deadline (90s)
-    tokio::time::advance(Duration::from_secs(31)).await;
+    advance_deadline(Duration::from_secs(31)).await;
 
-    let res = handle.await.expect("join handle");
+    let res = io_ready(handle).await.expect("join handle");
     assert!(res.is_err(), "Provider timeout must fire at 30s");
     let err = res.unwrap_err();
     assert!(
@@ -965,7 +990,7 @@ async fn test_e1_provider_deadline_fires_when_shorter_than_caller_deadline() {
     assert_snapshot_unchanged(&before, &engine, &art.id);
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_e2_caller_deadline_fires_when_shorter_than_provider_budget() {
     let fixture = LifecycleFixture::start(LifecycleResponse::Hangs).await;
     let (_tmp, engine) = setup_test_engine(&fixture.base);
@@ -1002,9 +1027,9 @@ async fn test_e2_caller_deadline_fires_when_shorter_than_provider_budget() {
     fixture.wait_for_request().await;
 
     // Advance 41 seconds: exceeds caller deadline (40s) before provider budget (90s)
-    tokio::time::advance(Duration::from_secs(41)).await;
+    advance_deadline(Duration::from_secs(41)).await;
 
-    let res = handle.await.expect("join handle");
+    let res = io_ready(handle).await.expect("join handle");
     assert!(res.is_err(), "Caller timeout must fire at 40s");
     let err = res.unwrap_err();
     assert!(
@@ -1019,7 +1044,7 @@ async fn test_e2_caller_deadline_fires_when_shorter_than_provider_budget() {
 // Test F: Cancellation during generation preserves workspace and ignores late response
 // ---------------------------------------------------------------------------
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_f1_cancel_stalled_request_preserves_workspace_and_ignores_late_response() {
     let fixture = LifecycleFixture::start(LifecycleResponse::ValidRefine {
         delay: Duration::from_secs(50),
@@ -1063,7 +1088,7 @@ async fn test_f1_cancel_stalled_request_preserves_workspace_and_ignores_late_res
     // Cancel while request is in flight
     cancel_token.cancel();
 
-    let res = handle.await.expect("join handle");
+    let res = io_ready(handle).await.expect("join handle");
     assert!(res.is_err(), "Cancelled request must return Err");
     let err = res.unwrap_err();
     assert!(
@@ -1072,7 +1097,7 @@ async fn test_f1_cancel_stalled_request_preserves_workspace_and_ignores_late_res
     );
 
     // Advance virtual time by 60s allowing mock server to finish late
-    tokio::time::advance(Duration::from_secs(60)).await;
+    advance_deadline(Duration::from_secs(60)).await;
 
     // Assert late arriving response had ZERO effect
     assert_snapshot_unchanged(&before, &engine, &art.id);
@@ -1157,7 +1182,7 @@ async fn test_f2_cancellation_at_completion_boundary_before_persistence_leaves_s
     assert!(!after_art.content_md.contains("Saved after cancellation"));
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_f3_cancel_then_immediately_retry_succeeds() {
     let fixture = LifecycleFixture::start(LifecycleResponse::Hangs).await;
     let (_tmp, engine) = setup_test_engine(&fixture.base);
@@ -1195,7 +1220,7 @@ async fn test_f3_cancel_then_immediately_retry_succeeds() {
     fixture.wait_for_request().await;
     cancel1.cancel();
 
-    let res1 = handle1.await.expect("join 1");
+    let res1 = io_ready(handle1).await.expect("join 1");
     assert!(res1.is_err());
     assert_snapshot_unchanged(&before, &engine, &art.id);
 
@@ -1224,7 +1249,7 @@ async fn test_f3_cancel_then_immediately_retry_succeeds() {
     assert!(updated.content_md.contains("Success on attempt 2"));
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_f4_production_command_cancellation_via_request_registry() {
     use sthira_desktop::commands::{handle_cancel_request, handle_refine_artifact_with_request_id};
     use sthira_desktop::state::AppState;
@@ -1267,7 +1292,7 @@ async fn test_f4_production_command_cancellation_via_request_registry() {
     let cancelled = handle_cancel_request(&state, &req_id);
     assert!(cancelled, "Must find and cancel active request token");
 
-    let res = handle.await.expect("join handle");
+    let res = io_ready(handle).await.expect("join handle");
     assert!(res.is_err(), "Cancelled command must return error");
     let err = res.unwrap_err();
     assert!(
@@ -1277,7 +1302,7 @@ async fn test_f4_production_command_cancellation_via_request_registry() {
     assert_snapshot_unchanged(&before, &engine, &art.id);
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_f5_switch_documents_concurrent_cancellation_isolation() {
     use sthira_desktop::commands::{handle_cancel_request, handle_derive_artifact_with_request_id};
     use sthira_desktop::state::AppState;
@@ -1366,10 +1391,10 @@ async fn test_f5_switch_documents_concurrent_cancellation_isolation() {
 
     // Advance 50s for Doc 2 request to finish
     fixture.wait_for_request_containing("Doc 2 Pristine").await;
-    tokio::time::advance(Duration::from_secs(50)).await;
+    advance_deadline(Duration::from_secs(50)).await;
 
-    let res1 = handle1.await.expect("join 1");
-    let res2 = handle2.await.expect("join 2");
+    let res1 = io_ready(handle1).await.expect("join 1");
+    let res2 = io_ready(handle2).await.expect("join 2");
 
     assert!(res1.is_err(), "Request 1 must be cancelled");
     assert_artifact_snapshot_unchanged(&before1, &engine, &doc1.id);
@@ -1916,7 +1941,7 @@ async fn test_f7b_cancelled_refine_records_zero_session_events() {
 // Test G: Two concurrent requests remain isolated
 // ---------------------------------------------------------------------------
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_g_concurrent_requests_remain_isolated() {
     let fixture = LifecycleFixture::start(LifecycleResponse::ValidDerive {
         delay: Duration::from_secs(40),
@@ -1991,10 +2016,10 @@ async fn test_g_concurrent_requests_remain_isolated() {
 
     // Advance virtual time by 50 seconds to let Request 2 finish
     fixture.wait_for_request_containing("Doc 2").await;
-    tokio::time::advance(Duration::from_secs(50)).await;
+    advance_deadline(Duration::from_secs(50)).await;
 
-    let res1 = handle1.await.expect("join 1");
-    let res2 = handle2.await.expect("join 2");
+    let res1 = io_ready(handle1).await.expect("join 1");
+    let res2 = io_ready(handle2).await.expect("join 2");
 
     // Request 1 must fail with cancellation and preserve Doc 1
     assert!(res1.is_err(), "Request 1 must be cancelled");
@@ -2058,7 +2083,7 @@ async fn test_h1_http_500_with_timeout_in_body_reported_as_http_status_not_deadl
     assert_snapshot_unchanged(&before, &engine, &art.id);
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_h2_body_read_timeout_classified_as_generation_deadline() {
     let fixture = LifecycleFixture::start(LifecycleResponse::BodyReadTimeout {
         delay: Duration::from_secs(60),
@@ -2104,9 +2129,9 @@ async fn test_h2_body_read_timeout_classified_as_generation_deadline() {
     fixture.wait_for_request().await;
 
     // Advance 26s past generation_budget (25s) while reading body
-    tokio::time::advance(Duration::from_secs(26)).await;
+    advance_deadline(Duration::from_secs(26)).await;
 
-    let res = handle.await.expect("join handle");
+    let res = io_ready(handle).await.expect("join handle");
     assert!(res.is_err(), "Must time out during stalled body read");
     let err = res.unwrap_err();
 
@@ -2122,7 +2147,7 @@ async fn test_h2_body_read_timeout_classified_as_generation_deadline() {
     assert_snapshot_unchanged(&before, &engine, &art.id);
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_h3_malformed_json_and_empty_content_fail_honestly() {
     // Malformed JSON
     {
@@ -2173,7 +2198,7 @@ async fn test_h3_malformed_json_and_empty_content_fail_honestly() {
 // Test I: Native page_blocks survive longer request path and persist correctly
 // ---------------------------------------------------------------------------
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_i_native_page_blocks_survive_longer_request_path_and_persist() {
     let plan_widget = serde_json::json!({
         "widget_type": "widget:plan",
@@ -2225,9 +2250,9 @@ async fn test_i_native_page_blocks_survive_longer_request_path_and_persist() {
     fixture.wait_for_request().await;
 
     // Advance 71 seconds
-    tokio::time::advance(Duration::from_secs(71)).await;
+    advance_deadline(Duration::from_secs(71)).await;
 
-    let res = handle.await.expect("join handle");
+    let res = io_ready(handle).await.expect("join handle");
     assert!(
         res.is_ok(),
         "Must derive successfully at 70s, got error: {:?}",
@@ -2257,7 +2282,7 @@ async fn test_i_native_page_blocks_survive_longer_request_path_and_persist() {
 // Test J: Quick naming's 45s generation budget is strictly applied
 // ---------------------------------------------------------------------------
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_j1_naming_response_within_45s_succeeds() {
     let fixture = LifecycleFixture::start(LifecycleResponse::ValidNaming {
         delay: Duration::from_secs(20),
@@ -2286,16 +2311,16 @@ async fn test_j1_naming_response_within_45s_succeeds() {
     });
 
     fixture.wait_for_request().await;
-    tokio::time::advance(Duration::from_secs(21)).await;
+    advance_deadline(Duration::from_secs(21)).await;
 
-    let res = handle.await.expect("join handle");
+    let res = io_ready(handle).await.expect("join handle");
     assert!(res.is_ok(), "Must succeed within 45s: {:?}", res.err());
     let suggestions = res.unwrap();
     assert_eq!(suggestions.len(), 2);
     assert_eq!(suggestions[0], "Refined Title A");
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_j2_naming_response_delayed_past_45s_fails_at_45s_generation_budget() {
     let fixture = LifecycleFixture::start(LifecycleResponse::ValidNaming {
         delay: Duration::from_secs(50),
@@ -2326,9 +2351,9 @@ async fn test_j2_naming_response_delayed_past_45s_fails_at_45s_generation_budget
     fixture.wait_for_request().await;
 
     // Advance 46 seconds: exceeds quick_task generation_budget (45s), but before workflow_deadline (60s)
-    tokio::time::advance(Duration::from_secs(46)).await;
+    advance_deadline(Duration::from_secs(46)).await;
 
-    let res = handle.await.expect("join handle");
+    let res = io_ready(handle).await.expect("join handle");
     assert!(res.is_err(), "Must fail at 45s generation budget");
     let err = res.unwrap_err().to_string();
 
@@ -2342,7 +2367,7 @@ async fn test_j2_naming_response_delayed_past_45s_fails_at_45s_generation_budget
     );
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_j3_naming_hung_fails_at_45s_with_correct_classification() {
     let fixture = LifecycleFixture::start(LifecycleResponse::Hangs).await;
     let (_tmp, engine) = setup_test_engine(&fixture.base);
@@ -2369,9 +2394,9 @@ async fn test_j3_naming_hung_fails_at_45s_with_correct_classification() {
     fixture.wait_for_request().await;
 
     // Advance 46 seconds
-    tokio::time::advance(Duration::from_secs(46)).await;
+    advance_deadline(Duration::from_secs(46)).await;
 
-    let res = handle.await.expect("join handle");
+    let res = io_ready(handle).await.expect("join handle");
     assert!(res.is_err(), "Must fail at 45s generation budget");
     let err = res.unwrap_err().to_string();
 
@@ -2385,7 +2410,7 @@ async fn test_j3_naming_hung_fails_at_45s_with_correct_classification() {
 // Test S: Streaming deadlines, header timeouts, and overall workflow caps
 // ---------------------------------------------------------------------------
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_s1_streaming_connection_withholding_headers_times_out_at_initial_deadline() {
     let fixture = LifecycleFixture::start(LifecycleResponse::Hangs).await;
     let (_tmp, engine) = setup_test_engine(&fixture.base);
@@ -2407,9 +2432,9 @@ async fn test_s1_streaming_connection_withholding_headers_times_out_at_initial_d
     fixture.wait_for_request().await;
 
     // Advance virtual time by 61 seconds (past 60s initial timeout)
-    tokio::time::advance(Duration::from_secs(61)).await;
+    advance_deadline(Duration::from_secs(61)).await;
 
-    let res = task.await.expect("join task");
+    let res = io_ready(task).await.expect("join task");
     assert!(
         res.is_err(),
         "Streaming must time out when headers are withheld"
@@ -2421,7 +2446,7 @@ async fn test_s1_streaming_connection_withholding_headers_times_out_at_initial_d
     );
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_s2_streaming_headers_with_no_body_times_out() {
     let fixture = LifecycleFixture::start(LifecycleResponse::StreamHeadersNoBody).await;
     let (_tmp, engine) = setup_test_engine(&fixture.base);
@@ -2443,9 +2468,9 @@ async fn test_s2_streaming_headers_with_no_body_times_out() {
     fixture.wait_for_request().await;
 
     // Advance virtual time by 61 seconds
-    tokio::time::advance(Duration::from_secs(61)).await;
+    advance_deadline(Duration::from_secs(61)).await;
 
-    let res = task.await.expect("join task");
+    let res = io_ready(task).await.expect("join task");
     assert!(
         res.is_err(),
         "Streaming must time out when body chunks are withheld"
@@ -2457,7 +2482,7 @@ async fn test_s2_streaming_headers_with_no_body_times_out() {
     );
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_s3_streaming_stalled_body_after_first_chunk_times_out() {
     let fixture = LifecycleFixture::start(LifecycleResponse::StreamStallAfterFirstChunk {
         first_chunk: "## Executive Summary\n\nStarting plan...".into(),
@@ -2480,44 +2505,14 @@ async fn test_s3_streaming_stalled_body_after_first_chunk_times_out() {
     });
 
     fixture.wait_for_request().await;
-    // Let loopback delivery and any short transport timers progress in small
-    // steps, then prove a real token arrived before measuring inactivity.
-    let mut first = None;
-    for _ in 0..1000 {
-        tokio::time::advance(Duration::from_millis(1)).await;
-        tokio::task::yield_now().await;
-        if let Ok(chunk) = receiver.try_recv() {
-            first = Some(chunk);
-            break;
-        }
-        if task.is_finished() {
-            break;
-        }
-    }
-    assert!(
-        matches!(
-            first,
-            Some(sthira_core::llm::streaming::ProgressiveStreamChunk::TextToken(_))
-        ),
-        "fixture must deliver the first token before the stall; task finished: {}",
-        task.is_finished()
-    );
 
-    // Advance in small steps so the consumer can arm the next read timeout
-    // after delivering the first token, rather than racing a single large jump.
-    for _ in 0..310 {
-        tokio::task::yield_now().await;
-        tokio::time::advance(Duration::from_millis(100)).await;
-        if task.is_finished() {
-            break;
-        }
-    }
-    assert!(
-        task.is_finished(),
-        "stream must terminate within 31 seconds of inactivity"
-    );
+    let first = next_token(&mut receiver).await;
+    assert!(first.contains("Starting plan"));
 
-    let res = task.await.expect("join task");
+    // Advance virtual time by 31 seconds (past 30s stream inactivity timeout)
+    advance_deadline(Duration::from_secs(31)).await;
+
+    let res = io_ready(task).await.expect("join task");
     assert!(
         res.is_err(),
         "Streaming must time out when stream stalls after first chunk"
@@ -2529,7 +2524,7 @@ async fn test_s3_streaming_stalled_body_after_first_chunk_times_out() {
     );
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_s4_streaming_continuous_heartbeats_past_185s_overall_cap() {
     let fixture = LifecycleFixture::start(LifecycleResponse::StreamContinuousHeartbeats {
         interval: Duration::from_secs(5),
@@ -2538,7 +2533,7 @@ async fn test_s4_streaming_continuous_heartbeats_past_185s_overall_cap() {
     .await;
     let (_tmp, engine) = setup_test_engine(&fixture.base);
 
-    let (sender, _receiver) = tokio::sync::mpsc::channel(64);
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(64);
     let engine_clone = Arc::clone(&engine);
 
     let task = tokio::spawn(async move {
@@ -2554,22 +2549,27 @@ async fn test_s4_streaming_continuous_heartbeats_past_185s_overall_cap() {
 
     fixture.wait_for_request().await;
 
-    // Advance virtual time past 185s workflow deadline
-    tokio::time::advance(Duration::from_secs(186)).await;
+    // Prove ongoing delivery before the overall deadline. A single large jump
+    // would also expire TTFT and would not exercise continuous heartbeats.
+    for _ in 0..36 {
+        advance_deadline(Duration::from_secs(5)).await;
+        assert_eq!(next_token(&mut receiver).await, " ");
+    }
+    advance_deadline(Duration::from_secs(6)).await;
 
-    let res = task.await.expect("join task");
+    let res = io_ready(task).await.expect("join task");
     assert!(
         res.is_err(),
         "Streaming must terminate at 185s deadline despite continuous heartbeats"
     );
     let err = res.unwrap_err();
     assert!(
-        err.contains("185 seconds") || err.contains("timed out"),
+        err.contains("185 seconds"),
         "Must report overall workflow timeout, got: {err}"
     );
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_s5_streaming_successful_slow_stream() {
     let chunks = vec![
         "## Phase 1: Planning\n\n".into(),
@@ -2602,32 +2602,24 @@ async fn test_s5_streaming_successful_slow_stream() {
 
     fixture.wait_for_request().await;
 
-    // Observe each delivered chunk before advancing to the next one. A single
-    // large jump lets the deadline win before real socket I/O is delivered.
-    let mut received_any = false;
+    let mut received = String::new();
     for _ in 0..5 {
-        tokio::time::advance(Duration::from_secs(10)).await;
-        let chunk = receiver.recv().await.expect("stream chunk");
-        assert!(
-            matches!(chunk, sthira_core::llm::streaming::ProgressiveStreamChunk::TextToken(ref text) if !text.is_empty())
-        );
-        received_any = true;
+        advance_deadline(Duration::from_secs(10)).await;
+        received.push_str(&next_token(&mut receiver).await);
     }
 
-    let res = task.await.expect("join task");
+    let res = io_ready(task).await.expect("join task");
     assert!(
         res.is_ok(),
         "Slow streaming must succeed within budget: {:?}",
         res.err()
     );
 
-    while receiver.try_recv().is_ok() {
-        received_any = true;
-    }
-    assert!(received_any, "Must receive streamed chunks");
+    assert!(received.contains("Foundations"));
+    assert!(received.contains("Identify key themes"));
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn test_s6_streaming_openai_compatible_branch() {
     let chunks = vec![
         "## Strategy Document\n\n".into(),
@@ -2657,21 +2649,19 @@ async fn test_s6_streaming_openai_compatible_branch() {
     });
 
     fixture.wait_for_request().await;
-    tokio::time::advance(Duration::from_secs(20)).await;
+    let mut received = String::new();
+    for _ in 0..3 {
+        advance_deadline(Duration::from_secs(5)).await;
+        received.push_str(&next_token(&mut receiver).await);
+    }
 
-    let res = task.await.expect("join task");
+    let res = io_ready(task).await.expect("join task");
     assert!(
         res.is_ok(),
         "OpenAI streaming must succeed: {:?}",
         res.err()
     );
 
-    let mut received_any = false;
-    while receiver.try_recv().is_ok() {
-        received_any = true;
-    }
-    assert!(
-        received_any,
-        "Must receive streamed chunks from OpenAI branch"
-    );
+    assert!(received.contains("Strategy Document"));
+    assert!(received.contains("Formulate roadmap"));
 }

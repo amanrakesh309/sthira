@@ -18,6 +18,15 @@ pub async fn handle_ask_workspace(
     question: &str,
     model_id: String,
 ) -> Result<WorkspaceAnswerResult, String> {
+    handle_ask_workspace_scoped(engine, question, model_id, None).await
+}
+
+pub async fn handle_ask_workspace_scoped(
+    engine: &Engine,
+    question: &str,
+    model_id: String,
+    project_id: Option<&str>,
+) -> Result<WorkspaceAnswerResult, String> {
     let selected = workflow_model(engine, "chat", Some(model_id))?;
     let resolved = {
         let reader = engine.db().reader().map_err(|e| e.to_string())?;
@@ -31,7 +40,7 @@ pub async fn handle_ask_workspace(
     };
     let model_name = resolved.display_name;
     let run_engine = engine.with_model(resolved.provider);
-    let answer = answer_workspace(&run_engine, question, None)
+    let answer = answer_workspace(&run_engine, question, project_id)
         .await
         .map_err(|e| e.to_string())?;
     Ok(WorkspaceAnswerResult { answer, model_name })
@@ -43,6 +52,7 @@ pub async fn cmd_ask_workspace(
     question: String,
     model_id: String,
     request_id: String,
+    project_id: Option<String>,
 ) -> Result<WorkspaceAnswerResult, String> {
     if !request_id.starts_with("workspace-answer:") || request_id.len() > 100 {
         return Err("Invalid answer request identity.".into());
@@ -54,7 +64,7 @@ pub async fn cmd_ask_workspace(
     let result = tokio::select! {
         biased;
         _ = token.wait_for_cancellation() => Err("Answer cancelled. Your question is unchanged.".into()),
-        result = tokio::time::timeout(std::time::Duration::from_secs(120), handle_ask_workspace(&state.engine, &question, model_id)) => result.unwrap_or_else(|_|Err("The answer timed out. Try a narrower question or another model.".into())),
+        result = tokio::time::timeout(std::time::Duration::from_secs(120), handle_ask_workspace_scoped(&state.engine, &question, model_id, project_id.as_deref())) => result.unwrap_or_else(|_|Err("The answer timed out. Try a narrower question or another model.".into())),
     };
     state.requests.unregister(&request_id);
     result

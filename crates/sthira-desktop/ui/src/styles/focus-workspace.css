@@ -17,7 +17,6 @@
 .focus-header [data-testid="theme-toggle-btn"] { height: 40px; width: 40px; }
 .focus-save-status { min-width: 112px; }
 .focus-save-error { color: var(--sthira-danger); }
-.sthira-shell:has(.sthira-sidebar:not(.sidebar-collapsed)) .focus-search-action { display: none; }
 .focus-icon-button { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; border-radius: var(--sthira-radius-sm); color: var(--sthira-text-muted); flex-shrink: 0; }
 .focus-icon-button:hover { background: var(--sthira-surface-muted); color: var(--sthira-text); }
 .focus-workspace-body { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-height: 0; min-width: 0; position: relative; overflow: hidden; }
