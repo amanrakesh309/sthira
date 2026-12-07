@@ -1,7 +1,8 @@
 # Workspace intelligence completion plan
 
 This is the current implementation plan for agent reliability, semantic retrieval,
-guided model setup, speech input, personal presets/skills/packs, and design/release
+guided model setup, a development-only Deep Research prototype, speech input,
+personal presets/skills/packs, and design/release
 acceptance. Keep it on `codex/master-integration` with the implementation. It does
 not replace the AE/CW roadmaps or the public-beta [launch gates](launch-readiness.md).
 The [permanent policies](policies/README.md) govern every increment. Concrete open
@@ -38,23 +39,49 @@ surface. The chosen implementation direction is additive cores with explicit,
 separately approved adapters. No new model training or external vector service is
 required for the initial local implementation.
 
-Current source baseline: `3ef6a50` contains six built-in presets, editable passive
-templates, top-toolbar global search, scoped keyword answers and durable Plan
-recovery. These existing capabilities are reused, not rebuilt. Embedding storage
-and hybrid discovery code do not mean Find/Ask already perform semantic retrieval.
-The current artifact embedding cache is not suitable as the new chunk cache without
-model/version validation; preserve existing discovery behavior until separately
-approved. Current source is implementation evidence, not a new acceptance run.
+The implementation baseline for this increment is `cb00638` on
+`codex/master-integration`: the passive template manager and authoring controls, six
+built-in Agent presets, scoped Agent execution, task-panel recovery, Home session draft
+preservation and opt-in personal semantic retrieval already exist. Reuse those seams.
+Current source is implementation evidence, not a substitute for native or live checks.
+
+## Current execution queue
+
+The owner resumed work on this integrated branch in this order:
+
+1. **Real RAG acceptance:** use an actual embedding model and isolated synthetic
+   pages to verify semantic relevance, cited answers, source freshness, keyword
+   fallback, cancellation/retry and index interruption/recovery. Downloads need
+   explicit approval and an isolated model cache; do not alter owner defaults.
+2. **Multi-page Agent acceptance:** repeat Rapid MLX reviews over four short saved
+   pages with known facts, a superseded proposal, an unresolved decision and a blocker.
+   Require complete requested source coverage, correct citations and facts versus
+   suggestions, useful next steps, and unchanged source bytes. Keep action/time limits.
+3. **Guided capability setup:** the owner approved the narrow
+   [four-capability proposal](features/capability-readiness.md). Integrate only the
+   explicit source-free checks and existing setup links; discovery alone is unverified.
+4. **Task-panel display polish:** compact task titles and real originating project/page
+   names, retaining full goals and the existing Stop/Retry/View behavior. This display
+   work is directly requested; it does not authorize new execution or schedule behavior.
+
+The separately approved Deep Research prototype/comparison is queued below. Subsequent
+work remains microphone acceptance, saved presets/explicit skills/workflow packs,
+schedules and an updated review DMG, with the existing per-workflow approval gates.
+No step installs models, enables a workflow or schedule, or changes owner data by itself.
 
 ## Approval gates
 
 The owner approved the additive plan, gate 1 Agent changes, the WI1 read-only/finish
-follow-up, and gate 2 retrieval integration. Gates 3–6 still require separate approval
-before their existing-workflow connections change. Model downloads and default-provider
+follow-up, gate 2 retrieval integration, and the narrow gate 3 source-free capability
+panel. Broader setup changes and gates 4–6 still require separate approval before their
+existing-workflow connections change. Model downloads and default-provider
 changes were not included in the retrieval approval. The later request to fix Agent output
 quality reopens WI1 only. The owner separately approved session-only Home draft
-retention after native QA exposed navigation loss. These requests do not resume
-model/setup, speech, library execution or schedule changes.
+retention after native QA exposed navigation loss. The owner has now requested real
+RAG and multi-page Agent verification, approved the concrete guided capability panel,
+requested task-panel display polish, and approved the additive Deep Research experiment.
+Additional setup/role-selection, speech-host, library-execution and scheduling changes
+still need concrete approval before integration.
 
 1. **Agent execution:** approve scope-aware action advertising, bounded repeated-read
    recovery and navigation guidance. Keep existing grants, eight-action/time bounds,
@@ -213,8 +240,13 @@ Native QA uses a new isolated vault and an explicitly named synthetic embedding
 service. Meaning-based result navigation, offline keyword fallback, failure retention,
 Stop during retry, explicit retry and completed status after quit/relaunch have been
 exercised. A native-discovered blocked Stop control was reproduced and corrected.
-Actual embedding-model relevance remains unverified; no installation or default
-change is included in gate 2. Guided setup remains gate 3.
+Real BGE-M3 relevance and source-backed Rapid MLX answers now have a bounded
+synthetic-corpus check, separate from the earlier synthetic service. The owner approved
+one QA-only BGE-M3 download into temporary storage; no owner model store or default
+changed. Native Stop and quit/relaunch checks preserve the cache and require retry.
+Native unavailable-service fallback, durable failure after relaunch and explicit
+restored-service retry also pass in that isolated setup. Lower-ranked unrelated semantic candidates and broader-corpus relevance
+remain open. See the [retrieval verification boundary](features/semantic-retrieval.md).
 
 ## WI3 — Guided model and capability setup
 
@@ -225,7 +257,7 @@ structured agent actions and speech. Ollama/LM Studio are runners, not those rol
 1. Add isolated embedding-endpoint checks with finite-vector/dimension validation.
    Test reachability, discovery and each capability separately. Discovery is not proof
    of generation, tool use or embeddings. Never infer web search from a local model.
-2. After gate 3 approval, offer the existing guided Ollama/LM Studio route, with
+2. The owner-approved narrow gate 3 panel reuses the existing guided Ollama/LM Studio route, with
    concrete install/start/load/server steps, addresses and retry guidance. Preserve
    chosen defaults and unsent forms. Use official download locations and keep credentials
    masked. Custom compatible endpoints remain possible; remote data flow is explicit.
@@ -244,6 +276,13 @@ Tests: adapter success/auth/timeout/unsupported/malformed responses; saved selec
 and credential regressions; download interruption/size/digest tests if introduced;
 native no-model, stopped-service and successful role checks. Hardware suitability and
 agent quality remain independently reported. Capture/Find must pass without any model.
+
+The narrow capability panel is implemented behind separate development flags and
+has source-free fixture/UI coverage plus native Rapid MLX generation/structured-response
+and real BGE-M3 vector checks. Speech correctly remains configuration-only, with no
+microphone claim. Managed embedding packs, persistent per-role model selection and
+additional embedding protocols remain future setup work; this approval does not include
+them. See the [capability contract](features/capability-readiness.md).
 
 ## WI4 — Finish speech acceptance and reusable input
 
@@ -382,6 +421,55 @@ successful notarization result. Do not bypass Gatekeeper or strip quarantine to 
 a package accepted. The owner may choose Apple's app-specific exception for a trusted
 private review. No public release, remote upload or message to the designer is implied.
 
+## WI7 — Development-only Deep Research prototype and comparison
+
+**Owner approved:** an additive prototype on `codex/master-integration`, followed by
+comparison with [AutoResearchClaw](https://github.com/aiming-lab/AutoResearchClaw)
+using Rapid MLX. Existing workflows and owner vaults stay unchanged. This is not
+approval to replace ordinary Research, expand grants, enable downloads or experiments,
+train a model, change defaults, or ship this capability publicly.
+
+Reuse the existing provider selection, scoped retrieval, verified quotations/source
+snapshots, Research result shape, task panel, cancellation and explicit review boundary.
+Keep general Agent action/time limits intact and avoid a second editor or agent system.
+The initial prototype investigates questions and produces a reviewable report; academic
+code execution, publication, external messaging and autonomous cross-run learning are
+outside scope. Page templates remain passive and skills cannot grant tools.
+
+1. Pin the external repository revision and inspect the MIT notices and separate
+   dependency licences before code reuse. Inspect source as untrusted data; installation
+   instructions in that source do not authorize execution or credential access.
+2. Add a separate off-by-default development entry point for a bounded research loop:
+   question decomposition → scoped evidence collection → gap/contradiction check →
+   focused follow-up retrieval → draft → critique → revision → source verification.
+   Show coverage and unresolved gaps rather than inventing missing facts.
+3. Keep saved-page and web evidence distinct. Web access needs the current explicit
+   grant and a working search service. Preserve the selected Rapid MLX model, expose
+   time/token/round budgets and task progress, and never substitute a fallback model.
+4. Save only derived run artifacts in isolated QA storage until explicit output review;
+   install no source content into a vault automatically. Stop, failures, interruption,
+   stale sources and late results must preserve drafts and remain recoverable.
+5. Compare ordinary Sthira Research, the prototype, and a pinned AutoResearchClaw
+   configuration using synthetic/public material and the same Rapid MLX model. Use a
+   fixed-source comparison to isolate synthesis method, then a separate source-discovery
+   comparison. Include a technical decision, literature review and scoped project brief.
+6. Score requested coverage, citation existence and claim support separately, unsupported
+   statements, contradictions/uncertainty, usefulness, readability, latency and token/cost
+   usage where reported. Repeat cases; formatting, paper length, self-review scores and
+   README benchmarks do not establish factual quality. Report unavailable capabilities
+   and unequal budgets rather than masking them.
+7. Keep the external engine isolated: no owner vault mount, automatic model fallback,
+   generated-code experiments, auto-publish or unrestricted skills. Its synchronous
+   Python client and retry behavior need explicit cancellation/budget adaptation before
+   any app integration. Do not claim an unexecuted comparison as a passing result.
+
+Acceptance: ordinary Research/Capture/Plan behavior and public-beta exclusions remain;
+actual prototype reports have inspectable source support; required failure/recovery cases
+pass; matched Rapid MLX results demonstrate which mechanism helps. Integrating a winning
+approach into an existing Research workflow still needs its own concrete owner approval.
+Evidence and external checkouts belong in ignored/external temporary storage, not a
+committed benchmark album. This section is a plan, not execution evidence.
+
 ## Per-increment execution and regression gate
 
 For every executable increment: reproduce/write a meaningful failing regression →
@@ -407,14 +495,16 @@ initial failures. An isolated green test does not establish a green product.
 
 ## Immediate next action
 
-Keep the current Agent hardening and separately approved Home session-draft fix
-within their verified scope. Rapid MLX Qwen completed a readable cited one-page
-Weekly review, and its result and earlier quality failures survived native relaunch.
-Broader source coverage, repeatability and failed Ollama model findings remain open;
-stricter validation alone is not proof of reliable model quality.
+The requested four-item increment is implemented and exercised in isolated QA:
+real BGE-M3 relevance/current-source citations and native index recovery; three matched
+four-page Rapid MLX reviews within existing bounds; the approved capability panel;
+and compact task titles/current origin labels. Keep the small-corpus relevance
+limitation visible instead of declaring general RAG or model-quality acceptance.
+Relevance cutoff and excerpt-preview improvements need a concrete approved retrieval
+follow-up; do not change Find/Ask/Research dispatch silently.
 
-Retrieval integration remains development-only; real embedding relevance is still
-an independent acceptance item. Broader work was paused by the owner. Before changing
-model/setup, speech, custom presets/skills/packs or schedules, obtain the corresponding
-gate 3–6 approval. No model downloads, owner default-provider changes or owner-vault
-mutations are included. Keep accessibility, platform and release limits visible.
+Then take the next approved increment: microphone participation and device acceptance;
+custom presets, explicit skills and workflow packs; schedules; and a fresh review DMG.
+The separately approved development-only Deep Research prototype and matched
+AutoResearchClaw comparison remain queued as their own bounded experiment. Do not
+rewrite ordinary Research, enable schedules, or change owner defaults as a side effect.

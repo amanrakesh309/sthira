@@ -1176,7 +1176,7 @@ const WorkspaceApp: React.FC = () => {
         )}
       </main>
 
-      {!isPublicBeta() && <AgentTaskCenter open={taskCenterOpen} onClose={()=>setTaskCenterOpen(false)} onOpenRun={openAgentRun} onOpenDocument={id=>{setTaskCenterOpen(false);handleOpenArtifact(id);}} />}
+      {!isPublicBeta() && <AgentTaskCenter open={taskCenterOpen} onClose={()=>setTaskCenterOpen(false)} onOpenRun={openAgentRun} onOpenProject={id=>{setTaskCenterOpen(false);handleOpenProject(id);}} onOpenDocument={id=>{setTaskCenterOpen(false);handleOpenArtifact(id);}} />}
       {!isPublicBeta() && <AgentCompletionNotice onOpenRun={openAgentRun} visibleRunId={currentView === 'agent' ? visibleAgentRunId : null} />}
       <FirstUseDialog open={firstUseOpen && !isSettingsOpen && !activeWorkspace}
         onClose={() => setFirstUseOpen(false)} onOpenSettings={section => {setSettingsSection(section);setSettingsTabRequest(n=>n+1);setIsSettingsOpen(true);}}

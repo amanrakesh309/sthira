@@ -86,6 +86,38 @@ pub fn cmd_follow_up_agent_run(
 pub fn cmd_list_agent_runs(state: State<'_, AppState>) -> Result<Vec<AgentRun>, String> {
     state.engine.list_agent_runs().map_err(|e| e.to_string())
 }
+/// Resolve current origin labels in one bounded read. Saved goals and task payloads stay untouched.
+pub fn enrich_task_origins(
+    engine: &sthira_core::Engine,
+    tasks: &mut [serde_json::Value],
+) -> Result<(), String> {
+    let ids: Vec<_> = tasks
+        .iter()
+        .map(
+            |task| serde_json::json!({"project":task["project_id"],"document":task["document_id"]}),
+        )
+        .collect();
+    let reader = engine.db().reader().map_err(|e| e.to_string())?;
+    let mut stmt = reader.prepare("SELECT CAST(j.key AS INTEGER), p.name, CASE WHEN a.id IS NOT NULL THEN COALESCE(NULLIF(a.title,''),'Untitled page') END FROM json_each(?1) j LEFT JOIN projects p ON p.id=json_extract(j.value,'$.project') AND p.deleted_at IS NULL LEFT JOIN artifacts a ON a.id=json_extract(j.value,'$.document') AND a.deleted_at IS NULL").map_err(|e|e.to_string())?;
+    let rows = stmt
+        .query_map(
+            [serde_json::to_string(&ids).map_err(|e| e.to_string())?],
+            |row| {
+                Ok((
+                    row.get::<_, i64>(0)? as usize,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                ))
+            },
+        )
+        .map_err(|e| e.to_string())?;
+    for row in rows {
+        let (index, project, document) = row.map_err(|e| e.to_string())?;
+        tasks[index]["project_name"] = serde_json::json!(project);
+        tasks[index]["document_title"] = serde_json::json!(document);
+    }
+    Ok(())
+}
 #[tauri::command]
 pub fn cmd_list_agent_tasks(state: State<'_, AppState>) -> Result<Vec<serde_json::Value>, String> {
     let mut tasks = state
@@ -115,6 +147,7 @@ pub fn cmd_list_agent_tasks(state: State<'_, AppState>) -> Result<Vec<serde_json
             .then_with(|| b["id"].as_str().cmp(&a["id"].as_str()))
     });
     tasks.truncate(50);
+    enrich_task_origins(&state.engine, &mut tasks)?;
     Ok(tasks)
 }
 #[tauri::command]

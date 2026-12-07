@@ -42,6 +42,13 @@ pub fn configure(engine: &Engine) -> Result<Engine, String> {
 
 /// Explicit adapter binding used by native startup and isolated handler checks.
 pub fn configure_selected(engine: &Engine, id: &str, dimensions: usize) -> Result<Engine, String> {
+    Ok(engine.with_retrieval(Arc::new(selected_backend(engine, id, dimensions)?)))
+}
+fn selected_backend(
+    engine: &Engine,
+    id: &str,
+    dimensions: usize,
+) -> Result<CatalogEmbeddings, String> {
     let reader = engine.db().reader().map_err(|e| e.to_string())?;
     let (model, provider, key) = sthira_core::db::providers_repo::get_model_entry(&reader, id)
         .map_err(|e| e.to_string())?
@@ -68,8 +75,40 @@ pub fn configure_selected(engine: &Engine, id: &str, dimensions: usize) -> Resul
         base_url: provider.base_url,
         inner: backend,
     };
-    Ok(engine.with_retrieval(Arc::new(backend)))
+    Ok(backend)
 }
+/// Tests only fixed synthetic strings, never saved pages or derived index state.
+pub async fn check_configured_embeddings(engine: &Engine) -> Result<serde_json::Value, String> {
+    use sthira_core::retrieval::index::EmbeddingBackend;
+    require()?;
+    let id=std::env::var("STHIRA_EMBED_MODEL_ID").map_err(|_|"No development embedding model configured. Generation model selection does not configure embeddings.")?;
+    let dimensions = std::env::var("STHIRA_EMBED_DIMENSIONS")
+        .ok()
+        .and_then(|s| s.parse::<usize>().ok())
+        .ok_or("Embedding dimensions are not configured.")?;
+    let backend = selected_backend(engine, &id, dimensions)?;
+    let space = backend.space().await.map_err(|e| e.to_string())?;
+    let vectors = backend
+        .embed(&[
+            "A small garden grows herbs.".into(),
+            "A journal recovers committed records.".into(),
+        ])
+        .await
+        .map_err(|e| e.to_string())?;
+    if vectors.len() != 2 {
+        return Err("Embedding service returned an invalid vector count.".into());
+    }
+    for vector in vectors {
+        sthira_core::retrieval::Vector::new(&space, vector).map_err(|e| e.to_string())?;
+    }
+    if backend.space().await.map_err(|e| e.to_string())? != space {
+        return Err("Embedding configuration changed during the check. Retry explicitly.".into());
+    }
+    Ok(
+        serde_json::json!({"model_id":id,"model_name":backend.model_identifier,"dimensions":dimensions,"message":format!("Two valid {dimensions}-dimension vectors received. Model identity checked; relevance needs separate source tests. No pages indexed.")}),
+    )
+}
+
 struct CatalogEmbeddings {
     db: sthira_core::db::Db,
     model_id: String,

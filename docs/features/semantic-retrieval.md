@@ -88,8 +88,25 @@ old backup restoration and strict service responses. UI tests cover default mode
 Find, fallback notices, unavailable configuration, development/beta hiding and task
 Stop/Retry routing. Synthetic vectors test mechanics, not language understanding.
 
-Native checks use a new isolated QA vault and an explicitly named synthetic embedding
-service. Real embedding-model relevance, guided setup, LM Studio/OpenAI-compatible
-embeddings, authenticated/remote embedding services, native 125% scaling, VoiceOver
-and other platforms still require separate acceptance. No model has been downloaded
-or accepted as an embedding default by this increment.
+Native mechanics were initially checked against a clearly named synthetic embedding
+service. Subsequent owner-approved isolated QA uses real BGE-M3 embeddings from a
+separate temporary Ollama model cache, not the owner model store. Three paraphrase
+queries with no lexical hits ranked their expected source first. A real Rapid MLX
+answer retained exact source quotes; native Ask cited the updated saved source version.
+Explicit source revisions exclude stale passages and rebuild into current coverage.
+Real-vector service-failure, cancellation and retry checks preserve sources and the
+previous cache. Native Stop and quit/relaunch expose cancelled/interrupted states and
+require an explicit retry. A stopped QA endpoint also produces honest native failure
+and current-version keyword fallback in both engine and native GUI checks. The native
+failed status survives relaunch, and an explicit task-panel retry after restoring the
+endpoint rebuilds all current eligible pages. Saved source rows remain unchanged by
+retrieval, cancellation and rebuild. QA source edits are deliberate and separate from
+those operations.
+
+This is a small synthetic corpus, not general relevance acceptance. Lower-ranked
+semantic candidates can still be unrelated; a relevance cutoff and larger-corpus
+calibration remain open. Real-provider source changes specifically during answer
+generation, LM Studio/OpenAI-compatible embeddings, authenticated/remote embedding
+services, native 125% scaling, VoiceOver and other platforms still need acceptance.
+The separate [capability panel](capability-readiness.md) tests roles without indexing.
+No embedding default or automatic model download has been introduced.

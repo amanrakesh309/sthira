@@ -1,3 +1,4 @@
+import { goalTitle } from '../utils/goalTitle';
 import {AgentPresetLibrary} from '../components/AgentPresetLibrary';
 import {agentPresetsEnabled} from '../data/agentPresets';
 import { listExternalTools, cancelExternalTool, type ToolConnection } from '../api/externalTools';
@@ -28,15 +29,6 @@ const workflowLabels:Record<string,string>={propose_project_create:'New project 
 const actionLabel=(step:AgentStep)=>workflowLabels[step.action.type] || (step.action.type==='propose_external_tool'?`External tool · ${step.action.tool_name}`:step.action.type==='search'?`Search · ${step.action.query}`:step.action.type==='read_page'?'Read saved page':step.action.type==='propose_create'?`New page · ${step.action.title}`:step.action.type==='propose_edit'?'Suggested document edit':'Summary and handoff');
 function Prose({children,onOpen,onOpenProject}:{children:string;onOpen:(id:string)=>void;onOpenProject?:(id:string)=>void}) {return <div className="agent-prose"><ReactMarkdown remarkPlugins={[remarkGfm]} urlTransform={url=>url.startsWith('sthira://artifact/')||url.startsWith('sthira://project/')?url:defaultUrlTransform(url)} components={{a:({href,children})=>href?.startsWith('sthira://artifact/')?<button type="button" className="agent-link" onClick={()=>onOpen(href.slice('sthira://artifact/'.length))}>{children}</button>:href?.startsWith('sthira://project/')?<button type="button" className="agent-link" disabled={!onOpenProject} onClick={()=>onOpenProject?.(href.slice('sthira://project/'.length))}>{children}</button>:<a href={href} target="_blank" rel="noreferrer">{children}</a>}}>{children}</ReactMarkdown></div>;}
 
-// Display-only excerpt: the saved goal remains verbatim and is available below.
-function goalTitle(goal: string): string {
-  const text = goal.trim().split(/\r?\n/, 1)[0].replace(/\s+/g, ' ').trim();
-  const letters = Array.from(text);
-  if (letters.length <= 80) return text;
-  const excerpt = letters.slice(0, 79).join('');
-  const boundary = excerpt.lastIndexOf(' ');
-  return `${(boundary > 48 ? excerpt.slice(0, boundary) : excerpt).trimEnd()}…`;
-}
 
 const goalsPerPage = 8;
 const stepStatus: Record<string, string> = { done: 'Completed', pending: 'Pending review', applied: 'Applied', dismissed: 'Dismissed', reverted: 'Reverted' };

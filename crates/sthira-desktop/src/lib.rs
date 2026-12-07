@@ -1,6 +1,7 @@
 mod account_sign_in;
 pub mod agent_connections;
 pub mod ai_setup;
+pub mod capability_readiness;
 pub mod close_requests;
 pub mod commands;
 pub mod connections;
@@ -311,6 +312,8 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
             commands::cmd_clear_vault_data,
             commands::cmd_seed_demo_workspace,
             commands::cmd_search_all,
+            capability_readiness::cmd_check_model_capability,
+            capability_readiness::cmd_check_embedding_capability,
             semantic_retrieval::cmd_semantic_index_status,
             semantic_retrieval::cmd_rebuild_semantic_index,
             semantic_retrieval::cmd_stop_semantic_index,

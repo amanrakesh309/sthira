@@ -27,7 +27,7 @@ export const cancelAgentRun = (id:string) => changed(native<AgentRun>('cmd_cance
 export const reviewAgentStep = (runId:string,stepId:string,apply:boolean,title?:string) => changed(native<AgentRun>('cmd_review_agent_step',{runId,stepId,apply,title:title||null}));
 export const undoAgentEdit = (runId:string,stepId:string) => changed(native<AgentRun>('cmd_undo_agent_edit',{runId,stepId}));
 
-export interface AgentTask {kind?:'plan'|'retrieval';attempt?:number;preview_md?:string;id:string;thread_id:string;parent_run_id:string|null;goal:string;project_id:string|null;document_id:string|null;model_name:string;provider_name:string;status:string;error:string|null;updated_at:number;revision:number}
+export interface AgentTask {kind?:'plan'|'retrieval';attempt?:number;preview_md?:string;id:string;thread_id:string;parent_run_id:string|null;goal:string;project_id:string|null;document_id:string|null;project_name?:string|null;document_title?:string|null;model_name:string;provider_name:string;status:string;error:string|null;updated_at:number;revision:number}
 export function taskError(task:Pick<AgentTask,'kind'|'error'>){return task.kind==='plan'?task.error?.replace(/^Invariant violation:\s*/, ''):task.error;}
 export const AGENT_TASKS_CHANGED='sthira:agent-tasks-changed';
 export const OPEN_AGENT_TASKS='sthira:open-agent-tasks';

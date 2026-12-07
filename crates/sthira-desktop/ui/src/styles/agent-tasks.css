@@ -7,3 +7,9 @@
 .agent-tasks-panel details { margin-top: 12px; }
 .agent-tasks-panel summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .agent-tasks-panel textarea { box-sizing: border-box; width: 100%; resize: vertical; padding: 12px; color: var(--sthira-text); background: var(--sthira-surface); border: 1px solid var(--sthira-border); border-radius: 6px; font: inherit; }
+
+.agent-tasks-panel .agent-task-origin { color: var(--sthira-text); overflow-wrap: anywhere; margin-bottom: 8px; }
+.agent-task-goal { font-size: 12px; line-height: 1.7; margin-bottom: 12px; }
+.agent-task-goal summary { width: fit-content; min-height: 32px; padding: 4px 0; color: var(--sthira-text-muted); }
+.agent-task-goal summary:focus-visible { outline: 2px solid var(--sthira-primary); outline-offset: 2px; border-radius: 4px; }
+.agent-task-goal p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 8px; }

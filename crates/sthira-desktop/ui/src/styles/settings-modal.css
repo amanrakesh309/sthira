@@ -1204,3 +1204,20 @@ html[data-theme="dark"] .settings-chip.slate {
   .settings-modal-backdrop { backdrop-filter: none; }
   .ai-empty-state::before { display: none; }
 }
+
+.capability-readiness { margin-top: 24px; }
+.capability-readiness>h4 { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+.capability-model { display: grid; gap: 8px; margin: 20px 0; font-size: 13px; }
+.capability-model select { width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid var(--sthira-border); border-radius: 8px; background: var(--sthira-surface-raised); color: var(--sthira-text); }
+.capability-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.capability-list article { min-width: 0; padding: 16px; border: 1px solid var(--sthira-border); border-radius: 12px; background: var(--sthira-surface-raised); }
+.capability-list article>div:first-child { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+.capability-list h5 { font-size: 14px; font-weight: 600; }
+.capability-list p,.capability-guide p { font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+.capability-status { color: var(--sthira-text-muted); }
+.capability-list .ai-actions { margin-top: 12px; }
+.capability-guide { margin-top: 16px; font-size: 13px; line-height: 1.7; }
+.capability-guide summary { cursor: pointer; min-height: 40px; padding: 8px 0; }
+.capability-guide a { color: var(--sthira-primary); text-decoration: underline; text-underline-offset: 3px; min-height: 40px; padding: 8px 0; }
+.capability-readiness :is(summary,select,a):focus-visible { outline: 2px solid var(--sthira-primary); outline-offset: 2px; border-radius: 4px; }
+@media(max-width:1050px){.capability-list {grid-template-columns:minmax(0,1fr);}}

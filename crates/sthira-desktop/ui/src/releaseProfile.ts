@@ -7,3 +7,5 @@ export const betaTopics = new Set(['capture', 'pages', 'projects', 'projectOverv
 export function spatialCanvasEnabled(): boolean { return false; }
 
 export function semanticRetrievalEnabled(): boolean { return import.meta.env.DEV && import.meta.env.VITE_DEV_SEMANTIC_RETRIEVAL === '1' && !isPublicBeta(); }
+
+export function capabilitySetupEnabled(): boolean { return import.meta.env.DEV && import.meta.env.VITE_DEV_CAPABILITY_SETUP === '1' && !isPublicBeta(); }

@@ -52,3 +52,23 @@ it('uses a completed Plan label and plain recovery copy',async()=>{
  expect(screen.getByText('Draft changed. Your edits were kept.')).toBeInTheDocument();
  expect(screen.queryByText(/Invariant violation/)).not.toBeInTheDocument();
 });
+
+
+it('keeps long goals compact with the verbatim text available in a focusable disclosure and names real origins', async () => {
+ const goal = 'Review the Lantern pilot across four saved pages and distinguish completed work from ideas.\nKeep this original second line exactly.';
+ current=[{...active,goal,project_id:'project-a',project_name:'Lantern pilot',document_title:'Session notes'} as AgentTask];
+ const user=userEvent.setup();
+ render(<AgentTasksProvider><AgentTaskCenter open onClose={vi.fn()} onOpenRun={vi.fn()} onOpenDocument={vi.fn()}/></AgentTasksProvider>);
+ const heading=await screen.findByRole('heading',{level:3});
+ expect(heading.textContent!.length).toBeLessThanOrEqual(80);
+ expect(screen.getByText('Lantern pilot · Session notes')).toBeInTheDocument();
+ const disclosure=screen.getByText('Full goal');disclosure.focus();expect(disclosure).toHaveFocus();await user.click(disclosure);
+ expect(disclosure.closest('details')).toHaveAttribute('open');
+ expect(screen.getByText(goal,{exact:true,normalizer:value=>value})).toBeInTheDocument();
+ expect(screen.getByRole('button',{name:'Stop task'})).toBeInTheDocument();
+});
+it('labels unavailable saved origins honestly without inventing a workspace origin', async () => {
+ current=[{...active,project_id:'removed',project_name:null,document_title:null} as AgentTask];
+ render(<AgentTasksProvider><AgentTaskCenter open onClose={vi.fn()} onOpenRun={vi.fn()} onOpenDocument={vi.fn()}/></AgentTasksProvider>);
+ expect(await screen.findByText('Project unavailable · Page unavailable')).toBeInTheDocument();
+});
