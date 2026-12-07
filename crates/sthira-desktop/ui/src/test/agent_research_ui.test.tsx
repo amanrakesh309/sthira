@@ -46,7 +46,7 @@ it('defaults web research off and sends the chosen template modes and explicit t
     goal: 'Research a tradition', project_id: null, workspace_memory: false, model_id: 'm',
     allow_web: false, research_template_mode: 'explicit', research_template_id: 'research-four-lenses',
     plan_template_mode: 'none', plan_template_id: null,
-  }, []));
+  }, [],true));
 });
 
 it('blocks allowing web research when no search provider is configured', async () => {

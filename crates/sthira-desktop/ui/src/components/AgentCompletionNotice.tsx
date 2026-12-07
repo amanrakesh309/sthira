@@ -103,6 +103,7 @@ export function AgentCompletionNotice({ onOpenRun, visibleRunId }: Props) {
     const fresh: CompletionNotice['tasks'] = [];
     const invalid = new Set<string>();
     for (const task of tasks) {
+      if(task.kind==='retrieval')continue;
       const previous = history.current.get(task.id);
       if (previous && task.revision < previous.revision) continue;
       const ready = task.status === 'review' || task.status === 'completed';

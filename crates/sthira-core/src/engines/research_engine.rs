@@ -1493,13 +1493,56 @@ async fn execute_local_vault_research(
     on_stage: Option<&(dyn Fn(ResearchStage) + Send + Sync)>,
     budget: Option<Duration>,
 ) -> Result<WebResearchResult, CoreError> {
-    let hits = search_local_vault_excluding_scoped(
-        engine,
-        inquiry,
-        limit_docs,
-        exclude_artifact_id,
-        scope_project_id,
-    )?;
+    let retrieved = if engine.retrieval_enabled() {
+        Some(
+            crate::retrieval::index::retrieve(
+                engine,
+                inquiry,
+                scope_project_id,
+                exclude_artifact_id,
+                limit_docs.clamp(1, 100),
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
+    let hits = if let Some(retrieved) = &retrieved {
+        // Keep the existing full-source quote/offset contract for Research.
+        let mut hits = Vec::new();
+        for p in &retrieved.hits {
+            let page = engine.get_artifact(&p.artifact_id)?;
+            if page.version != p.version
+                || page.content_hash != p.content_hash
+                || page.deleted_at.is_some()
+                || page.is_unfinished_draft
+            {
+                return Err(CoreError::InvariantViolation(
+                    "Saved evidence changed before Research. Retry to use current pages.".into(),
+                ));
+            }
+            hits.push((p.artifact_id.clone(), p.title.clone(), page.content_md));
+        }
+        if let Some(message) = &retrieved.notice {
+            let stage = ResearchStage {
+                stage: "retrieval".into(),
+                message: message.clone(),
+            };
+            if let Some(callback) = on_stage {
+                callback(stage.clone());
+            }
+            stages.push(stage);
+        }
+        hits
+    } else {
+        search_local_vault_excluding_scoped(
+            engine,
+            inquiry,
+            limit_docs,
+            exclude_artifact_id,
+            scope_project_id,
+        )?
+    };
     let matching_vault_artifacts: Vec<String> = hits.iter().map(|(id, _, _)| id.clone()).collect();
 
     stages.push(ResearchStage {
@@ -1587,6 +1630,9 @@ async fn execute_local_vault_research(
         budget,
     )
     .await?;
+    if let Some(retrieved) = &retrieved {
+        crate::retrieval::index::validate_passages(engine, &retrieved.hits, scope_project_id)?;
+    }
     md.push_str("## Synthesis\n");
     md.push_str(&synthesis.synthesis);
     md.push_str("\n\n");

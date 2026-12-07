@@ -49,7 +49,8 @@ impl RequestRegistry {
     pub fn cancel_agent_tasks(&self) {
         if let Ok(map) = self.tokens.lock() {
             for (id, token) in map.iter() {
-                if id.starts_with("plan:")
+                if id.starts_with("retrieval:")
+                    || id.starts_with("plan:")
                     || id.starts_with("external-tool:")
                     || id.starts_with("workspace-answer:")
                     || id.starts_with("workspace-agent:")

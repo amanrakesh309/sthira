@@ -26,6 +26,15 @@ directory. Each advertised architecture needs actual native build, installation,
 credential failure and GUI acceptance, plus signing/notarization before public distribution.
 Source implementation and Linux tests alone do not establish macOS support.
 
+## Existing workflow change approval
+
+For the current integration completion work, obtain explicit owner approval before
+changing existing workflow behavior, including agent execution, Find/Ask/Research
+dispatch, model/setup selection, dictation insertion or scheduling. Adding an
+isolated opt-in component does not authorize rewiring its callers. Preserve the
+owner's current defaults, drafts, source scope, grants and data. A deadline never
+substitutes for approval or executed acceptance.
+
 ## Planned agent and migration roadmap
 
 The original five **Agent Extension phases AE1–AE5** remain separate from historical phases 1–25, as described in [the extension plan](../agent-extension-plan.md). The initial AE1 shared-memory foundation is described in [Shared memory](../features/shared-memory.md); the initial AE2 native agent is described in [Workspace agent](../features/workspace-agent.md). AE3 now has a [local CLI/MCP foundation](../features/cli-and-mcp.md); AE4 now has [explicit saved cross-agent handoffs](../features/cross-agent-continuity.md); AE5 now has a [reviewed local-export migration foundation](../features/migration.md), and implementation does not certify every execution layer. The AE5 migration-agent/review batch is now implemented. UX1 follows it, then coworking, with native/live acceptance gaps tracked separately.
@@ -86,6 +95,8 @@ The agreed order is **AE5 completion batch → UX1 — Guided onboarding and Hel
 - A transient answer does not become permanent workspace clutter until explicitly saved. Capture preserves user words, Research investigates, Plan produces steps, and Draft produces an AI deliverable. The internal `act` protocol remains compatible with the visible Draft label. Resume belongs to existing work; ambiguous-input handling retains its contract.
 
 ## Navigation and working context
+
+- Keep an unsent personal Home composer draft and its explicit model/source choices in app-session memory across navigation. Do not autosave or run it. Explicit clearing, a confirmed matching submission, or vault reset ends that draft; late completions must not erase a newer draft. This memory is not restart/crash recovery. Capture remains the fresh-session default and model-free.
 
 - Opening a project from navigation opens its **overview**, never its first note or an unsolicited generated resume brief. Explicit Resume remains a separate intention.
 - The overview shows saved purpose/status/dates, factual counts, active members, and directly referenced/backlinked entities. Spatial canvas entries stay hidden while that surface is deferred. Deduplicate by identity and retain all relationship labels. Do not flatten another project's contents into the current project.

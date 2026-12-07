@@ -364,6 +364,14 @@ impl Engine {
         if !eligible {
             return Err(error("Tool grants belong to a new workspace-agent run."));
         }
+        let allow_edits: bool = tx.query_row(
+            "SELECT allow_edits FROM agent_runs WHERE id=?1",
+            [run_id],
+            |row| row.get(0),
+        )?;
+        if !ids.is_empty() && !allow_edits {
+            return Err(error("Read-only reviews cannot grant external tools."));
+        }
         for id in ids {
             let version: Option<i64> = tx
                 .query_row(

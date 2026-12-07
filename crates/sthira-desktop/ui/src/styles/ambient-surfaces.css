@@ -77,8 +77,8 @@
 /* In-flow painted edges sit below copy even with long descriptions or splits. */
 .home-project-card { isolation: isolate; overflow: hidden; }
 .home-project-card::after {
-  content: ''; display: block; pointer-events: none; justify-self: end;
-  width: min(70%, 200px); height: 40px; margin-right: -16px; margin-bottom: -14px;
+  content: ''; display: block; pointer-events: none; justify-self: end; align-self: end; grid-row: 3;
+  width: min(70%, 176px); height: 32px; margin-right: -16px; margin-bottom: -16px;
   background: url('../assets/landscape-watercolor.webp') right center / 100% auto no-repeat;
   opacity: var(--sthira-art-opacity); filter: var(--sthira-art-ochre-filter);
   mix-blend-mode: var(--sthira-art-blend);

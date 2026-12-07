@@ -5,3 +5,5 @@ export const betaTopics = new Set(['capture', 'pages', 'projects', 'projectOverv
 
 /** Retain canvas data/implementation while its product use case is deferred. */
 export function spatialCanvasEnabled(): boolean { return false; }
+
+export function semanticRetrievalEnabled(): boolean { return import.meta.env.DEV && import.meta.env.VITE_DEV_SEMANTIC_RETRIEVAL === '1' && !isPublicBeta(); }

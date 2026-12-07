@@ -21,7 +21,7 @@ import {
   type HomeBlockView,
   type HomeLayoutView,
 } from '../api/homeLayout';
-import { UniversalInputBar, type HomeComposerWorkflow } from './UniversalInputBar';
+import { UniversalInputBar, type HomeComposerWorkflow, type HomeComposerContext } from './UniversalInputBar';
 import { Button } from './ui';
 import { isPublicBeta, spatialCanvasEnabled } from '../releaseProfile';
 import { useCreatedHighlight } from '../utils/motion';
@@ -33,7 +33,10 @@ import type {
   WorkspaceIndexTab,
 } from '../types/sthira';
 
+export type HomeComposerDraft = { text: string; mode: HomeComposerWorkflow; context?: HomeComposerContext };
+
 interface HomeViewProps {
+  composerDraftRef?: React.MutableRefObject<HomeComposerDraft>;
   homeState: HomeStateView;
   onOpenProject: (projectId: string) => void;
   onOpenArtifact: (artifactId: string, projectId?: string | null) => void;
@@ -66,6 +69,7 @@ interface HomeViewProps {
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
+  composerDraftRef,
   homeState,
   onOpenProject,
   onOpenArtifact,
@@ -90,10 +94,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [layoutLoading, setLayoutLoading] = useState(true);
   const [layoutError, setLayoutError] = useState('');
   const epoch = useRef(0);
-  const captureDraftRef = useRef<{ text: string; mode: HomeComposerWorkflow }>({
-    text: '',
-    mode: 'capture',
-  });
+  const localDraftRef = useRef<HomeComposerDraft>({ text: '', mode: 'capture' });
+  const captureDraftRef = composerDraftRef ?? localDraftRef;
   const didMountHomeState = useRef(false);
   const prevHomeStateRef = useRef(homeState);
   const [recentAddedBlockId] = useCreatedHighlight();
@@ -179,9 +181,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
     };
   }, [isNewMenuOpen]);
 
-  const onCaptureDraftChange = useCallback((text: string, mode: HomeComposerWorkflow) => {
-    captureDraftRef.current = { text, mode };
-  }, []);
+  const onCaptureDraftChange = useCallback((text: string, mode: HomeComposerWorkflow, expectedPreviousText?: string, context?: HomeComposerContext) => {
+    // A save may finish after Home unmounts and a newer draft has been entered.
+    if (expectedPreviousText !== undefined &&
+        (captureDraftRef.current.text !== expectedPreviousText || captureDraftRef.current.mode !== mode ||
+         (context && JSON.stringify(captureDraftRef.current.context) !== JSON.stringify(context)))) return;
+    captureDraftRef.current = { text, mode, context };
+  }, [captureDraftRef]);
 
   const activeProjects = homeState.projects.slice(0, 3);
   const seen = new Set<string>();
@@ -224,6 +230,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         onStartPlan={onStartPlan}
         initialInputVal={captureDraftRef.current.text}
         initialMode={captureDraftRef.current.mode}
+        initialContext={captureDraftRef.current.context}
         onDraftChange={onCaptureDraftChange}
       />
     </section>

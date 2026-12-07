@@ -14,7 +14,7 @@ Home keeps the question after Stop or failure and never creates a page for an an
 
 ## Search and retrieval boundaries
 
-Home's top **Search your knowledge** button, sidebar search and the global shortcut open the same search dialog. Find searches saved page names/content and active project names/purposes directly in SQLite, with matching content shown in page previews. It does not search arbitrary disk files, call a model or contact a web service. Imported content becomes searchable when represented as saved pages.
+Home's top **Search your knowledge** button, the top-right search on other screens and the global shortcut open the same search dialog. The sidebar no longer duplicates that entry. Find searches saved page names/content and active project names/purposes directly in SQLite, with matching content shown in page previews. It does not search arbitrary disk files, call a model or contact a web service. Imported content becomes searchable when represented as saved pages.
 
 Ask currently reuses the scoped local keyword retrieval from Research: a bounded candidate set is ranked, up to six saved-page passages are supplied to the selected model, and quoted evidence and source versions are checked before returning an answer. This is retrieval-augmented generation, but it is not semantic vector retrieval. Existing embedding storage does not mean this path uses it.
 

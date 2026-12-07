@@ -1,3 +1,4 @@
+import {findSemantic} from '../api/semanticRetrieval';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -5,6 +6,7 @@ import { useState } from 'react';
 import { SearchModal } from '../components/SearchModal';
 import * as ipc from '../api/ipc';
 
+vi.mock('../api/semanticRetrieval',()=>({findSemantic:vi.fn(),openSearchSettings:vi.fn(),cancelSemanticSearch:vi.fn(async()=>{})}));
 vi.mock('../api/ipc', async (original) => ({
   ...await original<typeof ipc>(),
   searchAll: vi.fn(),
@@ -260,4 +262,13 @@ it('reports a failed search separately from no matches and retries the same quer
   expect(ipc.searchAll).toHaveBeenLastCalledWith('architecture');
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(screen.getByRole('textbox', {name: 'Search workspace entities'})).toHaveFocus();
+});
+
+it('keeps ordinary Find model-free and exposes meaning matching only for permitted development personal search',async()=>{
+ vi.stubEnv('VITE_DEV_SEMANTIC_RETRIEVAL','1');vi.stubEnv('VITE_STHIRA_PUBLIC_BETA','');vi.mocked(ipc.searchAll).mockResolvedValue([]);vi.mocked(findSemantic).mockResolvedValue({hits:[{artifact_id:'harbor',title:'Port notes',version:1,content_hash:'qa',excerpt:'The harbor is quiet.'}],semantic_used:false,notice:'Keyword matches. Embedding service unavailable.'});
+ const user=userEvent.setup();const view=render(<SearchModal isOpen onClose={()=>{}} onOpenArtifact={()=>{}} onOpenProject={()=>{}}/>);
+ await user.type(screen.getByRole('textbox',{name:'Search workspace entities'}),'harbor');await waitFor(()=>expect(ipc.searchAll).toHaveBeenCalledWith('harbor'));expect(findSemantic).not.toHaveBeenCalled();
+ await user.click(screen.getByRole('checkbox',{name:/Include meaning/}));expect(await screen.findByText('Port notes')).toBeInTheDocument();expect(screen.getByRole('status')).toHaveTextContent('Embedding service unavailable');
+ view.rerender(<SearchModal isOpen allowWorkspaceAnswers={false} onClose={()=>{}} onOpenArtifact={()=>{}} onOpenProject={()=>{}}/>);expect(screen.queryByRole('checkbox',{name:/Include meaning/})).not.toBeInTheDocument();
+ vi.unstubAllEnvs();
 });

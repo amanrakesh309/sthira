@@ -137,6 +137,9 @@ mod tests {
             "cmd_start_migration_guidance",
             "cmd_seed_demo_workspace",
             "cmd_future_feature",
+            "cmd_semantic_index_status",
+            "cmd_rebuild_semantic_index",
+            "cmd_find_semantic",
         ] {
             assert!(!command_available(true, command), "{command}");
             assert!(command_available(false, command), "development: {command}");
@@ -217,6 +220,9 @@ mod ipc_tests {
             "cmd_seed_demo_workspace",
             "cmd_stream_adaptive_run",
             "cmd_future_feature",
+            "cmd_semantic_index_status",
+            "cmd_rebuild_semantic_index",
+            "cmd_find_semantic",
         ] {
             let error =
                 get_ipc_response(&window, request(command, serde_json::json!({}))).unwrap_err();

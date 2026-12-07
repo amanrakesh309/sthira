@@ -18,7 +18,9 @@ Select **Settings → Home layout** to edit its arrangement in Settings:
   - Use **Show on Home** to hide or reveal a row without losing its saved blocks. Hidden rows remain available during customization.
   - Narrow windows stack two-column rows cleanly while keeping your saved desktop column preference intact.
 
-Any text typed into **Capture and ask** stays intact while you reorder, add, or temporarily hide sections during customization.
+Any text typed into **Capture and ask** stays intact while you reorder, add, or temporarily hide sections during customization. It also survives leaving Home and returning during the same app session. The draft retains its selected workflow, explicit model choices, saved-page scope and web toggle; returning never submits it. Missing saved models or projects remain unavailable rather than silently widening the selection.
+
+Successful submission clears only the matching submitted draft before navigation. Failed saves and newer text entered while an older save finishes remain recoverable. Explicit clearing and vault reset clear the session draft. It is held in app memory, not written into the vault or browser storage, and does not survive app quit or crash.
 
 ## Saving, canceling, and backups
 

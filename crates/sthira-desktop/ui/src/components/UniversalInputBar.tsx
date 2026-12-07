@@ -54,6 +54,11 @@ import type {
 } from '../types/sthira';
 
 export type HomeComposerWorkflow = OperationalMode | 'ask';
+export type HomeComposerContext = {
+  modelIds: Partial<Record<HomeComposerWorkflow, string>>;
+  sourceProjectId: string | null;
+  webSearchEnabled: boolean;
+};
 
 interface UniversalInputBarProps {
   onProjectSelect?: (projectId: string) => void;
@@ -78,7 +83,8 @@ interface UniversalInputBarProps {
   onStartPlan?: (goal: string, projectId?: string | null, templateId?: string | null, modelId?: string | null) => Promise<string | null>;
   initialInputVal?: string;
   initialMode?: HomeComposerWorkflow;
-  onDraftChange?: (val: string, mode: HomeComposerWorkflow) => void;
+  initialContext?: HomeComposerContext;
+  onDraftChange?: (val: string, mode: HomeComposerWorkflow, expectedPreviousText?: string, context?: HomeComposerContext) => void;
 }
 
 export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
@@ -91,23 +97,24 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
   onStartPlan,
   initialInputVal = '',
   initialMode = 'capture',
+  initialContext,
   onDraftChange,
 }) => {
   const workflows = useWorkflowSettings();
-  const sessionModels = useRef<Partial<Record<HomeComposerWorkflow, string>>>({});
+  const sessionModels = useRef<Partial<Record<HomeComposerWorkflow, string>>>({ ...initialContext?.modelIds });
   const [inputVal, setInputVal] = useState(initialInputVal);
   const [currentMode, setCurrentMode] = useState<HomeComposerWorkflow>(isPublicBeta() ? 'capture' : initialMode);
   const [catalog, setCatalog] = useState<ProviderEntry[]>([]);
   const [selectedModel, setSelectedModel] = useState<ProviderModelEntry | null>(null);
   const [openControl, setOpenControl] = useState<'workflow' | 'model' | 'sources' | null>(null);
-  const [sourceProjectId, setSourceProjectId] = useState<string | null>(null);
+  const [sourceProjectId, setSourceProjectId] = useState<string | null>(initialContext?.sourceProjectId ?? null);
   const [answer, setAnswer] = useState<WorkspaceAnswer | null>(null);
   const activeAnswer = useRef<string | null>(null);
   const answerEpoch = useRef(0);
   const [isLoading, setIsLoading] = useState(false);
   const showSubmitSpinner = useDelayedPending(isLoading, 150);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [webSearchEnabled, setWebSearchEnabled] = useState(false);
+  const [webSearchEnabled, setWebSearchEnabled] = useState(initialContext?.webSearchEnabled ?? false);
 
   const modelSearchCapability = selectedModel?.web_search_capability || 'agentic_tool_call';
   const isUnsupported = modelSearchCapability === 'unsupported';
@@ -118,9 +125,18 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
     }
   }, [isUnsupported]);
 
+  const draftContext = (): HomeComposerContext => ({
+    modelIds: { ...sessionModels.current }, sourceProjectId, webSearchEnabled,
+  });
   useEffect(() => {
-    onDraftChange?.(inputVal, currentMode);
-  }, [inputVal, currentMode, onDraftChange]);
+    onDraftChange?.(inputVal, currentMode, undefined, draftContext());
+  }, [inputVal, currentMode, selectedModel?.id, sourceProjectId, webSearchEnabled, openControl, onDraftChange]);
+
+  const clearSubmittedDraft = () => {
+    // Notify before navigation unmounts this view; only clear the submitted basis.
+    onDraftChange?.('', currentMode, inputVal, draftContext());
+    setInputVal('');
+  };
 
   // Results state
   const [structuredPreview, setStructuredPreview] = useState<StructuredPlanPreview | null>(null);
@@ -207,6 +223,8 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
       setCatalog(cat);
       // If no selected model or currently selected model is no longer present, pick default
       setSelectedModel((current) => {
+        const restored = sessionModels.current[currentMode];
+        if (restored) return cat.filter(provider => provider.is_enabled).flatMap(provider => provider.models).find(model => model.id === restored && model.is_enabled) || null;
         if (current) {
           const stillExists = cat.some((p) => p.models.some((m) => m.id === current.id && m.is_enabled));
           if (stillExists) return current;
@@ -282,7 +300,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
         await saveArtifact(newArt.id, content, title, null);
         emitItemCreated(newArt.id);
 
-        setInputVal('');
+        clearSubmittedDraft();
         if (onRefresh) onRefresh();
         if (onOpenArtifact) {
           onOpenArtifact(newArt.id, null);
@@ -298,14 +316,14 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
           null, null, selectedModel?.id, sourceProjectId
         );
         if (!result) throw new Error('Research failed. Your original prompt is still here.');
-        setInputVal('');
+        clearSubmittedDraft();
         if (onRefresh) onRefresh();
       } else if (modeToRun === 'plan' && onStartPlan) {
         // Phase 20: Plan creates a `Plan: <Goal>` draft and streams tokens into it.
         setStatusMsg('Planning...');
         const result = await onStartPlan(trimmed, null, null, selectedModel?.id);
         if (!result) throw new Error('Planning failed. Your original prompt is still here.');
-        setInputVal('');
+        clearSubmittedDraft();
         if (onRefresh) onRefresh();
       } else if (modeToRun === 'plan' || modeToRun === 'research' || modeToRun === 'act') {
         const title = trimmed.replace(/^#*\s*/, '').trim();
@@ -326,7 +344,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
         const newArt = await createPage(null, cleanTitle);
         await saveArtifact(newArt.id, finalContent, cleanTitle, null);
 
-        setInputVal('');
+        clearSubmittedDraft();
         if (onRefresh) onRefresh();
         if (onOpenArtifact) {
           onOpenArtifact(newArt.id, null);
@@ -347,7 +365,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
       const resId = await executePlanAction(action);
       setStatusMsg('Action executed successfully.');
       setStructuredPreview(null);
-      setInputVal('');
+      clearSubmittedDraft();
       if (onRefresh) onRefresh();
 
       if (action.action_type === 'create_project' && onProjectSelect) {
@@ -617,7 +635,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
               type="button"
               onClick={() => {
                 setActivePlan(null);
-                setInputVal('');
+                clearSubmittedDraft();
               }}
               className="px-3 py-1.5 rounded-lg bg-[#282C25] text-white text-xs font-medium hover:opacity-90 transition-opacity"
             >

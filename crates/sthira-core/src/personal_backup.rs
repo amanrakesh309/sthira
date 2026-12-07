@@ -225,6 +225,8 @@ fn schema_inventory(conn: &Connection) -> Result<(), CoreError> {
             && name != "external_events"
             && name != "external_tool_connections"
             && name != "agent_tool_grants"
+            && name != "retrieval_cache"
+            && name != "retrieval_index_state"
             && !name.starts_with("sqlite_")
             && !name.starts_with("artifacts_fts")
         {
@@ -557,7 +559,7 @@ impl PersonalBackup {
         db::migrations::run_migrations(&mut conn)?;
         let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if version != self.payload.schema_version
-            && !(version == 33 && (30..=32).contains(&self.payload.schema_version))
+            && !(version == 34 && (30..=33).contains(&self.payload.schema_version))
         {
             return Err(invalid("This backup needs a Sthira version with the same database schema. No destination was published."));
         }
@@ -1323,7 +1325,7 @@ mod tests {
                 .unwrap()
                 .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
                 .unwrap(),
-            33
+            34
         );
         assert_eq!(
             restored
@@ -1582,5 +1584,27 @@ mod tests {
         backup.restore(&destination, None).unwrap();
         let restored = engine(&destination);
         assert!(restored.tool_connections().unwrap().is_empty());
+    }
+    #[test]
+    fn schema_33_backups_restore_without_derived_cache_or_implicit_embedding_setup() {
+        let root = tempfile::tempdir().unwrap();
+        let e = engine(&root.path().join("source"));
+        let mut backup = e.create_personal_backup(None).unwrap();
+        backup.payload.schema_version = 33;
+        resign(&mut backup);
+        let target = root.path().join("restored");
+        backup.restore(&target, None).unwrap();
+        let restored = engine(&target);
+        assert_eq!(
+            restored
+                .db()
+                .reader()
+                .unwrap()
+                .query_row("SELECT count(*) FROM retrieval_cache", [], |r| r
+                    .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        assert!(!restored.retrieval_enabled());
     }
 }

@@ -576,5 +576,14 @@ pub fn run_migrations(conn: &mut Connection) -> Result<()> {
         tx.execute_batch("PRAGMA user_version=33;")?;
         tx.commit()?;
     }
+    if user_version < 34 {
+        let tx = conn.transaction()?;
+        // Derived, rebuildable personal data. Deliberately excluded from logical backups.
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS retrieval_index_state(singleton INTEGER PRIMARY KEY CHECK(singleton=1), space TEXT, state TEXT NOT NULL, message TEXT NOT NULL, run_id TEXT, updated_at INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS retrieval_cache(id TEXT PRIMARY KEY, artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE, payload TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS retrieval_cache_source ON retrieval_cache(artifact_id);
+            PRAGMA user_version=34;")?;
+        tx.commit()?;
+    }
     Ok(())
 }

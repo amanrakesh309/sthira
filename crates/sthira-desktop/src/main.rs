@@ -60,10 +60,18 @@ fn main() {
     let clock: Arc<dyn Clock> = Arc::new(DesktopClock);
     let model: Arc<dyn sthira_core::ModelProvider> = Arc::new(TieredModelProvider::from_env());
 
-    let engine = Arc::new(
-        Engine::open(&db_path, &vault_path, clock, model)
-            .expect("Failed to initialize Sthira Engine"),
-    );
+    let engine = Arc::new({
+        let engine = Engine::open(&db_path, &vault_path, clock, model)
+            .expect("Failed to initialize Sthira Engine");
+        if sthira_desktop::semantic_retrieval::development_enabled() {
+            sthira_desktop::semantic_retrieval::configure(&engine).unwrap_or_else(|error| {
+                eprintln!("Semantic retrieval: {error}");
+                engine
+            })
+        } else {
+            engine
+        }
+    });
 
     // Strip duplicate models on startup
     let _ = sthira_desktop::clean_duplicate_models_on_startup(&engine);

@@ -21,6 +21,7 @@ mod project_actions;
 pub mod project_outcomes;
 pub mod references;
 pub mod resume;
+pub mod retrieval;
 pub mod reversibility;
 pub mod router;
 pub mod search;
@@ -306,6 +307,7 @@ pub struct SessionEvent {
 
 #[derive(Clone)]
 pub struct Engine {
+    retrieval: Option<Arc<retrieval::index::RetrievalRuntime>>,
     db: db::Db,
     vault_dir: PathBuf,
     clock: Arc<dyn Clock>,
@@ -402,6 +404,7 @@ impl Engine {
             let now_ms = clock.now_ms();
             if recover {
                 let tx = writer.transaction()?;
+                tx.execute("UPDATE retrieval_index_state SET state='interrupted',message='Index rebuild interrupted. Retry when ready; saved pages are unchanged.',updated_at=?1 WHERE state='running'", [now_ms])?;
                 tx.execute("UPDATE plan_tasks SET status='interrupted',payload=json_set(payload,'$.status','interrupted','$.error','The app stopped before Plan finished. Your draft was kept. Retry when ready.','$.revision',json_extract(payload,'$.revision')+1,'$.updated_at',?1),updated_at=?1 WHERE status='running'", [now_ms])?;
                 tx.execute("UPDATE document_conversation_turns SET error='The app stopped before this request finished. Send a follow-up to continue.',proposal_state='dismissed' WHERE reply IS NULL AND id IN (SELECT document_turn_id FROM agent_runs WHERE status IN ('queued','running'))",[])?;
                 tx.execute("UPDATE agent_runs SET revision=revision+1,status='interrupted',error='The app stopped before this run finished. Start a new run to continue.',progress_stage='interrupted',progress_message='Interrupted when the app stopped. Start a new run to continue.',updated_at=?1 WHERE status IN ('queued','running')", [now_ms])?;
@@ -424,6 +427,7 @@ impl Engine {
             credentials::Credentials::new(&writer, db.path(), credential_store)?
         };
         let engine = Self {
+            retrieval: None,
             db,
             vault_dir,
             clock,
@@ -493,6 +497,18 @@ impl Engine {
             model,
             ..self.clone()
         }
+    }
+
+    /// Explicit runtime opt-in. No persisted configuration can enable inference by itself.
+    pub fn with_retrieval(&self, backend: Arc<dyn retrieval::index::EmbeddingBackend>) -> Self {
+        Self {
+            retrieval: Some(Arc::new(retrieval::index::RetrievalRuntime::new(backend))),
+            ..self.clone()
+        }
+    }
+
+    pub fn retrieval_enabled(&self) -> bool {
+        self.retrieval.is_some()
     }
 
     pub fn model(&self) -> &Arc<dyn ModelProvider> {

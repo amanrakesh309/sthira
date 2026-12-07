@@ -30,6 +30,10 @@ pub struct WorkspaceAnswer {
     pub claims: Vec<AnswerClaim>,
     pub sources: Vec<AnswerSource>,
     pub insufficient_evidence: bool,
+    #[serde(default)]
+    pub semantic_used: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retrieval_notice: Option<String>,
 }
 fn invalid(message: &str) -> CoreError {
     CoreError::InvariantViolation(message.into())
@@ -56,43 +60,66 @@ pub async fn answer_workspace(
             ));
         }
     }
-    let hits = search_local_vault_excluding_scoped(engine, question, 6, None, project_id)?;
-    let keywords = crate::engines::research_engine::inquiry_keywords(question);
-    let mut sources = Vec::new();
-    for (id, _, _) in hits {
-        let page = engine.get_artifact(&id)?;
-        if page.deleted_at.is_some() || page.is_unfinished_draft {
-            continue;
-        }
-        // Retain a bounded passage near the first matching line, rather than always
-        // showing the beginning of a long page. Offsets count Unicode characters.
-        let lines: Vec<&str> = page.content_md.lines().collect();
-        let line = lines
-            .iter()
-            .position(|line| {
-                keywords
-                    .iter()
-                    .any(|word| line.to_lowercase().contains(word))
+    let mut semantic_used = false;
+    let mut retrieval_notice = None;
+    let sources = if engine.retrieval_enabled() {
+        let retrieved =
+            crate::retrieval::index::retrieve(engine, question, project_id, None, 6).await?;
+        semantic_used = retrieved.semantic_used;
+        retrieval_notice = retrieved.notice;
+        retrieved
+            .hits
+            .into_iter()
+            .map(|p| AnswerSource {
+                artifact_id: p.artifact_id,
+                title: p.title,
+                version: p.version,
+                content_hash: p.content_hash,
+                excerpt: p.excerpt,
             })
-            .unwrap_or(0);
-        let excerpt = lines[line.saturating_sub(2)..]
-            .join("\n")
-            .chars()
-            .take(4000)
-            .collect::<String>();
-        sources.push(AnswerSource {
-            artifact_id: page.id,
-            title: page.title.unwrap_or_else(|| "Untitled".into()),
-            version: page.version,
-            content_hash: page.content_hash,
-            excerpt,
-        });
-    }
+            .collect::<Vec<_>>()
+    } else {
+        let hits = search_local_vault_excluding_scoped(engine, question, 6, None, project_id)?;
+        let keywords = crate::engines::research_engine::inquiry_keywords(question);
+        let mut sources = Vec::new();
+        for (id, _, _) in hits {
+            let page = engine.get_artifact(&id)?;
+            if page.deleted_at.is_some() || page.is_unfinished_draft {
+                continue;
+            }
+            // Retain a bounded passage near the first matching line, rather than always
+            // showing the beginning of a long page. Offsets count Unicode characters.
+            let lines: Vec<&str> = page.content_md.lines().collect();
+            let line = lines
+                .iter()
+                .position(|line| {
+                    keywords
+                        .iter()
+                        .any(|word| line.to_lowercase().contains(word))
+                })
+                .unwrap_or(0);
+            let excerpt = lines[line.saturating_sub(2)..]
+                .join("\n")
+                .chars()
+                .take(4000)
+                .collect::<String>();
+            sources.push(AnswerSource {
+                artifact_id: page.id,
+                title: page.title.unwrap_or_else(|| "Untitled".into()),
+                version: page.version,
+                content_hash: page.content_hash,
+                excerpt,
+            });
+        }
+        sources
+    };
     if sources.is_empty() {
         return Ok(WorkspaceAnswer {
             claims: vec![],
             sources,
             insufficient_evidence: true,
+            semantic_used,
+            retrieval_notice,
         });
     }
     let input = serde_json::json!({"question": question, "sources":sources.iter().enumerate().map(|(i,s)|serde_json::json!({"source_index":i+1,"title":s.title,"excerpt":s.excerpt})).collect::<Vec<_>>()});
@@ -130,7 +157,7 @@ pub async fn answer_workspace(
     // deletion, scope changes, or restore while the model was working.
     let reader = engine.db().reader()?;
     for source in &sources {
-        let valid: bool = reader.query_row("SELECT EXISTS(SELECT 1 FROM artifacts a WHERE a.id=?1 AND a.version=?2 AND a.content_hash=?3 AND a.deleted_at IS NULL AND (?4 IS NULL OR EXISTS(SELECT 1 FROM project_artifacts pa WHERE pa.artifact_id=a.id AND pa.project_id=?4 AND pa.detached_at IS NULL) AND EXISTS(SELECT 1 FROM projects p WHERE p.id=?4 AND p.deleted_at IS NULL)))", rusqlite::params![source.artifact_id, source.version, source.content_hash, project_id], |r|r.get(0))?;
+        let valid: bool = reader.query_row("SELECT EXISTS(SELECT 1 FROM artifacts a WHERE a.id=?1 AND a.version=?2 AND a.content_hash=?3 AND a.deleted_at IS NULL AND a.is_unfinished_draft=0 AND (?4 IS NULL OR EXISTS(SELECT 1 FROM project_artifacts pa WHERE pa.artifact_id=a.id AND pa.project_id=?4 AND pa.detached_at IS NULL) AND EXISTS(SELECT 1 FROM projects p WHERE p.id=?4 AND p.deleted_at IS NULL)))", rusqlite::params![source.artifact_id, source.version, source.content_hash, project_id], |r|r.get(0))?;
         if !valid {
             return Err(invalid("Source evidence changed while answering. Ask again to use the current saved pages."));
         }
@@ -139,5 +166,7 @@ pub async fn answer_workspace(
         claims: answer.claims,
         sources,
         insufficient_evidence: answer.insufficient_evidence,
+        semantic_used,
+        retrieval_notice,
     })
 }

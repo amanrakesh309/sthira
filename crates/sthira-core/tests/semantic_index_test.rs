@@ -1,0 +1,303 @@
+//! Engine integration uses synthetic embeddings; it does not certify model relevance.
+use async_trait::async_trait;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex,
+};
+use sthira_core::{
+    llm::CancellationToken,
+    retrieval::{
+        index::{index_status, rebuild_index, retrieve, EmbeddingBackend},
+        EmbeddingSpace,
+    },
+    ArtifactType, Authorship, CoreError, Engine,
+};
+use sthira_testkit::{DeterministicFakeModel, FakeClock};
+struct Embeddings {
+    calls: Mutex<Vec<String>>,
+    fail: AtomicBool,
+}
+#[async_trait]
+impl EmbeddingBackend for Embeddings {
+    async fn space(&self) -> Result<EmbeddingSpace, CoreError> {
+        EmbeddingSpace::new("qa", "synthetic", "digest-v1", 2)
+    }
+    async fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, CoreError> {
+        self.calls.lock().unwrap().extend_from_slice(texts);
+        if self.fail.load(Ordering::SeqCst) {
+            return Err(CoreError::Model("QA embeddings offline".into()));
+        }
+        Ok(texts
+            .iter()
+            .map(|s| {
+                if s.contains("harbor") || s.contains("ship") {
+                    vec![1., 0.]
+                } else {
+                    vec![0., 1.]
+                }
+            })
+            .collect())
+    }
+}
+fn setup() -> (tempfile::TempDir, Engine, Arc<Embeddings>) {
+    let t = tempfile::tempdir().unwrap();
+    let e = Engine::open(
+        t.path().join("qa.db"),
+        t.path().join("vault"),
+        Arc::new(FakeClock::new(1700000000000)),
+        Arc::new(DeterministicFakeModel::new("qa")),
+    )
+    .unwrap();
+    let b = Arc::new(Embeddings {
+        calls: Mutex::new(vec![]),
+        fail: AtomicBool::new(false),
+    });
+    (t, e.with_retrieval(b.clone()), b)
+}
+fn page(e: &Engine, title: &str, body: &str) -> String {
+    e.create_artifact(
+        ArtifactType::Note,
+        Authorship::User,
+        Some(title),
+        body,
+        None,
+    )
+    .unwrap()
+    .id
+}
+#[tokio::test]
+async fn semantic_passages_are_persistent_exact_and_rebuilds_reuse_current_chunks() {
+    let (_t, e, b) = setup();
+    let id = page(&e, "Port", "The harbor has a quiet dock.");
+    assert_eq!(index_status(&e).unwrap().indexed_pages, 0);
+    rebuild_index(&e, &CancellationToken::new()).await.unwrap();
+    let calls = b.calls.lock().unwrap().len();
+    rebuild_index(&e, &CancellationToken::new()).await.unwrap();
+    assert_eq!(b.calls.lock().unwrap().len(), calls);
+    let r = retrieve(&e, "ship", None, None, 6).await.unwrap();
+    assert!(r.semantic_used);
+    assert_eq!(r.hits[0].artifact_id, id);
+    assert_eq!(r.hits[0].excerpt, "The harbor has a quiet dock.");
+    let reopened = Engine::attach(
+        e.db().path(),
+        e.vault_dir(),
+        Arc::new(FakeClock::new(1700000000000)),
+        Arc::new(DeterministicFakeModel::new("qa")),
+    )
+    .unwrap()
+    .with_retrieval(b);
+    assert_eq!(index_status(&reopened).unwrap().indexed_pages, 1);
+    assert_eq!(
+        retrieve(&reopened, "ship", None, None, 6)
+            .await
+            .unwrap()
+            .hits[0]
+            .artifact_id,
+        id
+    );
+}
+#[tokio::test]
+async fn failure_and_cancel_retain_the_last_index_and_never_change_sources() {
+    let (_t, e, b) = setup();
+    let id = page(&e, "Port", "The harbor has a quiet dock.");
+    let before = e.get_artifact(&id).unwrap();
+    rebuild_index(&e, &CancellationToken::new()).await.unwrap();
+    page(&e, "Other", "A newly saved sentence.");
+    b.fail.store(true, Ordering::SeqCst);
+    assert!(rebuild_index(&e, &CancellationToken::new()).await.is_err());
+    let status = index_status(&e).unwrap();
+    assert_eq!(status.state, "failed");
+    assert_eq!(status.indexed_pages, 1);
+    let token = CancellationToken::new();
+    token.cancel();
+    assert!(rebuild_index(&e, &token).await.is_err());
+    assert_eq!(index_status(&e).unwrap().state, "cancelled");
+    let after = e.get_artifact(&id).unwrap();
+    assert_eq!(before.version, after.version);
+    assert_eq!(before.content_md, after.content_md);
+    let fallback = retrieve(&e, "harbor", None, None, 6).await.unwrap();
+    assert!(!fallback.semantic_used);
+    assert!(fallback.notice.is_some());
+    assert_eq!(fallback.hits[0].artifact_id, id);
+}
+#[tokio::test]
+async fn scope_and_stale_draft_checks_precede_query_embedding_and_context() {
+    let (_t, e, b) = setup();
+    let a = page(&e, "Port", "The harbor has a quiet dock.");
+    let secret = page(&e, "Private", "A confidential private sentence.");
+    let p = e.create_project("QA scope", None).unwrap();
+    e.attach_artifact(&p.id, &a, "user_explicit", None).unwrap();
+    rebuild_index(&e, &CancellationToken::new()).await.unwrap();
+    b.calls.lock().unwrap().clear();
+    let r = retrieve(&e, "ship", Some(&p.id), None, 6).await.unwrap();
+    assert_eq!(r.hits.len(), 1);
+    assert_ne!(r.hits[0].artifact_id, secret);
+    assert_eq!(*b.calls.lock().unwrap(), vec!["ship"]);
+    e.set_artifact_unfinished_draft(&a, true).unwrap();
+    b.calls.lock().unwrap().clear();
+    let r = retrieve(&e, "ship", Some(&p.id), None, 6).await.unwrap();
+    assert!(r.hits.is_empty());
+    assert!(b.calls.lock().unwrap().is_empty());
+    assert!(retrieve(&e, "ship", Some("missing"), None, 6)
+        .await
+        .is_err());
+}
+
+#[tokio::test]
+async fn backups_exclude_derived_vectors_and_restore_saved_content_without_enabling_inference() {
+    let (t, e, _b) = setup();
+    let id = page(&e, "Port", "The harbor has a quiet dock.");
+    rebuild_index(&e, &CancellationToken::new()).await.unwrap();
+    let backup = e.create_personal_backup(None).unwrap();
+    let bytes = String::from_utf8(backup.bytes().unwrap()).unwrap();
+    assert!(!bytes.contains("retrieval_cache"));
+    assert!(!bytes.contains("digest-v1"));
+    let target = t.path().join("restored");
+    backup.restore(&target, None).unwrap();
+    let restored = Engine::open(
+        target.join("sthira.db"),
+        &target,
+        Arc::new(FakeClock::new(1700000000000)),
+        Arc::new(DeterministicFakeModel::new("qa")),
+    )
+    .unwrap();
+    assert_eq!(
+        restored.get_artifact(&id).unwrap().content_md,
+        "The harbor has a quiet dock."
+    );
+    let status = index_status(&restored).unwrap();
+    assert_eq!(status.indexed_pages, 0);
+    assert!(!status.enabled);
+}
+
+struct Held {
+    started: tokio::sync::Notify,
+    release: tokio::sync::Notify,
+}
+#[async_trait]
+impl EmbeddingBackend for Held {
+    async fn space(&self) -> Result<EmbeddingSpace, CoreError> {
+        EmbeddingSpace::new("qa", "synthetic", "digest-v1", 2)
+    }
+    async fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, CoreError> {
+        self.started.notify_one();
+        self.release.notified().await;
+        Ok(vec![vec![1., 0.]; texts.len()])
+    }
+}
+#[tokio::test]
+async fn cancellation_during_embedding_is_durable() {
+    let (_t, e, _) = setup();
+    page(&e, "Port", "The harbor has a quiet dock.");
+    let backend = Arc::new(Held {
+        started: tokio::sync::Notify::new(),
+        release: tokio::sync::Notify::new(),
+    });
+    let e = e.with_retrieval(backend.clone());
+    let token = CancellationToken::new();
+    let worker = {
+        let e = e.clone();
+        let token = token.clone();
+        tokio::spawn(async move { rebuild_index(&e, &token).await })
+    };
+    backend.started.notified().await;
+    assert_eq!(index_status(&e).unwrap().state, "running");
+    token.cancel();
+    assert!(worker.await.unwrap().is_err());
+    assert_eq!(index_status(&e).unwrap().state, "cancelled");
+    assert_eq!(index_status(&e).unwrap().chunks, 0);
+}
+
+struct Answer;
+#[async_trait]
+impl sthira_core::ModelProvider for Answer {
+    fn id(&self) -> &str {
+        "qa-answer"
+    }
+    fn locality(&self) -> sthira_core::Locality {
+        sthira_core::Locality::Local
+    }
+    async fn embed(&self, _: &[String]) -> Result<Vec<Vec<f32>>, CoreError> {
+        panic!("generation models must not embed")
+    }
+    async fn generate_json(
+        &self,
+        schema: &serde_json::Value,
+        _: &str,
+        user: &str,
+    ) -> Result<String, CoreError> {
+        if schema.to_string().contains("AnswerClaim") {
+            let input: serde_json::Value = serde_json::from_str(user).unwrap();
+            let quote = input["sources"][0]["excerpt"].as_str().unwrap();
+            Ok(serde_json::json!({"claims":[{"text":"Saved port evidence.","source_index":1,"quote":quote}],"insufficient_evidence":false}).to_string())
+        } else {
+            Ok(serde_json::json!({"synthesis":"The saved evidence describes a harbor.","contradictions_and_evolution":[],"open_questions":[]}).to_string())
+        }
+    }
+}
+#[tokio::test]
+async fn ask_and_local_research_share_semantic_passages_and_preserve_source_links() {
+    let (_t, e, _) = setup();
+    let id = page(&e, "Port", "The harbor has a quiet dock.");
+    rebuild_index(&e, &CancellationToken::new()).await.unwrap();
+    let e = e.with_model(Arc::new(Answer));
+    let answer = sthira_core::workspace_answers::answer_workspace(&e, "ship", None)
+        .await
+        .unwrap();
+    assert!(!answer.insufficient_evidence);
+    assert_eq!(answer.sources[0].artifact_id, id);
+    assert_eq!(answer.claims[0].quote, "The harbor has a quiet dock.");
+    use sthira_core::engines::research_engine::{execute_research, WebSearchMode};
+    let research = execute_research(
+        &e,
+        "ship",
+        WebSearchMode::LocalVaultOnly,
+        None,
+        "none",
+        6,
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(research.matching_vault_artifacts, vec![id.clone()]);
+    assert!(research
+        .synthesized_markdown
+        .contains(&format!("sthira://artifact/{id}")));
+    assert_eq!(research.external_sources_count, 0);
+}
+
+#[tokio::test]
+async fn reset_and_source_changes_during_embedding_cannot_publish_stale_cache() {
+    for reset in [false, true] {
+        let (_t, e, _) = setup();
+        let id = page(&e, "Port", "The harbor has a quiet dock.");
+        let backend = Arc::new(Held {
+            started: tokio::sync::Notify::new(),
+            release: tokio::sync::Notify::new(),
+        });
+        let e = e.with_retrieval(backend.clone());
+        let worker = {
+            let e = e.clone();
+            tokio::spawn(async move { rebuild_index(&e, &CancellationToken::new()).await })
+        };
+        backend.started.notified().await;
+        if reset {
+            e.db()
+                .writer()
+                .execute_batch("DELETE FROM retrieval_cache; DELETE FROM retrieval_index_state;")
+                .unwrap();
+        } else {
+            e.set_artifact_unfinished_draft(&id, true).unwrap();
+        }
+        backend.release.notify_one();
+        assert!(worker.await.unwrap().is_err());
+        let status = index_status(&e).unwrap();
+        assert_eq!(status.chunks, 0);
+        if reset {
+            assert_eq!(status.state, "not_built");
+            assert!(status.run_id.is_none());
+        } else {
+            assert_eq!(status.state, "failed");
+        }
+    }
+}

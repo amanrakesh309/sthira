@@ -22,7 +22,7 @@ import { getDocumentConversation } from './api/conversation';
 import { getSynthesisTemplate } from './api/synthesisTemplates';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { HomeView } from './components/HomeView';
+import { HomeView, type HomeComposerDraft } from './components/HomeView';
 import { FocusView } from './components/FocusView';
 import { CanvasView } from './components/CanvasView';
 import { LeftSidebar } from './components/LeftSidebar';
@@ -82,6 +82,7 @@ const WorkspaceApp: React.FC = () => {
   const workflows = useWorkflowSettings();
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('models');
   const [settingsTabRequest, setSettingsTabRequest] = useState(0);
+  const homeComposerDraft = useRef<HomeComposerDraft>({ text: '', mode: 'capture' });
   useEffect(() => {
     const open = (event: Event) => {
       setSettingsSection((event as CustomEvent<SettingsSection>).detail || 'workflows');
@@ -93,6 +94,7 @@ const WorkspaceApp: React.FC = () => {
   }, []);
   useEffect(() => {
     const onVaultReset = () => {
+      homeComposerDraft.current = { text: '', mode: 'capture' };
       setFirstUseOpen(false);
       setTaskCenterOpen(false);setAgentRunToOpen(null);
       navigating.current = false;
@@ -963,6 +965,7 @@ const WorkspaceApp: React.FC = () => {
         })}/>
         {currentView === 'home' && (
           <HomeView
+            composerDraftRef={homeComposerDraft}
             registerBeforeLeave={registerBeforeLeave}
             onOpenObjectCollection={handleOpenObjectCollection}
             homeState={homeState}

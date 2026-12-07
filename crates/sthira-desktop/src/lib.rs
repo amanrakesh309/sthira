@@ -25,6 +25,7 @@ pub mod resume;
 pub mod resume_pack;
 pub mod scheduler;
 pub mod seed;
+pub mod semantic_retrieval;
 mod shared_agents;
 pub mod shared_drafts;
 pub mod shared_memory;
@@ -310,6 +311,10 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
             commands::cmd_clear_vault_data,
             commands::cmd_seed_demo_workspace,
             commands::cmd_search_all,
+            semantic_retrieval::cmd_semantic_index_status,
+            semantic_retrieval::cmd_rebuild_semantic_index,
+            semantic_retrieval::cmd_stop_semantic_index,
+            semantic_retrieval::cmd_find_semantic,
             local_search::cmd_local_search_status,
             local_search::cmd_rebuild_local_search_index,
             commands::cmd_synthesize_and_create_research,

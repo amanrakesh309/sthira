@@ -16,7 +16,7 @@ vi.mock('../context/AgentTasksContext',()=>({useAgentTasks:()=>({tasks:[],loadin
 vi.mock('../hooks/useWorkflowSettings',()=>({useWorkflowSettings:()=>({settings:{...defaultWorkflowSettings(),agent:{enabled:state.enabled,model_id:'m',templates_enabled:false}},loading:false,error:null})}));
 const saved:AgentRun={id:'run-a',goal:'Review my reading',project_id:'project-a',workspace_memory:false,model_id:'m',model_name:'Chosen model',provider_id:'p',provider_name:'Configured provider',status:'completed',summary:'No changes applied.',handoff:'Check the unresolved question.',error:null,created_at:1000,updated_at:1000,steps:[]};
 beforeEach(()=>{vi.clearAllMocks();state.enabled=true;state.taskRevision=0;vi.mocked(api.listAgentRuns).mockResolvedValue([]);vi.mocked(api.createAgentRun).mockResolvedValue({...saved,status:'queued'});vi.mocked(api.executeAgentRun).mockResolvedValue(saved);vi.mocked(api.getAgentRun).mockResolvedValue(saved);});
-afterEach(cleanup);
+afterEach(()=>{cleanup();vi.unstubAllEnvs();});
 it('paginates saved goals and opens the activity details with the mouse and keyboard', async () => {
   const run: AgentRun = { ...saved, steps: [{
     id: 'read-a', sequence: 1, action: { type: 'read_page', artifact_id: 'source-a' }, state: 'done',
@@ -55,7 +55,7 @@ it('keeps the goal editable with honest setup when the agent workflow is disable
 it('dispatches the chosen scope and model, then shows the saved result and handoff',async()=>{
   const user=userEvent.setup();render(<AgentView onOpenArtifact={vi.fn()}/>);
   await screen.findByRole('option',{name:'Reading journal'});await user.type(screen.getByRole('textbox',{name:'Agent goal'}),'Review my reading');await user.selectOptions(screen.getByRole('combobox',{name:'Agent scope'}),'project-a');await user.click(screen.getByRole('button',{name:'Start working'}));
-  await waitFor(()=>expect(api.createAgentRun).toHaveBeenCalledWith({goal:'Review my reading',project_id:'project-a',workspace_memory:false,model_id:'m',allow_web:false,research_template_mode:'inherit',research_template_id:null,plan_template_mode:'inherit',plan_template_id:null}, []));
+  await waitFor(()=>expect(api.createAgentRun).toHaveBeenCalledWith({goal:'Review my reading',project_id:'project-a',workspace_memory:false,model_id:'m',allow_web:false,research_template_mode:'inherit',research_template_id:null,plan_template_mode:'inherit',plan_template_id:null}, [],true));
   expect(await screen.findByRole('region',{name:'Agent result'})).toHaveTextContent('No changes applied.');expect(screen.getByRole('region',{name:'Saved handoff'})).toHaveTextContent('Check the unresolved question.');
 });
 it('retains a failed start and guards the unsent goal against navigation',async()=>{
@@ -192,4 +192,47 @@ it('shows the preset title in saved history while retaining the complete goal fo
   expect(within(history).getByRole('button', {name:goal.replace(/\s+/g, ' ')})).not.toHaveTextContent('Review the saved pages');
   await user.click(screen.getByText('Goal & setup'));
   expect(screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === goal)).toBeInTheDocument();
+});
+
+
+it('offers an explicit read-only mode and preserves its failed-start draft',async()=>{
+ vi.stubEnv('DEV',true);vi.stubEnv('VITE_DEV_AGENT_PRESETS','1');
+ const user=userEvent.setup();vi.mocked(api.createAgentRun).mockRejectedValue(new Error('QA unavailable provider'));
+ render(<AgentView onOpenArtifact={vi.fn()}/>);await screen.findByRole('option',{name:'Reading journal'});
+ const permission=screen.getByRole('combobox',{name:'Agent permission'});expect(permission).toHaveValue('proposals');
+ await user.selectOptions(permission,'read-only');await user.type(screen.getByRole('textbox',{name:'Agent goal'}),'Review without proposals');
+ await user.click(screen.getByRole('button',{name:'Start working'}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('QA unavailable provider');
+ expect(permission).toHaveValue('read-only');expect(screen.getByRole('textbox',{name:'Agent goal'})).toHaveValue('Review without proposals');
+ expect(api.createAgentRun).toHaveBeenCalledWith(expect.objectContaining({allow_web:false,research_template_mode:'none',research_template_id:null,plan_template_mode:'none',plan_template_id:null}),[],false);
+});
+
+it('response presets suggest read-only mode but a proposal preset never widens it silently',async()=>{
+ vi.stubEnv('DEV',true);vi.stubEnv('VITE_DEV_AGENT_PRESETS','1');
+ try {
+  const user=userEvent.setup();render(<AgentView onOpenArtifact={vi.fn()}/>);await screen.findByRole('option',{name:'Reading journal'});
+  await user.click(screen.getByRole('button',{name:'Browse presets'}));await user.click(screen.getByRole('button',{name:/Weekly project review/}));await user.click(screen.getByRole('button',{name:'Use this preset'}));
+  expect(screen.getByRole('combobox',{name:'Agent permission'})).toHaveValue('read-only');
+  expect(api.createAgentRun).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button',{name:'Browse presets'}));await user.click(screen.getByRole('button',{name:/Plan from saved notes/}));await user.click(screen.getByRole('button',{name:'Use this preset'}));
+  await user.click(screen.getByRole('button',{name:'Cancel'}));
+  expect(screen.getByRole('combobox',{name:'Agent permission'})).toHaveValue('read-only');
+  expect((screen.getByRole('textbox',{name:'Agent goal'}) as HTMLTextAreaElement).value).toContain('Weekly project review');
+  await user.click(screen.getByRole('button',{name:'Use this preset'}));await user.click(screen.getByRole('button',{name:'Replace goal'}));
+  expect(screen.getByRole('combobox',{name:'Agent permission'})).toHaveValue('read-only');
+  expect((screen.getByRole('textbox',{name:'Agent goal'}) as HTMLTextAreaElement).value).toContain('Plan from saved notes');
+ } finally {vi.unstubAllEnvs();}
+});
+
+
+it('places a rejected retry beside its preserved input instead of above the scrolled view',async()=>{
+ vi.mocked(api.getAgentRun).mockResolvedValue({...saved,status:'cancelled',allow_edits:false});
+ vi.mocked(api.followUpAgentRun).mockRejectedValue(new Error('The selected model is unavailable.'));
+ const user=userEvent.setup();render(<AgentView initialRunId="run-a" onOpenArtifact={vi.fn()}/>);
+ const draft=await screen.findByRole('textbox',{name:'Follow-up message'});await user.type(draft,'Keep this recovery draft');
+ await user.click(screen.getByRole('button',{name:'Send follow-up'}));const alert=await screen.findByRole('alert');
+ expect(draft).toHaveValue('Keep this recovery draft');
+ const form=draft.closest('form')!;expect(form).toContainElement(alert);
+ expect(draft).toHaveAttribute('aria-describedby',alert.id);
+ await user.click(screen.getByRole('button',{name:'Clear follow-up'}));expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });

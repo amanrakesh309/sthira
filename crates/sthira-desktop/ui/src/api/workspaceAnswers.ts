@@ -2,6 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { isTauri } from './ipc';
 export interface WorkspaceAnswer {
   model_name: string;
+  semantic_used?: boolean;
+  retrieval_notice?: string | null;
   claims: { text: string; source_index: number; quote: string }[];
   sources: { artifact_id: string; title: string; version: number; content_hash: string; excerpt: string }[];
   insufficient_evidence: boolean;

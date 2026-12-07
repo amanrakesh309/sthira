@@ -1488,6 +1488,8 @@ pub fn handle_clear_vault_data(engine: &Engine) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM object_instances;", [])
             .map_err(|e| e.to_string())?;
+        tx.execute_batch("DELETE FROM retrieval_cache; DELETE FROM retrieval_index_state;")
+            .map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM chunks;", [])
             .map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM artifact_embeddings;", [])

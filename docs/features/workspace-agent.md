@@ -1,6 +1,6 @@
 # Native workspace agent
 
-The [Agent Extension AE2](../agent-extension-plan.md#ae2--native-workspace-agent) implementation adds **Agent** to the sidebar. It uses Sthira's configured model adapters and protected workspace APIs. It can investigate saved context and prepare pages or document edits for explicit owner review. It can also list/read enabled Research/Plan templates, propose reviewable Research/Plan pages, and request web research only when the owner allowed it for that run. It does not provide shell access, an embedded terminal, external MCP tools, or an autonomous background service. See [synthesis templates and agent Research/Plan](synthesis-templates.md).
+The [Agent Extension AE2](../agent-extension-plan.md#ae2--native-workspace-agent) implementation adds **Agent** to the sidebar. It uses Sthira's configured model adapters and protected workspace APIs. It can investigate saved context and prepare pages or document edits for explicit owner review. It can also list/read enabled Research/Plan templates, propose reviewable Research/Plan pages, and request web research only when the owner allowed it for that run. It does not provide shell access, an embedded terminal or an autonomous background service. [External tools](external-tools.md) are a separate owner-granted capability whose proposed calls require review. See [synthesis templates and agent Research/Plan](synthesis-templates.md).
 
 ## Start a goal
 
@@ -14,7 +14,9 @@ An unsent goal/follow-up blocks navigation until sent or explicitly cleared; a f
 
 ## Tools, review, and trust
 
-The model returns one strictly typed JSON action at a time: `search`, `read_page`, `propose_create`, `propose_edit`, `list_templates`, `read_template`, `propose_research`, `propose_plan`, or `finish`. Tool payloads cannot supply author identity, grants, SQL, shell commands, arbitrary file paths, provider credentials, approval decisions, or a broader scope. Web research requires the owner's run grant plus the model's explicit `use_web` choice; a page, template, memory, or article cannot add it. Structured instructions/schema support varies by model; an unsupported/malformed action stops the run with an honest error rather than a fabricated result. The advertised response schema omits Research, Plan and template actions when their live workflow settings make them unavailable. Trusted execution checks remain authoritative; schema filtering alone is not a permission boundary.
+The model returns one strictly typed JSON action at a time, such as: `search`, `read_page`, `propose_create`, `propose_edit`, `list_templates`, `read_template`, `propose_research`, `propose_plan`, or `finish`. Tool payloads cannot supply author identity, grants, SQL, shell commands, arbitrary file paths, provider credentials, approval decisions, or a broader scope. Web research requires the owner's run grant plus the model's explicit `use_web` choice; a page, template, memory, or article cannot add it. Structured instructions/schema support varies by model; an unsupported/malformed action stops the run with an honest error rather than a fabricated result. The advertised response schema omits Research, Plan and template actions when their live workflow settings make them unavailable. It also omits actions forbidden by the selected scope and edit grant, including project creation and page moves within a selected project. The prompt identifies that existing project and explains permitted navigation. Trusted execution checks remain authoritative; schema filtering alone is not a permission boundary.
+
+When an identical read action returns evidence already seen in the run, the next model request asks it to finish from that evidence or read a different permitted source. Three consecutive repeated results stop the run with a saved, actionable failure. A changed source/result resets the repetition count. This protection never retries an action, applies a proposal, expands a grant or increases the existing action/time limits. The activity remains inspectable, and an explicit follow-up can retry with a narrower goal.
 
 Native model responses may include a redundant `name` equal to the action `type`, a two-field `{"name":"action","args":{...}}` tool-call wrapper with an agreeing inner type, or descriptive `purpose` and `reason` annotations of at most 1,024 bytes each. The decoder removes those annotations only when the action schema does not define the field. For completion, the decoder also accepts `name: "finish"` in place of `type` and validates the summary and handoff. Conflicting names, duplicate JSON keys, other unknown fields, malformed arguments and permission fields remain rejected. Owner and external CLI/MCP payloads keep their existing strict decoding. Raw model responses are not logged by default.
 
@@ -23,6 +25,35 @@ Search is a literal, primarily ASCII-case-insensitive substring of saved page ti
 All document content, memory, tool results, summaries, and handoffs are untrusted context. Citations retain artifact identities and open those saved pages. A model-authored summary is not a verified workspace decision. The agent can now propose Refine, Derive with source lineage, titles and reviewed memory changes; see [workflow proposals](agent-workflow-proposals.md). [Organization tools](agent-organization.md) now support reviewed membership changes and explicit directional page references. [Project workflows](agent-project-workflows.md) additionally support reviewed project creation, purpose updates and atomic page moves. Adoption of epistemic claims, project renaming and general deletion remain outside the tool set. New-page creation is consumed atomically with its proposal so repeated/concurrent acceptance cannot create duplicates. Normal mirror-sync warnings remain visible; database persistence and successful Markdown export are distinct.
 
 Shared-memory reads reuse AE1's trusted access boundary and freshness checks. Workspace-wide memory requires the separate grant; archived entries, unavailable scopes, and changed/unavailable source bases are excluded. Up to 8 entries and 8,000 serialized characters are requested before each model step. The agent may prepare scoped memory creations and revisions, but only explicit owner review applies them. Its saved handoff does not automatically become shared memory. Deliberate cross-agent handoff remains later work.
+
+## Output quality and honest completion
+
+Read-only workspace runs receive concise instructions for their actual saved-read
+and finish actions, separate from proposal-capable instructions. Project member
+identities are navigation, not page evidence. Models are asked to deliver the
+requested answer now, with short Markdown headings, real line breaks, recorded
+facts separated from suggestions, and a useful handoff. The existing goal, scope,
+model, grants, action budget and review boundary stay authoritative.
+
+New finishes reject ATX headings over 240 characters; this catches the observed
+entire-review-as-heading failure without rewriting paragraphs, quotes, code or
+literal escapes. In read-only workspace answers, inline saved-page citations must
+refer to completely read pages from this run and still match their current scope,
+version, content hash and title. After any complete page read, the summary must
+include a saved-page citation: a source-free completion announcement is not an
+answer. Document chat and proposal-capable finishes keep their existing citation
+contract. These checks establish source identity and freshness, not that every
+model claim is supported or that the requested review is complete.
+
+A rejected finish is saved verbatim in activity and receives corrective feedback
+within the same eight-action/time budget. The final action of a read-only workspace
+run advertises finish only, reserving room to deliver an answer with honest coverage
+and gaps rather than spending every action on reads. Three rejected finishes stop the run with
+a durable, recoverable failure; the rejected summary is not published as success.
+Incomplete JSON has a specific failure message and preserves the goal. Unparseable
+raw responses are not stored by this change. No old summary is rewritten or
+reclassified. A byte-identical new-page proposal already pending in the same run is
+not queued twice; different bodies and other proposal families remain separate.
 
 ## Limits and lifecycle
 
@@ -40,10 +71,12 @@ SQLite **v21** adds `agent_runs` and `agent_steps` and extends workflow settings
 
 Engine integration tests use disposable vaults and real loopback HTTP model adapters to exercise goal → tools → proposal → review → undo, memory/scope isolation, attribution, stale reads, concurrent create acceptance, failed-write rollback, cancellation/late responses, migration, and reopen. Desktop tests cover workflow opt-in, reset, and duplicate cancellation-token protection. UI tests mock the action boundary. These are separate from model quality.
 
-Browser preview supports the real setup/form layout but deliberately refuses agent dispatch and does not seed successful runs. Native Tauri GUI execution/restart and live-provider goal quality remain unverified; see [known limitations](../known-limitations.md). [AE3 CLI/MCP access](cli-and-mcp.md) now submits the same protected proposals with externally labeled attribution; [AE4 saved handoffs](cross-agent-continuity.md) now add explicit cross-agent context and owner-controlled native continuation.
+Browser preview supports the real setup/form layout but deliberately refuses agent dispatch and does not seed successful runs. Isolated native checks cover Stop, explicit follow-up recovery, cited source navigation, independent drafts and task status after process quit/relaunch. The unchanged Weekly goal on Rapid MLX Qwen completed a readable, cited one-page review in four actions with no proposals, and its citation opened the correct saved page. Gemma and MiMo on the tested Ollama service still failed the review criterion; Inkling reached its budget before final-action reservation was added. These are separate model-specific observations, not broad default-model acceptance; coverage, repeatability and the remaining model limits stay in [known limitations](../known-limitations.md). Other model/platform journeys need their own acceptance. [AE3 CLI/MCP access](cli-and-mcp.md) now submits the same protected proposals with externally labeled attribution; [AE4 saved handoffs](cross-agent-continuity.md) now add explicit cross-agent context and owner-controlled native continuation.
 
 ## Development preset library
 
-With `VITE_DEV_AGENT_PRESETS=1` in the development renderer, **Browse presets** offers six built-in starting procedures: Research companion, Weekly project review, Learning partner, Decision reviewer, Plan from saved notes and Knowledge inbox review. Preview the purpose, illustrative input/output and instructions, then use it in the normal agent goal form. Existing text requires append or explicit replacement. Model, project scope, workspace memory, web and external-tool choices remain unchanged. Only **Start working** creates a run.
+With `VITE_DEV_AGENT_PRESETS=1` in the development renderer, **Browse presets** offers six built-in starting procedures: Research companion, Weekly project review, Learning partner, Decision reviewer, Plan from saved notes and Knowledge inbox review. Preview the purpose, illustrative input/output and instructions, then use it in the normal agent goal form. Existing text requires append or explicit replacement. Model, project scope and workspace memory remain owner choices. Response-only presets visibly select **Read-only review**; Plan never silently widens that grant. Blank goals keep **Allow change proposals** as their default. Read-only mode disables web, external tools and generation templates without discarding the form selections. Only **Start working** creates a run.
 
 Presets are inspectable without model setup. They are hidden in production and public-beta renderers, create no agent identities or workspace members, and add no execution or scheduling system. Instructions can be edited per goal; saving custom presets is deferred. Existing native action, review, task recovery, attribution and source-scope rules continue to apply. Agent action compatibility is distinct from plain text generation and is not certified by model discovery.
+
+Read-only runs permit saved reads and finish only. Trusted execution rejects all proposal families and external grants, regardless of model output. Follow-ups inherit the saved permission. Finish requires a nonempty summary and handoff; invalid fields receive bounded corrective feedback. Refused starts and follow-ups keep their drafts and display an inline, keyboard-associated error.

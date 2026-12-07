@@ -1,3 +1,5 @@
+import {findSemantic,openSearchSettings,cancelSemanticSearch} from '../api/semanticRetrieval';
+import {semanticRetrievalEnabled} from '../releaseProfile';
 import { openWorkflowSettings } from '../api/workflowSettings';
 import { WorkspaceAnswersPanel } from './WorkspaceAnswersPanel';
 import { isPublicBeta } from '../releaseProfile';
@@ -31,6 +33,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   const resumeAsk=useRef(false);
   useEffect(()=>{const reset=()=>{setAskDraft('');resumeAsk.current=false;setMode('find');setQuery('');setResults([]);};window.addEventListener('sthira:vault-reset',reset);return()=>window.removeEventListener('sthira:vault-reset',reset);},[]);
   const [mode, setMode] = useState<'find' | 'ask'>('find');
+  const [meaning,setMeaning]=useState(false),[retrievalNotice,setRetrievalNotice]=useState('');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResultItem[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -65,6 +68,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       setMode(resumeAsk.current&&!isPublicBeta()&&allowWorkspaceAnswers?'ask':'find');
       resumeAsk.current=false;
       setQuery('');
+      setMeaning(false);setRetrievalNotice('');
       setResults([]);
       setSelectedIndex(-1);
       inputRef.current?.focus();
@@ -100,14 +104,18 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     if (!isOpen || mode !== 'find') return;
 
     let cancelled = false;
-    setResults([]); setSelectedIndex(-1); setSearchError(false);
+    const semanticRequest=`retrieval:query:${crypto.randomUUID()}`;
+    setResults([]); setSelectedIndex(-1); setSearchError(false);setRetrievalNotice('');
     setIsSearching(!!query.trim());
     const timer = setTimeout(async () => {
       if (query.trim()) {
         setIsSearching(true);
         try {
-          const res = await searchAll(query);
+          const semantic=meaning&&semanticRetrievalEnabled()&&allowWorkspaceAnswers;
+          const matches=semantic?await findSemantic(query,semanticRequest):null;
+          const res=matches?matches.hits.map(p=>({id:p.artifact_id,title:p.title,kind:'document',excerpt:p.excerpt,project_id:null})):await searchAll(query);
           if(cancelled)return;
+          setRetrievalNotice(matches?.notice||'');
           setResults(res);
           setSelectedIndex(res.length > 0 ? 0 : -1);
         } catch (err) {
@@ -122,10 +130,10 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         setResults([]);
         setSelectedIndex(-1);
       }
-    }, 150);
+    }, meaning?500:150);
 
-    return () => { cancelled=true; clearTimeout(timer); };
-  }, [query, isOpen, retry, mode]);
+    return () => { cancelled=true; clearTimeout(timer); if(meaning)void cancelSemanticSearch(semanticRequest).catch(()=>{}); };
+  }, [query, isOpen, retry, mode,meaning,allowWorkspaceAnswers]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -180,6 +188,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         {mode === 'ask' && !isPublicBeta() && allowWorkspaceAnswers ? <><div className="workspace-answer-header"><h2>Saved-page answers</h2><button type="button" className="workspace-search-close" aria-label="Close search" onClick={handleClose}><X size={18} aria-hidden="true" /></button></div><WorkspaceAnswersPanel initialQuestion={askDraft} onQuestionChange={setAskDraft} onOpenSettings={()=>{resumeAsk.current=true;handleClose();openWorkflowSettings();}} onOpenArtifact={id => { navigatedRef.current = true; onOpenArtifact(id); handleClose(); }} /></> : <>
         {/* Search Input Row */}
         <div className="workspace-search-input-row">
+          <div className="workspace-search-field">
           <Search className="w-4 h-4 text-[var(--sthira-text-muted)] mr-3 shrink-0" />
           <input
             ref={inputRef}
@@ -209,6 +218,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
               <X className="w-3.5 h-3.5" />
             </button>
           )}
+          </div>
           <button
             type="button"
             aria-label="Close search"
@@ -218,6 +228,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             <kbd>Esc</kbd>
           </button>
         </div>
+
+        {semanticRetrievalEnabled()&&allowWorkspaceAnswers&&<div className="workspace-search-modes workspace-search-meaning"><label><input type="checkbox" checked={meaning} onChange={e=>setMeaning(e.target.checked)}/> Include meaning in page content <span className="workspace-search-ai-label">AI</span></label><button type="button" onClick={()=>{handleClose();openSearchSettings();}}>Search status</button></div>}
+        {retrievalNotice&&<p role="status" className="workspace-answer-attribution workspace-search-retrieval-notice">{retrievalNotice}</p>}
 
         {/* Results List */}
         <div

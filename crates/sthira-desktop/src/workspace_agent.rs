@@ -27,6 +27,7 @@ pub fn cmd_create_agent_run(
     state: State<'_, AppState>,
     mut goal: AgentGoal,
     tool_connection_ids: Option<Vec<String>>,
+    allow_edits: Option<bool>,
 ) -> Result<AgentRun, String> {
     goal.model_id =
         crate::workflow_settings::workflow_model(&state.engine, "agent", Some(goal.model_id))?
@@ -44,7 +45,7 @@ pub fn cmd_create_agent_run(
     }
     let run = state
         .engine
-        .create_agent_run(goal)
+        .create_agent_run_with_edit_permission(goal, allow_edits.unwrap_or(true))
         .map_err(|e| e.to_string())?;
     if let Err(failure) = state
         .engine
@@ -97,6 +98,13 @@ pub fn cmd_list_agent_tasks(state: State<'_, AppState>) -> Result<Vec<serde_json
         .map_err(|e| e.to_string())?;
     for task in state.engine.list_plan_tasks().map_err(|e| e.to_string())? {
         tasks.push(serde_json::json!({"id":task.id,"kind":"plan","thread_id":task.id,"parent_run_id":null,"goal":task.goal,"document_id":task.document_id,"project_id":task.project_id,"model_name":task.model_name,"provider_name":task.provider_name,"status":task.status,"error":task.error,"updated_at":task.updated_at,"revision":task.revision,"attempt":task.attempt,"preview_md":task.preview_md}));
+    }
+    if crate::semantic_retrieval::development_enabled() {
+        if let Ok(status) = crate::semantic_retrieval::status(&state.engine) {
+            if status.run_id.is_some() {
+                tasks.push(serde_json::json!({"id":"retrieval:index","kind":"retrieval","thread_id":"retrieval:index","parent_run_id":null,"goal":"Rebuild semantic search index","document_id":null,"project_id":null,"model_name":status.indexed_model.unwrap_or_else(||"Configured embedding model".into()),"provider_name":"Local search data","status":if status.state=="ready"{"completed"}else{&status.state},"error":if matches!(status.state.as_str(),"failed"|"cancelled"|"interrupted"){Some(status.message)}else{None},"updated_at":status.updated_at,"revision":status.updated_at}));
+            }
+        }
     }
     tasks.sort_by(|a, b| {
         let active =
