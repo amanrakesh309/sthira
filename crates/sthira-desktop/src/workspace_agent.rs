@@ -1,5 +1,8 @@
 use crate::AppState;
-use sthira_core::workspace_agent::{AgentGoal, AgentRun};
+use sthira_core::{
+    agent_presets::AgentPresetSelection,
+    workspace_agent::{AgentGoal, AgentRun},
+};
 use tauri::State;
 
 /// Native tasks own their engine/token, independently of the invoking view.
@@ -28,7 +31,11 @@ pub fn cmd_create_agent_run(
     mut goal: AgentGoal,
     tool_connection_ids: Option<Vec<String>>,
     allow_edits: Option<bool>,
+    preset_selection: Option<AgentPresetSelection>,
 ) -> Result<AgentRun, String> {
+    if preset_selection.is_some() {
+        crate::agent_presets::prepare(&state.engine)?;
+    }
     goal.model_id =
         crate::workflow_settings::workflow_model(&state.engine, "agent", Some(goal.model_id))?
             .ok_or("Choose a model.")?;
@@ -42,6 +49,17 @@ pub fn cmd_create_agent_run(
                     .into(),
             );
         }
+    }
+    if let Some(selection) = preset_selection {
+        return state
+            .engine
+            .create_agent_run_with_preset(
+                goal,
+                allow_edits.unwrap_or(true),
+                &tool_connection_ids.unwrap_or_default(),
+                &selection,
+            )
+            .map_err(|e| e.to_string());
     }
     let run = state
         .engine

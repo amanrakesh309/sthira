@@ -140,6 +140,12 @@ mod tests {
             "cmd_semantic_index_status",
             "cmd_rebuild_semantic_index",
             "cmd_find_semantic",
+            "cmd_list_agent_presets",
+            "cmd_create_agent_preset",
+            "cmd_update_agent_preset",
+            "cmd_duplicate_agent_preset",
+            "cmd_set_agent_preset_archived",
+            "cmd_get_agent_run_preset_receipt",
         ] {
             assert!(!command_available(true, command), "{command}");
             assert!(command_available(false, command), "development: {command}");
@@ -223,6 +229,12 @@ mod ipc_tests {
             "cmd_semantic_index_status",
             "cmd_rebuild_semantic_index",
             "cmd_find_semantic",
+            "cmd_list_agent_presets",
+            "cmd_create_agent_preset",
+            "cmd_update_agent_preset",
+            "cmd_duplicate_agent_preset",
+            "cmd_set_agent_preset_archived",
+            "cmd_get_agent_run_preset_receipt",
         ] {
             let error =
                 get_ipc_response(&window, request(command, serde_json::json!({}))).unwrap_err();

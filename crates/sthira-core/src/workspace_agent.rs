@@ -503,6 +503,25 @@ impl Engine {
         }
         self.insert_agent_run(goal, None, None, allow_edits, None)
     }
+    pub fn create_agent_run_with_preset(
+        &self,
+        goal: AgentGoal,
+        allow_edits: bool,
+        tool_ids: &[String],
+        selection: &crate::agent_presets::AgentPresetSelection,
+    ) -> Result<AgentRun, CoreError> {
+        if !allow_edits && goal.allow_web {
+            return Err(error("Read-only reviews cannot grant web research. Turn web research off or choose change proposals."));
+        }
+        self.insert_agent_run_impl(
+            goal,
+            None,
+            None,
+            allow_edits,
+            None,
+            Some((selection, tool_ids)),
+        )
+    }
     pub fn create_document_agent_run(
         &self,
         input: DocumentAgentGoal,
@@ -563,11 +582,22 @@ impl Engine {
     }
     fn insert_agent_run(
         &self,
+        goal: AgentGoal,
+        parent: Option<AgentRun>,
+        document: Option<&str>,
+        allow_edits: bool,
+        continuation: Option<&handoffs::ContinueHandoff>,
+    ) -> Result<AgentRun, CoreError> {
+        self.insert_agent_run_impl(goal, parent, document, allow_edits, continuation, None)
+    }
+    fn insert_agent_run_impl(
+        &self,
         mut goal: AgentGoal,
         parent: Option<AgentRun>,
         document: Option<&str>,
         allow_edits: bool,
         continuation: Option<&handoffs::ContinueHandoff>,
+        preset: Option<(&crate::agent_presets::AgentPresetSelection, &[String])>,
     ) -> Result<AgentRun, CoreError> {
         // Unused generation settings remain paused in the form, not requirements
         // or template grants on a read-only workspace run or its follow-ups.
@@ -598,6 +628,15 @@ impl Engine {
         let workflow = if document.is_some() { "chat" } else { "agent" };
         let mut writer = self.db().writer();
         let tx = writer.transaction()?;
+        // Recheck the selected revision in the same transaction as all run writes.
+        // Follow-ups keep the original frozen basis even if the live preset changes.
+        let preset_basis = if let Some((selection, _)) = preset {
+            Some(crate::agent_presets::selected(&tx, selection)?)
+        } else if let Some(parent_id) = parent_id {
+            crate::agent_presets::receipt(&tx, parent_id)?.map(|receipt| receipt.preset)
+        } else {
+            None
+        };
         scope_live(&tx, goal.project_id.as_deref())?;
         let enabled: bool = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM workflow_settings WHERE workflow=?1 AND enabled=1)",
@@ -665,8 +704,14 @@ impl Engine {
         if let Some(parent) = parent_id {
             tx.execute("INSERT INTO agent_tool_grants(run_id,connection_id,revision) SELECT ?1,connection_id,revision FROM agent_tool_grants WHERE run_id=?2",params![id,parent])?;
         }
+        if let Some((_, tool_ids)) = preset {
+            crate::agent_tools::grant_run_tools_tx(&tx, &id, tool_ids)?;
+        }
         if let Some(request) = continuation {
             handoffs::claim_continuation(self, &tx, &id, request, now)?;
+        }
+        if let Some(preset_basis) = preset_basis {
+            crate::agent_presets::record_receipt(&tx, &id, &preset_basis, now)?;
         }
         tx.commit()?;
         drop(writer);

@@ -6,6 +6,20 @@ The managed download uses a pinned model revision and SHA-256, checks size befor
 
 Page dictation records or chooses audio, transcribes locally, then offers review and explicit insertion. Home dictation uses the direct-to-composer flow below. Audio is never sent to the model-download host or an AI provider. Opening setup never records. English is the initial language; other model/language choices will follow demand. The new setup is development-only pending beta review.
 
+## Language and signal limits
+
+The managed base.en pack is English-only, and the embedded desktop decoder explicitly
+selects English. Hindi and mixed Hindi/English speech are not supported recognition
+paths. Choosing a multilingual local file alone does not change that decoder setting.
+The owner chose to keep English-only for now: [WI4a multilingual speech selection](../workspace-intelligence-plan.md)
+is deferred, and no multilingual QA model download is authorized.
+
+Signal preparation uses bounded checks for sustained varying audio, not validated
+voice activity detection or a guarantee that audible sound contains speech. Silence,
+constant device offset, short clicks and known non-speech placeholders need honest
+failure states. Quiet boundary handling has source-free and real-model English fixture
+checks, but those do not certify microphone recognition or general noise rejection.
+
 ## Floating page dictation
 
 The owner-approved page flow requires a development renderer with
@@ -106,18 +120,27 @@ sentence; a nonempty ambient transcript is not accuracy evidence. The earlier br
 native fixture finished before transcription Stop could be activated, so that
 Home-specific cancellation assertion was not a native pass.
 
-Fresh component regressions cover the simplified Home toggle, measured input level,
+Component regressions cover the simplified Home toggle, measured input level,
 automatic captured-cursor insertion, selected-word preservation, stale-result recovery,
-late cancellation, retry, reset, unmount and the newer-typing caret guard. Current
-native 900×768 light/dark checks exercise the inline recording/Stop controls, Cancel,
-no-speech failure with the draft retained, guarded navigation and direct composer
-output retained after navigation. The participated microphone run returned inaccurate
-words; recognition quality is not accepted. Capture had already completed when the
-requested Stop was inspected, so manual Stop during that spoken run and actual cap
-timing are not verified. A separate short native capture exercised the same Stop
-button and honest no-speech failure. Native stale-result recovery, model-failure retry,
-transcription Stop and reduced-motion execution remain separate from component or
-source coverage. Earlier page and Home-review results are not direct-flow evidence.
+late cancellation, retry, reset, unmount and the newer-typing caret guard. Native
+900×768 light/dark checks exercise the inline recording/Stop controls, Cancel,
+no-speech failure/retry with the original draft retained, guarded navigation and
+direct composer output retained after navigation.
+
+The repaired signal preparation has source-free checks and real-model English
+fixtures, including a quiet-leading-word fixture recognized by the final native QA
+binary. On that binary, page transcription Stop and missing-model failure/retry
+preserve the page and review drafts. Home preparation/active recording cancellation,
+manual Stop and no-speech Retry retain the composer draft. One participated English
+microphone transcript was confirmed by the owner; the words were added at the captured
+cursor without replacing the original text or submitting it. Recording had already
+ended when that spoken result was inspected; manual Stop was exercised separately.
+This establishes one bounded English capture/inference/insertion journey, not general
+verbatim accuracy. Hindi/mixed-language recognition remains outside the current
+English-only configuration. Native Home stale-result recovery,
+model-failure retry, transcription Stop and reduced-motion execution remain separate
+from component or source coverage. Earlier page and Home-review results are not
+direct-flow evidence.
 
 All test data, speech models and temporary evidence stay outside owner vaults. The
 owner approved page and Home speech flows; provider defaults, other host integrations

@@ -355,35 +355,9 @@ impl Engine {
         Ok(())
     }
     pub fn grant_run_tools(&self, run_id: &str, ids: &[String]) -> Result<(), CoreError> {
-        if ids.len() > 4 {
-            return Err(error("Choose at most four tool connections per run."));
-        }
         let mut writer = self.db().writer();
         let tx = writer.transaction()?;
-        let eligible:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM agent_runs WHERE id=?1 AND status='queued' AND document_id IS NULL)",[run_id],|r|r.get(0))?;
-        if !eligible {
-            return Err(error("Tool grants belong to a new workspace-agent run."));
-        }
-        let allow_edits: bool = tx.query_row(
-            "SELECT allow_edits FROM agent_runs WHERE id=?1",
-            [run_id],
-            |row| row.get(0),
-        )?;
-        if !ids.is_empty() && !allow_edits {
-            return Err(error("Read-only reviews cannot grant external tools."));
-        }
-        for id in ids {
-            let version: Option<i64> = tx
-                .query_row(
-                    "SELECT revision FROM external_tool_connections WHERE id=?1 AND enabled=1",
-                    [id],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            let version =
-                version.ok_or_else(|| error("A tool connection was removed or revoked."))?;
-            tx.execute("INSERT OR IGNORE INTO agent_tool_grants(run_id,connection_id,revision) VALUES(?1,?2,?3)",params![run_id,id,version])?;
-        }
+        grant_run_tools_tx(&tx, run_id, ids)?;
         tx.commit()?;
         Ok(())
     }
@@ -399,6 +373,50 @@ impl Engine {
         }
         Ok(result)
     }
+}
+
+/// Shares the caller's transaction so selected-preset creation cannot leave a partial run.
+pub(crate) fn grant_run_tools_tx(
+    conn: &rusqlite::Connection,
+    run_id: &str,
+    ids: &[String],
+) -> Result<(), CoreError> {
+    if ids.len() > 4 {
+        return Err(error("Choose at most four tool connections per run."));
+    }
+    if conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM agent_run_preset_receipts WHERE run_id=?1)",
+        [run_id],
+        |r| r.get::<_, bool>(0),
+    )? {
+        return Err(error(
+            "This preset run already has a saved setup. Start a new run to change tool grants.",
+        ));
+    }
+    let eligible:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM agent_runs WHERE id=?1 AND status='queued' AND document_id IS NULL)",[run_id],|r|r.get(0))?;
+    if !eligible {
+        return Err(error("Tool grants belong to a new workspace-agent run."));
+    }
+    let allow_edits: bool = conn.query_row(
+        "SELECT allow_edits FROM agent_runs WHERE id=?1",
+        [run_id],
+        |row| row.get(0),
+    )?;
+    if !ids.is_empty() && !allow_edits {
+        return Err(error("Read-only reviews cannot grant external tools."));
+    }
+    for id in ids {
+        let version: Option<i64> = conn
+            .query_row(
+                "SELECT revision FROM external_tool_connections WHERE id=?1 AND enabled=1",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let version = version.ok_or_else(|| error("A tool connection was removed or revoked."))?;
+        conn.execute("INSERT OR IGNORE INTO agent_tool_grants(run_id,connection_id,revision) VALUES(?1,?2,?3)",params![run_id,id,version])?;
+    }
+    Ok(())
 }
 
 pub(crate) fn proposal(

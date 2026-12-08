@@ -1,3 +1,4 @@
+pub mod agent_presets;
 pub mod agent_tools;
 pub mod conversation;
 pub mod credentials;

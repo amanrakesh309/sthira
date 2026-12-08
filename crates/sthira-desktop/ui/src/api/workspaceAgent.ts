@@ -1,3 +1,4 @@
+import type {AgentPresetRecord,AgentPresetSelection} from './agentPresets';
 import { invoke } from '@tauri-apps/api/core';
 import { isTauri } from './ipc';
 export interface AgentGoal {
@@ -21,7 +22,7 @@ function native<T>(command:string,args?:Record<string,unknown>):Promise<T> {
 }
 export const listAgentRuns = () => isTauri ? native<AgentRun[]>('cmd_list_agent_runs') : Promise.resolve([]);
 export const getAgentRun = (id:string) => native<AgentRun>('cmd_get_agent_run',{id});
-export const createAgentRun = (goal:AgentGoal,toolConnectionIds:string[]=[],allowEdits=true) => changed(native<AgentRun>('cmd_create_agent_run',{goal,toolConnectionIds,allowEdits}));
+export const createAgentRun = (goal:AgentGoal,toolConnectionIds:string[]=[],allowEdits=true,presetSelection?:AgentPresetSelection) => changed(native<AgentRun>('cmd_create_agent_run',{goal,toolConnectionIds,allowEdits,...(presetSelection?{presetSelection}:{})}));
 export const executeAgentRun = (id:string) => changed(native<AgentRun>('cmd_execute_agent_run',{id}));
 export const cancelAgentRun = (id:string) => changed(native<AgentRun>('cmd_cancel_agent_run',{id}));
 export const reviewAgentStep = (runId:string,stepId:string,apply:boolean,title?:string) => changed(native<AgentRun>('cmd_review_agent_step',{runId,stepId,apply,title:title||null}));
@@ -40,3 +41,10 @@ export function openAgentTasks(){window.dispatchEvent(new Event(OPEN_AGENT_TASKS
 export const isOrganizationProposal=(action:AgentAction)=>action.type==='propose_membership'||action.type==='propose_connection';
 
 export const isProjectProposal=(action:AgentAction)=>['propose_project_create','propose_project_purpose','propose_move'].includes(action.type);
+
+/** Immutable dispatch provenance. Stored suggestions are not executable grants. */
+export interface AgentRunPresetReceipt {
+  runId:string; preset:AgentPresetRecord; goal:string; createdAt:number;
+  setup:{modelId:string;modelName:string;providerId:string;providerName:string;projectId:string|null;workspaceMemory:boolean;allowEdits:boolean;allowWeb:boolean;researchTemplateMode:string;researchTemplateId:string|null;planTemplateMode:string;planTemplateId:string|null;toolConnections:{id:string;revision:number}[]};
+}
+export const getAgentRunPresetReceipt=(runId:string):Promise<AgentRunPresetReceipt|null>=>isTauri?native<AgentRunPresetReceipt|null>('cmd_get_agent_run_preset_receipt',{runId}):Promise.resolve(null);

@@ -1,5 +1,6 @@
 mod account_sign_in;
 pub mod agent_connections;
+pub mod agent_presets;
 pub mod ai_setup;
 pub mod capability_readiness;
 pub mod close_requests;
@@ -251,6 +252,12 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
             migration::cmd_get_migration,
             migration::cmd_cancel_migration,
             migration::cmd_rollback_migration,
+            agent_presets::cmd_list_agent_presets,
+            agent_presets::cmd_create_agent_preset,
+            agent_presets::cmd_update_agent_preset,
+            agent_presets::cmd_duplicate_agent_preset,
+            agent_presets::cmd_set_agent_preset_archived,
+            agent_presets::cmd_get_agent_run_preset_receipt,
             workspace_agent::cmd_create_agent_run,
             workspace_agent::cmd_list_handoff_connections,
             workspace_agent::cmd_list_agent_handoffs,

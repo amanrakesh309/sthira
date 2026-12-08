@@ -585,5 +585,11 @@ pub fn run_migrations(conn: &mut Connection) -> Result<()> {
             PRAGMA user_version=34;")?;
         tx.commit()?;
     }
+    if user_version < 35 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(include_str!("agent_presets.sql"))?;
+        tx.execute_batch("PRAGMA user_version=35;")?;
+        tx.commit()?;
+    }
     Ok(())
 }

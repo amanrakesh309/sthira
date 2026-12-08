@@ -73,8 +73,9 @@ No step installs models, enables a workflow or schedule, or changes owner data b
 
 The owner approved the additive plan, gate 1 Agent changes, the WI1 read-only/finish
 follow-up, gate 2 retrieval integration, and the narrow gate 3 source-free capability
-panel. Broader setup changes and gates 4–6 still require separate approval before their
-existing-workflow connections change. Model downloads and default-provider
+panel. Further setup, speech-host, skills/packs and scheduling changes require separate
+approval before their existing-workflow connections change; the approved WI5a personal
+preset scope follows speech verification. Model downloads and default-provider
 changes were not included in the retrieval approval. The later request to fix Agent output
 quality reopens WI1 only. The owner separately approved session-only Home draft
 retention after native QA exposed navigation loss. The owner has now requested real
@@ -84,7 +85,7 @@ The current relevance/excerpt and larger-corpus/source-change follow-up is also 
 The owner separately approved the guarded development-only refresh of an explicitly
 reopened active source after native QA reproduced a stale citation target.
 Additional setup/role-selection, speech-host, library-execution and scheduling changes
-still need concrete approval before integration.
+outside the explicitly approved scopes still need concrete approval before integration.
 
 1. **Agent execution:** approve scope-aware action advertising, bounded repeated-read
    recovery and navigation guidance. Keep existing grants, eight-action/time bounds,
@@ -97,8 +98,9 @@ still need concrete approval before integration.
    defaults, silently download weights, or grant network/tool access.
 4. **Speech hosts:** approve changes to existing dictation/recording/insertion or
    Home inputs. A new host never submits a prompt or creates a page automatically.
-5. **Library execution:** approve connecting saved presets/skills/packs to existing
-   setup and installation actions. Passive authoring does not confer execution grants.
+5. **Library execution:** WI5a editable personal presets are approved after speech
+   verification, within the contract below. Connecting skills/packs still needs separate
+   approval. Passive authoring does not confer execution grants.
 6. **Schedules and release:** approve any scheduler behavior change, schedule enabling,
    public release or replacement of a published artifact. Certificate/account actions
    require the owner; secrets are not pasted into documentation or chat.
@@ -333,27 +335,65 @@ scope, adds successful transcripts directly at the captured cursor, never submit
 guards navigation while dictation or recovery is active. Current component checks cover direct insertion, actual sample-level feedback,
 late results and caret safety. Isolated native checks cover the inline toggle, Cancel,
 no-speech retention, navigation guard and direct output retained after navigation.
-Recognition was inaccurate, and additional native recovery/motion/platform acceptance
-remains open. Earlier Home-review results do not certify the revised direct flow.
+An earlier microphone run returned inaccurate words; the final bounded English check
+was owner-confirmed without replacing or submitting the original draft. General
+recognition quality and additional native recovery/motion/platform acceptance remain
+open. Earlier Home-review results do not certify the revised direct flow.
+
+### WI4a — Multilingual speech selection — deferred by owner
+
+The owner chose to keep this increment English-only. Do not implement English / Hindi /
+Auto selection or download the proposed QA multilingual small model. Preserve the
+current English pack, configured model, defaults and approved Home/page speech flows.
+
+The existing Choose local model option remains available for compatible local files,
+but selecting a multilingual model alone does not enable another language: the current
+embedded decoder still requests English. Do not imply Hindi/Auto support or silently
+translate, substitute models or download weights. A future language-selection/decoder
+change needs a separate demand-led approval and actual native quality acceptance.
 
 ## WI5 — Personal presets, skills and workflow packs
 
-### WI5a — Saved personal presets
+### WI5a — Editable personal Agent presets — implemented in development, native authoring checked
 
-Add a separate versioned preset domain/storage seam; passive page templates remain
-separate. Reuse the existing six built-ins as read-only examples and the existing goal
-form for execution after gate 5 approval. Store purpose, instructions, optional model
-reference, source selection, skills and proposed allowed tools. Stored preferences
-never grant access, enable a workflow or silently replace unavailable dependencies.
+The owner-approved personal preset increment reuses the existing library and goal
+form. The six built-ins remain read-only with Duplicate only; personal presets support
+New, Edit, Duplicate, Archive and Restore. Session drafts survive Cancel and failed
+saves with explicit Resume/Discard controls; stale revisions never overwrite saved
+work. Native seeding adds missing IDs only and never updates an existing same-ID row.
+Keep AI presets separate from human workspace members and passive page templates.
 
-Support create/edit/duplicate/archive with stale-write rejection, builtin duplication,
-bounded text and inspectable instructions. Snapshot effective instructions/settings
-at dispatch; later edits affect future runs only. Preserve existing goal text through
-append/replace/cancel. Keep AI presets separate from human workspace members.
+Name, purpose and instructions are required; illustrative outcomes, examples and setup
+notes are optional. Optional model, project/source and requested-tool references remain
+explicitly remembered setup suggestions with honest availability labels. Using
+instructions preserves the current model, sources and grants, keeps append/replace/
+cancel, and can narrow permissions without enabling proposals. Save, preview and
+selection never run an agent, change defaults or grant access. Formal skills, packs
+and schedules remain separate increments.
 
-Tests: disposable storage/migration/reopen, stale edits, builtin/owner edit preservation,
-missing model/source/tool, active-run snapshots, no execution on save/preview, and native
-authoring with no provider configured. Public-beta/production experiment gates remain.
+An explicit Start validates the selected revision and saves an immutable run receipt:
+preset identity/version/instructions, effective final goal and actual resolved setup,
+without credentials. Later edits or archival cannot rewrite saved runs or pending
+proposals. Follow-ups retain the original preset basis; existing runs remain valid
+without a receipt. Reuse the current executor and review controls.
+
+Separate preset/run-receipt storage is included in schema-35 personal backups, with
+supported schema 30–34 restore compatibility when those tables are absent. Historical
+tool IDs/revisions are provenance and never restore executable grants. Preserve
+checksum, column/domain, credential and destination-publication checks. Authoring requires both
+`VITE_DEV_AGENT_PRESETS=1` in the renderer and `STHIRA_DEV_AGENT_PRESETS=1` in native
+debug; production/public-beta remain excluded.
+
+Bounded isolated native macOS checks verify provider-free create/edit/duplicate/
+archive/restore, retained failed/cancelled drafts, guarded navigation and explicit
+stale-revision Reload recovery. Cancel in the Use confirmation retains the goal and permission choice; Append
+retains existing goal words, model, scope and memory while adding instructions and
+narrowing to Read-only review.
+These actions dispatch no Agent run. Saved revisions, archive state and unique
+built-ins survive full native quit/relaunch. Selected light/dark 900×768 states and
+Tab/Escape are checked. Immutable receipt and current/legacy backup assertions remain
+engine-layer evidence; live-provider preset runs remain unverified. Preserve these
+verification boundaries, existing workflows and owner vaults.
 
 ### WI5b — Explicit skills
 
@@ -550,9 +590,10 @@ vaults and model defaults remain untouched.
 
 The requested page-host speech and microphone checks are now exercised within the
 bounded WI4 scope above. Keep recognition quality and untested device/permission paths
-visible. Next prepare the concrete saved-personal-preset increment under gate 5, then
-explicit skills/workflow packs, schedules and a fresh review DMG. The approved floating
-page flow remains behind the development flag. The simpler Home direct-insertion flow
+visible. WI5a native authoring and reopen checks are complete within their isolated
+scope; live-provider preset runs remain unverified. Next prepare the explicit skills
+increment, then workflow packs, schedules and a fresh review DMG under their approval
+gates. The approved floating page flow remains behind the development flag. The simpler Home direct-insertion flow
 has bounded component and native checks; recognition, native recovery and
 accessibility acceptance remain open. Further speech hosts or workflow changes
 require gate 4 approval.

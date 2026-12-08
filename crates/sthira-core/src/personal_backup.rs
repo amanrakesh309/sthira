@@ -74,6 +74,8 @@ const TABLES: &[&str] = &[
     "project_outcomes",
     "outcome_lineage",
     "plan_tasks",
+    "agent_presets",
+    "agent_run_preset_receipts",
 ];
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -344,6 +346,8 @@ impl PersonalBackup {
                 (self.payload.schema_version != 30
                     || !matches!(*name, "project_outcomes" | "outcome_lineage"))
                     && (self.payload.schema_version >= 33 || *name != "plan_tasks")
+                    && (self.payload.schema_version >= 35
+                        || !matches!(*name, "agent_presets" | "agent_run_preset_receipts"))
             })
             .collect();
         if names.len() != self.payload.tables.len() || names != expected {
@@ -559,7 +563,7 @@ impl PersonalBackup {
         db::migrations::run_migrations(&mut conn)?;
         let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if version != self.payload.schema_version
-            && !(version == 34 && (30..=33).contains(&self.payload.schema_version))
+            && !(version == 35 && (30..=34).contains(&self.payload.schema_version))
         {
             return Err(invalid("This backup needs a Sthira version with the same database schema. No destination was published."));
         }
@@ -600,6 +604,8 @@ impl PersonalBackup {
                 if (self.payload.schema_version == 30
                     && matches!(*name, "project_outcomes" | "outcome_lineage"))
                     || (self.payload.schema_version < 33 && *name == "plan_tasks")
+                    || (self.payload.schema_version < 35
+                        && matches!(*name, "agent_presets" | "agent_run_preset_receipts"))
                 {
                     continue;
                 }
@@ -629,6 +635,7 @@ impl PersonalBackup {
                 statement.execute(rusqlite::params_from_iter(values)).map_err(|_|invalid("The personal backup contains invalid database records. No destination was published."))?;
             }
         }
+        crate::agent_presets::validate_stored(&tx)?;
         if let Some(home) = &self.payload.home {
             crate::home_layout::restore_persisted(&tx, home)?;
         }
@@ -1310,7 +1317,11 @@ mod tests {
         b.payload.tables.retain(|t| {
             !matches!(
                 t.name.as_str(),
-                "project_outcomes" | "outcome_lineage" | "plan_tasks"
+                "project_outcomes"
+                    | "outcome_lineage"
+                    | "plan_tasks"
+                    | "agent_presets"
+                    | "agent_run_preset_receipts"
             )
         });
         resign(&mut b);
@@ -1325,7 +1336,7 @@ mod tests {
                 .unwrap()
                 .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
                 .unwrap(),
-            34
+            35
         );
         assert_eq!(
             restored
@@ -1578,7 +1589,12 @@ mod tests {
             .any(|table| table.name == "external_tool_connections"
                 || table.name == "agent_tool_grants"));
         backup.payload.schema_version = 31;
-        backup.payload.tables.retain(|t| t.name != "plan_tasks");
+        backup.payload.tables.retain(|t| {
+            !matches!(
+                t.name.as_str(),
+                "plan_tasks" | "agent_presets" | "agent_run_preset_receipts"
+            )
+        });
         resign(&mut backup);
         let destination = root.path().join("restored");
         backup.restore(&destination, None).unwrap();
@@ -1591,6 +1607,12 @@ mod tests {
         let e = engine(&root.path().join("source"));
         let mut backup = e.create_personal_backup(None).unwrap();
         backup.payload.schema_version = 33;
+        backup.payload.tables.retain(|t| {
+            !matches!(
+                t.name.as_str(),
+                "agent_presets" | "agent_run_preset_receipts"
+            )
+        });
         resign(&mut backup);
         let target = root.path().join("restored");
         backup.restore(&target, None).unwrap();
@@ -1606,5 +1628,82 @@ mod tests {
             0
         );
         assert!(!restored.retrieval_enabled());
+    }
+    #[test]
+    fn schema_34_backup_restores_without_presets_receipts_or_automatic_tool_grants() {
+        let root = tempfile::tempdir().unwrap();
+        let source = engine(&root.path().join("source"));
+        let mut backup = source.create_personal_backup(None).unwrap();
+        backup.payload.schema_version = 34;
+        resign(&mut backup);
+        assert!(
+            backup.validate().is_err(),
+            "legacy schema must reject injected newer tables"
+        );
+        backup.payload.tables.retain(|table| {
+            !matches!(
+                table.name.as_str(),
+                "agent_presets" | "agent_run_preset_receipts"
+            )
+        });
+        resign(&mut backup);
+        let destination = root.path().join("restored");
+        backup.restore(&destination, None).unwrap();
+        let restored = engine(&destination);
+        assert!(restored.list_agent_presets(true).unwrap().is_empty());
+        assert!(restored.tool_connections().unwrap().is_empty());
+        assert_eq!(
+            restored
+                .db()
+                .reader()
+                .unwrap()
+                .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            35
+        );
+    }
+
+    #[test]
+    fn valid_checksum_cannot_restore_an_invalid_preset_payload() {
+        let root = tempfile::tempdir().unwrap();
+        let source = engine(&root.path().join("source"));
+        source
+            .create_agent_preset(crate::agent_presets::AgentPresetDraft {
+                name: "Saved review".into(),
+                purpose: "Review notes".into(),
+                instructions: "Read and cite one page".into(),
+                outcome: String::new(),
+                example_input: String::new(),
+                example_output: String::new(),
+                needs: None,
+                allow_edits: false,
+                preferred_model_id: None,
+                preferred_project_id: None,
+                preferred_tool_connection_ids: vec![],
+            })
+            .unwrap();
+        let mut backup = source.create_personal_backup(None).unwrap();
+        let table = backup
+            .payload
+            .tables
+            .iter_mut()
+            .find(|table| table.name == "agent_presets")
+            .unwrap();
+        let column = table
+            .columns
+            .iter()
+            .position(|column| column == "payload")
+            .unwrap();
+        let Cell::Text(payload) = &mut table.rows[0][column] else {
+            panic!("preset payload")
+        };
+        let mut value: serde_json::Value = serde_json::from_str(payload).unwrap();
+        value["instructions"] = serde_json::json!("x".repeat(8001));
+        *payload = value.to_string();
+        resign(&mut backup);
+        let destination = root.path().join("invalid-preset");
+        assert!(backup.restore(&destination, None).is_err());
+        assert!(!destination.exists());
+        no_staging(root.path());
     }
 }

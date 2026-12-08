@@ -75,8 +75,67 @@ Browser preview supports the real setup/form layout but deliberately refuses age
 
 ## Development preset library
 
-With `VITE_DEV_AGENT_PRESETS=1` in the development renderer, **Browse presets** offers six built-in starting procedures: Research companion, Weekly project review, Learning partner, Decision reviewer, Plan from saved notes and Knowledge inbox review. Preview the purpose, illustrative input/output and instructions, then use it in the normal agent goal form. Existing text requires append or explicit replacement. Model, project scope and workspace memory remain owner choices. Response-only presets visibly select **Read-only review**; Plan never silently widens that grant. Blank goals keep **Allow change proposals** as their default. Read-only mode disables web, external tools and generation templates without discarding the form selections. Only **Start working** creates a run.
+The existing Agent setup includes six built-in procedures and a personal preset
+library. Enable `VITE_DEV_AGENT_PRESETS=1` in the development renderer and
+`STHIRA_DEV_AGENT_PRESETS=1` in the native debug process for saved authoring. The library
+is hidden in production/public-beta renderers; native commands independently reject
+saved authoring outside the enabled development process. With the renderer development
+flag alone, built-in instruction previews remain available with an honest authoring
+availability notice. Browser previews do not save presets.
+Opening, previewing, saving or selecting a preset never starts work or requires a model.
 
-Presets are inspectable without model setup. They are hidden in production and public-beta renderers, create no agent identities or workspace members, and add no execution or scheduling system. Instructions can be edited per goal; saving custom presets is deferred. Existing native action, review, task recovery, attribution and source-scope rules continue to apply. Agent action compatibility is distinct from plain text generation and is not certified by model discovery.
+**Browse presets** previews purpose, inspectable instructions and optional illustrative
+outcomes/examples. The six built-ins are Research companion, Weekly project review,
+Learning partner, Decision reviewer, Plan from saved notes and Knowledge inbox review.
+They are read-only; **Duplicate preset** creates an editable personal copy. Personal
+presets support New, Edit, Duplicate, Archive and Restore with stable identities and
+revision checks. A name, purpose and instructions are required; expected outcome,
+example input/output and setup notes are optional. Additive native seeding inserts
+missing built-in IDs only. A row with the same ID is never updated, including its
+content, revision and archive decision.
+
+Cancel editing retains changed fields in the current Agent view. **Resume preset
+draft** returns to them; **Discard preset draft** explicitly removes them. Save errors
+and stale revisions retain the attempted fields. Loading the latest saved version
+requires confirmation before replacing unsaved fields. These session drafts are not
+saved presets and are not promised to survive application termination.
+
+**Remember current setup as suggestions** explicitly stores optional model, project
+and tool references. The preview names available dependencies and identifies missing
+ones as unavailable. Suggestions do not change the current setup or silently substitute
+a dependency. **Use this preset** keeps model, source scope, workspace memory and tool
+choices; an existing goal requires append, explicit replacement or cancellation.
+Response-only presets narrow the choice to **Read-only review**; a proposal preference
+never enables proposals. Blank goals keep **Allow change proposals** as their default.
+Read-only mode pauses web, external tools and generation templates without discarding
+the form selections. Only **Start working** creates a run; existing review and source
+checks remain authoritative. Generation and Agent-action compatibility remain separate.
+
+A start with a native preset selection validates its saved revision and captures an
+immutable receipt: the preset identity, revision and instructions, effective final goal
+and actual resolved model/provider, scope and permissions, without credentials. Later
+preset edits or archival do not rewrite a run or pending proposal. Follow-ups retain
+the original preset basis and record their effective goal and setup; they do not reload
+new instructions from the library. Existing runs without a receipt remain valid.
+
+SQLite schema 35 adds separate personal preset and run-receipt tables to the personal
+backup inventory. Supported schema 30–34 archives restore without those new tables;
+current-schema backups retain the presets and receipts. Validation preserves checksum,
+column/domain checks and credential exclusions before a restored destination is published. Historical tool
+IDs/revisions in a receipt are provenance, not authority: backups do not restore
+executable tool grants, and receipt display or follow-up cannot recreate them.
+
+Presets create no AI workspace members and remain distinct from passive page templates,
+explicit skills, workflow packs and schedules. Isolated native macOS QA verifies
+provider-free create/edit/duplicate/archive/restore, retained failed or cancelled editor
+drafts, guarded navigation and explicit stale-revision Reload recovery. Cancel in the Use confirmation preserves the unsent goal and permission choice.
+Append retains the existing goal words, model, source scope and memory choice while
+adding instructions and narrowing to Read-only review; it does not start a run. Saved revisions and archive states survive full app quit/relaunch without
+repeating built-in entries. Selected light/dark states at 900×768 and Tab/Escape were
+checked; those interactions created no Agent runs.
+
+Run-receipt and backup assertions retain their separate engine/SQLite evidence; native
+library authoring does not verify a provider run. Live-provider preset runs remain
+unverified. Keep broader acceptance in [known limitations](../known-limitations.md).
 
 Read-only runs permit saved reads and finish only. Trusted execution rejects all proposal families and external grants, regardless of model output. Follow-ups inherit the saved permission. Finish requires a nonempty summary and handoff; invalid fields receive bounded corrective feedback. Refused starts and follow-ups keep their drafts and display an inline, keyboard-associated error.

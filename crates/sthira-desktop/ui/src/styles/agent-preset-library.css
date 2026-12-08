@@ -1,0 +1,48 @@
+/* Personal authoring stays inside the existing Agent preset library. */
+.agent-preset-toolbar { display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:20px 0 12px; }
+.agent-preset-toolbar label,.agent-preset-check { display:flex;align-items:center;gap:8px;font-size:13px;line-height:1.5;color:var(--sthira-text); }
+.agent-preset-toolbar input,.agent-preset-check input { width:16px;height:16px;accent-color:var(--sthira-primary);flex-shrink:0; }
+.agent-preset-toolbar .agent-link { margin-left:auto; }
+.agent-preset-notice { padding:12px 16px;border:1px solid var(--sthira-border);border-radius:8px;background:var(--sthira-surface-muted); }
+.agent-preset-grid small { color:var(--sthira-text-subtle);font-size:12px; }
+.agent-preset-manage { display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0; }
+.agent-preset-manage .agent-link { margin-left:auto; }
+.agent-preset-editor { padding:20px;max-width:760px;margin-top:16px;display:flex;flex-direction:column;gap:8px;border:1px solid var(--sthira-border-strong);border-radius:12px;background:var(--sthira-surface); }
+.agent-preset-editor header h3 { font:500 24px/1.3 var(--sthira-font-editorial);margin:0 0 8px; }
+.agent-preset-editor header p { color:var(--sthira-text-muted);font-size:13px;line-height:1.6;margin:0 0 8px; }
+.agent-preset-editor > label:not(.agent-preset-check),.agent-preset-optional > label:not(.agent-preset-check) { margin-top:12px;font-size:13px;font-weight:500; }
+.agent-preset-editor :is(input:not([type=checkbox]),textarea) { display:block;width:100%;min-width:0;padding:10px 12px;border:1px solid var(--sthira-text-subtle);border-radius:8px;background:var(--sthira-canvas);color:var(--sthira-text);font:400 14px/1.6 var(--sthira-font-ui); }
+.agent-preset-editor textarea { resize:vertical;min-height:72px; }
+.agent-preset-editor textarea:has(+label) { margin-bottom:4px; }
+.agent-preset-optional { margin:12px 0;padding:12px 0;border-block:1px solid var(--sthira-border); }
+.agent-preset-optional summary { font-size:13px;cursor:pointer;min-height:40px;display:flex;align-items:center; }
+.agent-preset-optional > label { display:block;margin-bottom:8px; }
+.agent-preset-optional > textarea { margin-bottom:16px; }
+.agent-preset-optional .agent-preset-check { display:flex; }
+.agent-preset-editor > .agent-preset-check { margin-top:16px; }
+.agent-preset-editor footer { margin-top:16px;padding-top:16px;border-top:1px solid var(--sthira-border);flex-wrap:wrap; }
+.agent-preset-editor .agent-helper { font-size:12px;line-height:1.7;color:var(--sthira-text-muted);margin:4px 0 8px; }
+.agent-preset-editor .agent-preset-confirm { margin-top:12px; }
+.agent-preset-suggestions { padding:12px 0;font-size:13px; }
+.agent-preset-suggestions dl { margin:8px 0 0;display:grid;grid-template-columns:minmax(120px,auto) minmax(0,1fr);gap:4px 16px; }
+.agent-preset-suggestions :is(dt,dd) { margin:0;font-size:12px;line-height:1.7;overflow-wrap:anywhere; }
+.agent-preset-suggestions dt { font-weight:500;color:var(--sthira-text-muted); }
+.agent-preset-suggestions dd > span { display:block; }
+.agent-presets :is(button,input,textarea,summary):focus-visible { outline:2px solid var(--sthira-focus);outline-offset:3px; }
+.agent-presets button:disabled { cursor:not-allowed; }
+.agent-preset-selection { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:10px 12px;border:1px solid var(--sthira-border);border-radius:8px;background:var(--sthira-surface-muted); }
+.agent-preset-selection p { margin:0;color:var(--sthira-text-muted);font-size:12px;line-height:1.6;overflow-wrap:anywhere; }
+.agent-preset-selection button { flex-shrink:0; }
+@media(max-width:700px) { .agent-preset-editor { padding:16px; }.agent-preset-manage .agent-link,.agent-preset-toolbar .agent-link { margin-left:0; }.agent-preset-suggestions dl { grid-template-columns:1fr;gap:4px; }.agent-preset-suggestions dd { margin-bottom:8px; } }
+
+.agent-preset-retained { margin-top:16px;padding:12px 16px;border:1px solid var(--sthira-border);border-radius:8px;background:var(--sthira-surface-muted); }
+.agent-preset-retained p { margin:0 0 8px;color:var(--sthira-text-muted);font-size:12px;line-height:1.6; }
+.agent-preset-retained ul { list-style:none;padding:0;margin:0; }
+.agent-preset-retained li { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;font-size:13px; }
+.agent-preset-retained li > span { overflow-wrap:anywhere;min-width:0; }
+.agent-preset-retained li > div { display:flex;gap:12px;flex-wrap:wrap; }
+
+.agent-preset-preview details p,.agent-preset-preview dd { white-space:pre-wrap; }
+
+/* Agent field labels stack; preset checkbox labels remain compact rows. */
+.agent-view .agent-preset-toolbar label,.agent-view .agent-preset-check { flex-direction:row; }

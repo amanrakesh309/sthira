@@ -429,7 +429,7 @@ fn generation_history_records_no_template_and_is_idempotent() {
         .unwrap()
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 34);
+    assert_eq!(version, 35);
     let table: i64 = engine
         .db()
         .reader()
@@ -492,7 +492,7 @@ fn v30_upgrade_is_additive_idempotent_and_keeps_existing_generation_rows() {
         .unwrap()
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 34);
+    assert_eq!(version, 35);
     // Repeated startup remains additive.
     drop(engine);
     let engine = open(tmp.path());
@@ -503,7 +503,7 @@ fn v30_upgrade_is_additive_idempotent_and_keeps_existing_generation_rows() {
             .unwrap()
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        34
+        35
     );
 }
 
