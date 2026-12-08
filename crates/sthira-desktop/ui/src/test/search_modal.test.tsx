@@ -272,3 +272,16 @@ it('keeps ordinary Find model-free and exposes meaning matching only for permitt
  view.rerender(<SearchModal isOpen allowWorkspaceAnswers={false} onClose={()=>{}} onOpenArtifact={()=>{}} onOpenProject={()=>{}}/>);expect(screen.queryByRole('checkbox',{name:/Include meaning/})).not.toBeInTheDocument();
  vi.unstubAllEnvs();
 });
+
+
+it('shows the focused semantic preview and opens the original page by identity',async()=>{
+ vi.stubEnv('VITE_DEV_SEMANTIC_RETRIEVAL','1');vi.stubEnv('VITE_STHIRA_PUBLIC_BETA','');
+ vi.mocked(ipc.searchAll).mockResolvedValue([]);
+ vi.mocked(findSemantic).mockResolvedValue({hits:[{artifact_id:'durability',title:'Journal notes',version:7,content_hash:'saved-hash',excerpt:'An opening block that hides the useful sentence.',...{preview:'The checkpoint checksum must be verified before reopening.'}}],semantic_used:true,notice:'Current saved pages.'});
+ const open=vi.fn();const user=userEvent.setup();render(<SearchModal isOpen onClose={()=>{}} onOpenArtifact={open} onOpenProject={()=>{}}/>);
+ await user.type(screen.getByRole('textbox',{name:'Search workspace entities'}),'checkpoint checksum');
+ await user.click(screen.getByRole('checkbox',{name:/Include meaning/}));
+ expect(await screen.findByText('The checkpoint checksum must be verified before reopening.')).toBeVisible();
+ expect(screen.queryByText('An opening block that hides the useful sentence.')).not.toBeInTheDocument();
+ await user.click(screen.getByRole('option',{name:'Open Journal notes'}));expect(open).toHaveBeenCalledWith('durability');vi.unstubAllEnvs();
+});

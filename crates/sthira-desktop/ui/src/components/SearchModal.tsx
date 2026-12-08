@@ -113,7 +113,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         try {
           const semantic=meaning&&semanticRetrievalEnabled()&&allowWorkspaceAnswers;
           const matches=semantic?await findSemantic(query,semanticRequest):null;
-          const res=matches?matches.hits.map(p=>({id:p.artifact_id,title:p.title,kind:'document',excerpt:p.excerpt,project_id:null})):await searchAll(query);
+          const res=matches?matches.hits.map(p=>({id:p.artifact_id,title:p.title,kind:'document',excerpt:p.preview??p.excerpt,project_id:null})):await searchAll(query);
           if(cancelled)return;
           setRetrievalNotice(matches?.notice||'');
           setResults(res);

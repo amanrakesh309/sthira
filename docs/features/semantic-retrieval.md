@@ -42,16 +42,41 @@ provider requests. Changed configuration requires explicit session restart/rebui
 normalized content hash. UTF-8 scalar/line-aware chunks carry exact excerpts, byte
 offsets and versioned chunker/configuration identities; stable hashes include exact
 bytes so canonically equivalent Unicode cannot substitute a different excerpt.
-The application uses 1,600-character chunks with 160-character overlap. Sizes are
+The application uses 800-character chunks with 80-character overlap. Sizes are
 characters, not model tokens. Heading, code and long-line boundaries preserve text.
 
 Every vector binds provider/model/configuration revision, live model digest and
 1–65,536 dimensions. Normalization uses f64 intermediates, and comparisons reject
 incompatible spaces. Keyword and dense rankings reuse reciprocal rank fusion with
-stable ID ties, scoped deduplication and explicit limits. Dense candidates are filtered
+stable ID ties, scoped deduplication and explicit limits. The owner-approved development
+relevance follow-up rejects dense cosine scores below 0.5 or more than 0.05 below
+the strongest current passage. Positive cosine or being first is insufficient by
+itself. This conservative experimental policy was calibrated with BGE-M3; scores
+are not confidence estimates or model-independent relevance guarantees. Exact
+keyword results remain eligible without dense agreement. Dense candidates are filtered
 in SQL by live membership before cached excerpts enter scoped retrieval. Removed,
 deleted and unfinished sources never enter that context. Scope and exact saved text
 are checked again after asynchronous query embedding or synthesis.
+
+
+## Focused previews and development keyword checks
+
+Each result keeps its bounded exact evidence excerpt and a separate, at-most-240-scalar
+`preview`. Find displays the preview; Ask receives the evidence, not its shortened
+preview. Query windows prefer distinct meaningful whole-word matches and a nearby
+line/word boundary. Semantic-only previews begin in the winning chunk's prose.
+All windows remain contiguous exact saved text, preserving Unicode and line endings;
+no model rewrites a snippet or invents highlighting as evidence.
+
+Within the enabled retrieval seam only, keyword candidates must also match complete
+words in a title, two meaningful body terms (one for a one-term query), or the exact
+title. Incidental temporal terms do not qualify a candidate. This prevents cases such
+as `rail` matching `trail` and `storing` matching `restoring`. Ordinary model-free Find
+and the non-semantic Research path retain their existing dispatch and ranking.
+
+The smaller chunk configuration has a new identity. Older chunks remain stored but
+are reported stale/incompatible until an explicit rebuild; upgrade never triggers
+inference. No schema migration, model download, default change or new service is added.
 
 ## Derived storage and recovery
 
@@ -103,10 +128,56 @@ endpoint rebuilds all current eligible pages. Saved source rows remain unchanged
 retrieval, cancellation and rebuild. QA source edits are deliberate and separate from
 those operations.
 
-This is a small synthetic corpus, not general relevance acceptance. Lower-ranked
-semantic candidates can still be unrelated; a relevance cutoff and larger-corpus
-calibration remain open. Real-provider source changes specifically during answer
-generation, LM Studio/OpenAI-compatible embeddings, authenticated/remote embedding
-services, native 125% scaling, VoiceOver and other platforms still need acceptance.
+The follow-up includes a reproducible 64-page synthetic corpus with 48 queries and a
+separate opt-in real-service regression (`live_retrieval_relevance_test`). It creates
+only temporary vaults, requires an explicit QA Ollama endpoint, downloads nothing and
+never calls a generation model. On the exercised real BGE-M3 service, all 36 answerable
+queries placed their expected page first; all 12 absent topics returned no results.
+The first diagnostic run is retained externally: it exposed substring and incidental
+word matches, which received failing regressions before correction. Sixteen fresh
+questions were added after the revised policy was fixed. Three extra lower-ranked
+candidates remain across the final 48-query set. This bounded fixture does not certify
+arbitrary documents, languages, model revisions or semantic entailment.
+
+Synchronized engine tests edit, delete, detach and mark a source unfinished while a
+synthetic answer request is held, then verify that no stale answer is returned or
+saved. A separate component regression preserves the question/model and requires an
+explicit retry. Those fixture checks remain distinct from live-provider and native GUI evidence.
+The real Rapid MLX adapter subsequently completed a cited baseline answer, rejected
+an answer after a deliberately changed source while the real upstream response was
+still generating, and supported explicit rebuilding/retry against the current saved
+revision. A second response-held case checks the acceptance boundary separately.
+Only synthetic QA source edits were applied; no answer was saved as a page. Temporary
+helper snapshot assertions intentionally fail when a test edits their baseline, and
+are retained separately from the actual expected engine rejection.
+
+Fresh native macOS checks on the integrated development build use a 65-page isolated
+QA vault (64 main-project pages and one excluded-scope page), real QA-only BGE-M3 and
+real Rapid MLX generation. Find shows focused saved-text previews, returns an empty
+state for an absent topic and opens the selected source by keyboard. Native Ask shows
+exact quotes and saved versions, rejects a source edited during real generation,
+preserves the question/model, and completes an explicit retry against the new revision.
+These checks exercise light and dark themes at a 1100×800 native window; they are not
+a complete visual or accessibility review. Stopping only the QA embedding endpoint
+shows an explicit unavailable-service notice and current-text keyword results. Restoring
+that endpoint and explicitly rebuilding refreshes coverage from 64/65 to 65/65 without
+changing saved sources. Capture remains the default and its unsent draft survives the
+search/citation/settings journey. No answer creates a saved page automatically.
+
+This native journey exposed an already-active citation target retaining an old editor
+revision. The owner approved a narrow development-only correction: an explicit reopen
+through existing navigation first runs the existing save guard, then checks the saved
+context. A clean changed revision refreshes the same rich editor; an unchanged revision
+keeps its undo history. Failed saves/reads, newer typing and late replies after a vault
+reset preserve current work. Native retesting opens the current version after a second
+in-flight source edit and explicit answer retry. Seven component regressions exercise
+those safeguards, including public-beta exclusion; these mocked IPC tests do not imply
+native disk-failure or assistive-technology acceptance.
+
+The initial native-tool continuation failure and initial stale-editor finding remain
+in external temporary evidence alongside the retests. Earlier native Stop/relaunch
+checks belong to their original build, rather than being relabeled as this run.
+LM Studio/OpenAI-compatible embeddings, authenticated/remote embedding services,
+native 125% scaling, VoiceOver and other platforms also need acceptance.
 The separate [capability panel](capability-readiness.md) tests roles without indexing.
 No embedding default or automatic model download has been introduced.

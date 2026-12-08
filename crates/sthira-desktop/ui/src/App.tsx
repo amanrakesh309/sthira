@@ -2,7 +2,7 @@ import { GlobalSearchButton } from './components/GlobalSearchButton';
 import { useApplicationMenu } from './hooks/useApplicationMenu';
 import { useFileDropGuard } from './hooks/useFileDropGuard';
 import { confirmCloseAfterSaving } from './closeGuard';
-import { isPublicBeta, spatialCanvasEnabled } from './releaseProfile';
+import { isPublicBeta, spatialCanvasEnabled, semanticRetrievalEnabled } from './releaseProfile';
 import { startPlanTask } from './api/planTasks';
 import { useAgentTasks } from './context/AgentTasksContext';
 import { AgentTasksProvider } from './context/AgentTasksContext';
@@ -172,6 +172,7 @@ const WorkspaceApp: React.FC = () => {
   const [treeRefreshTrigger, setTreeRefreshTrigger] = useState(0);
   const [realtimeTitleUpdate, setRealtimeTitleUpdate] = useState<{ id: string; title: string } | null>(null);
 
+  const [sourceReopenRequest, setSourceReopenRequest] = useState(0);
   const activeRouteRef = useRef({artifactId:activeArtifactId,view:currentView});
   activeRouteRef.current={artifactId:activeArtifactId,view:currentView};
   const beforeLeaveRef = useRef<(() => Promise<boolean>) | null>(null);
@@ -568,6 +569,11 @@ const WorkspaceApp: React.FC = () => {
     const recent = homeState.recent_items.find(item => item.artifact_id === artifactId);
     const project = projectId !== undefined ? projectId : null;
     void navigate(() => {
+      // The navigation/save guard above remains authoritative. Only the enabled
+      // retrieval experiment checks an explicit reopen of the active page.
+      if (semanticRetrievalEnabled() && activeRouteRef.current.view === 'focus' && activeRouteRef.current.artifactId === artifactId) {
+        setSourceReopenRequest(value => value + 1);
+      }
       canvasReturnRef.current = returnCanvas ? { artifactId, ...returnCanvas } : null;
       const next = openDocumentTab(documentTabs.stateRef.current, {id:artifactId,title:recent?.title || 'Loading page…',projectId:project,returnProjectId,scrollTop:0},newTab);
       documentTabs.update(next);
@@ -1022,6 +1028,7 @@ const WorkspaceApp: React.FC = () => {
           <FocusView
             key={`${activeArtifactId || 'draft'}:${activeProjectId || 'standalone'}`}
             registerBeforeLeave={registerBeforeLeave}
+            sourceReopenRequest={sourceReopenRequest}
             sessionNamespace={documentTabs.namespace}
             initialScrollTop={documentTabs.state.tabs.find(tab => tab.id === activeArtifactId)?.scrollTop || 0}
             onScrollPosition={top => { if(activeArtifactId) documentTabs.update(previous => ({...previous,tabs:previous.tabs.map(tab => tab.id === activeArtifactId ? {...tab,scrollTop:top} : tab)})); }}

@@ -57,6 +57,8 @@ pub struct RetrievedPassage {
     pub version: i64,
     pub content_hash: String,
     pub excerpt: String,
+    /// Exact, query-focused display text; never substituted for the evidence body.
+    pub preview: String,
 }
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RetrievalResult {
@@ -65,7 +67,7 @@ pub struct RetrievalResult {
     pub notice: Option<String>,
 }
 fn config() -> ChunkConfig {
-    ChunkConfig::new(1600, 160).expect("fixed chunk config")
+    ChunkConfig::new(800, 80).expect("fixed chunk config")
 }
 fn sources(
     engine: &Engine,
@@ -396,7 +398,7 @@ fn lexical(
     limit: usize,
     live: &BTreeMap<String, Source>,
 ) -> Result<Vec<RetrievedPassage>, CoreError> {
-    let keywords = crate::engines::research_engine::inquiry_keywords(query);
+    let terms = search_terms(query);
     Ok(
         crate::engines::research_engine::search_local_vault_excluding_scoped(
             engine, query, 100, exclude, project,
@@ -404,31 +406,126 @@ fn lexical(
         .into_iter()
         .filter_map(|(id, _, _)| {
             let s = live.get(&id)?;
-            let lines: Vec<_> = s.snapshot.content().lines().collect();
-            let line = lines
-                .iter()
-                .position(|l| keywords.iter().any(|k| l.to_lowercase().contains(k)))
-                .unwrap_or(0);
+            let title = s.title.trim().to_lowercase();
+            let title_words = words(&title);
+            let body_words = words(s.snapshot.content());
+            let title_hits = terms.iter().filter(|t| title_words.contains(*t)).count();
+            let body_hits = terms.iter().filter(|t| body_words.contains(*t)).count();
+            if title != query.trim().to_lowercase()
+                && title_hits == 0
+                && body_hits < terms.len().clamp(1, 2)
+            {
+                return None;
+            }
             Some(passage(
                 s,
-                lines[line.saturating_sub(2)..]
-                    .join("\n")
-                    .chars()
-                    .take(4000)
-                    .collect(),
+                focused_text(s.snapshot.content(), query, 4000),
+                query,
             ))
         })
         .take(limit)
         .collect(),
     )
 }
-fn passage(s: &Source, excerpt: String) -> RetrievedPassage {
+
+// Only the opt-in retrieval seam uses this stricter lexical evidence gate.
+// Ordinary Find and non-semantic Research retain their existing contracts.
+fn search_terms(query: &str) -> Vec<String> {
+    crate::engines::research_engine::inquiry_keywords(query)
+        .into_iter()
+        .filter(|term| {
+            !["after", "before", "during", "while", "until", "since"].contains(&term.as_str())
+        })
+        .collect()
+}
+fn words(text: &str) -> HashSet<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// Select one contiguous saved-text window. Match offsets count original Unicode
+/// scalars, so case folding cannot shift them and CRLF/combining marks stay exact.
+/// Prefer the most distinct query terms in a bounded window, not an incidental
+/// first mention. A semantic-only hit uses the winning chunk's first prose line.
+fn focused_text(text: &str, query: &str, max_chars: usize) -> String {
+    let chars: Vec<_> = text.char_indices().collect();
+    let mut offsets: Vec<_> = chars.iter().map(|(byte, _)| *byte).collect();
+    offsets.push(text.len());
+    let terms = search_terms(query);
+    let mut matches = Vec::new();
+    let mut word = None;
+    for i in 0..=chars.len() {
+        if i < chars.len() && chars[i].1.is_alphanumeric() {
+            word.get_or_insert(i);
+        } else if let Some(start) = word.take() {
+            let token = text[offsets[start]..offsets[i]].to_lowercase();
+            for (term, value) in terms.iter().enumerate() {
+                if token == *value {
+                    matches.push((start, term));
+                }
+            }
+        }
+    }
+    let mut counts = vec![0usize; terms.len()];
+    let (mut right, mut distinct, mut best_score, mut anchor) = (0, 0, 0, None);
+    for left in 0..matches.len() {
+        let end = matches[left].0.saturating_add(max_chars.saturating_sub(40));
+        while right < matches.len() && matches[right].0 < end {
+            let term = matches[right].1;
+            if counts[term] == 0 {
+                distinct += 1;
+            }
+            counts[term] += 1;
+            right += 1;
+        }
+        if distinct > best_score {
+            best_score = distinct;
+            anchor = Some(matches[left].0);
+        }
+        // Every caller uses at least 240 characters, so the current match fits.
+        counts[matches[left].1] -= 1;
+        if counts[matches[left].1] == 0 {
+            distinct -= 1;
+        }
+    }
+    let start = if let Some(anchor) = anchor {
+        let mut start = anchor.saturating_sub(40);
+        if let Some(newline) = text[offsets[start]..offsets[anchor]].rfind('\n') {
+            let byte = offsets[start] + newline + 1;
+            start = offsets.binary_search(&byte).unwrap_or(start);
+        } else {
+            while start > 0 && chars[start - 1].1.is_alphanumeric() {
+                start -= 1;
+            }
+        }
+        start
+    } else {
+        let mut byte = 0;
+        for line in text.split_inclusive('\n') {
+            if !line.trim().is_empty() && !line.trim_start().starts_with('#') {
+                break;
+            }
+            byte += line.len();
+        }
+        if byte == text.len() {
+            0
+        } else {
+            offsets.binary_search(&byte).unwrap_or(0)
+        }
+    };
+    text[offsets[start]..offsets[(start + max_chars).min(chars.len())]].to_owned()
+}
+
+fn passage(s: &Source, excerpt: String, query: &str) -> RetrievedPassage {
     let id = s.snapshot.identity();
     RetrievedPassage {
         artifact_id: id.artifact_id.clone(),
         title: s.title.clone(),
         version: id.version,
         content_hash: id.content_hash.clone(),
+        preview: focused_text(&excerpt, query, 240),
         excerpt,
     }
 }
@@ -493,7 +590,7 @@ pub async fn retrieve(
         let mut scored = Vec::new();
         for c in chunks {
             let score = query.cosine(&Vector::new(&space, c.vector.values.clone())?)?;
-            if score > 0.0 {
+            if score >= 0.5 {
                 scored.push((score, c));
             }
         }
@@ -501,6 +598,13 @@ pub async fn retrieve(
             b.0.total_cmp(&a.0)
                 .then_with(|| a.1.chunk.id.cmp(&b.1.chunk.id))
         });
+        // Experimental conservative policy, calibrated on separate BGE-M3 cases.
+        // Positive cosine/rank alone is not relevance. Keep lexical matches even
+        // when dense scores are weak. These scores are not confidence estimates.
+        if let Some((best, _)) = scored.first() {
+            let floor = (best - 0.05).max(0.5);
+            scored.retain(|(score, _)| *score >= floor);
+        }
         Ok::<_, CoreError>(scored)
     })
     .await;
@@ -543,17 +647,17 @@ pub async fn retrieve(
         .into_iter()
         .filter_map(|hit| {
             let s = live.get(&hit.chunk_id)?;
-            let excerpt = dense
+            let excerpt = lexical
                 .iter()
-                .find(|(_, c)| c.chunk.source.artifact_id == hit.chunk_id)
-                .map(|(_, c)| c.chunk.text.clone())
+                .find(|p| p.artifact_id == hit.chunk_id)
+                .map(|p| p.excerpt.clone())
                 .or_else(|| {
-                    lexical
+                    dense
                         .iter()
-                        .find(|p| p.artifact_id == hit.chunk_id)
-                        .map(|p| p.excerpt.clone())
+                        .find(|(_, c)| c.chunk.source.artifact_id == hit.chunk_id)
+                        .map(|(_, c)| c.chunk.text.clone())
                 })?;
-            Some(passage(s, excerpt))
+            Some(passage(s, excerpt, query))
         })
         .collect();
     Ok(RetrievalResult {

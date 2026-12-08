@@ -111,6 +111,7 @@ interface FocusViewProps {
   sessionNamespace?: string;
   projectId?: string | null;
   artifactId?: string;
+  sourceReopenRequest?: number;
   onBack: () => void;
   backLabel?: string;
   onOpenStandaloneNotes?: () => void;
@@ -136,6 +137,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
   registerBeforeLeave, onDocumentLoaded, onCloseUnavailable, initialScrollTop = 0, onScrollPosition, onOpenInNewTab, sessionNamespace,
   projectId,
   artifactId,
+  sourceReopenRequest = 0,
   onBack,
   backLabel = 'Home',
   onOpenStandaloneNotes,
@@ -888,6 +890,41 @@ export const FocusView: React.FC<FocusViewProps> = ({
       if (isCurrentLoad()) setIsLoadingDocument(false);
     }
   };
+
+  // Explicit source reopening is a read, not an unconditional editor reset.
+  // Keep selection/undo for unchanged revisions and ignore late replies after
+  // typing, navigation, vault reset or an intervening saved mutation.
+  useEffect(() => {
+    if (!sourceReopenRequest || !artifactId || !isInitialLoadedRef.current) return;
+    let cancelled = false;
+    const request = loadRequestRef.current;
+    const lifecycle = lifecycleGenRef.current;
+    const basisContent = currentContentRef.current;
+    const basisTitle = currentTitleRef.current;
+    const current = () => !cancelled && isMountedRef.current && !vaultResetRef.current &&
+      lifecycleGenRef.current === lifecycle && request === loadRequestRef.current &&
+      currentArtIdRef.current === artifactId;
+    if (hasUnsavedChanges() || isMutationInFlight() || pageMediaActive.current) return;
+    getArtifactContext(artifactId).then(ctx => {
+      if (!current()) return;
+      if (currentContentRef.current !== basisContent || currentTitleRef.current !== basisTitle ||
+          hasUnsavedChanges() || isMutationInFlight() || pageMediaActive.current) {
+        setActionError('Your page changed while checking its saved source. Your newer edits are still here. Save before reopening the source.');
+        return;
+      }
+      const known = latestArtifactRef.current;
+      if (ctx.artifact.id !== artifactId || (known && ctx.artifact.version < known.version)) return;
+      if (known && ctx.artifact.version === known.version &&
+          ctx.artifact.content_hash === known.content_hash &&
+          ctx.artifact.content_md === known.content_md && ctx.artifact.title === known.title) return;
+      installDocument(ctx);
+    }).catch(() => {
+      if (current()) setActionError('Couldn’t refresh this source. Your current page is still open. Try opening it again.');
+    });
+    return () => { cancelled = true; };
+    // Reopen is an explicit event; ordinary editor renders must not issue reads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourceReopenRequest, artifactId]);
 
   const handleSave = useCallback(async () => {
     if (!isInitialLoadedRef.current || isSavingConflictRef.current || !isMountedRef.current || vaultResetRef.current) return false;

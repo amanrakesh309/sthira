@@ -80,6 +80,9 @@ quality reopens WI1 only. The owner separately approved session-only Home draft
 retention after native QA exposed navigation loss. The owner has now requested real
 RAG and multi-page Agent verification, approved the concrete guided capability panel,
 requested task-panel display polish, and approved the additive Deep Research experiment.
+The current relevance/excerpt and larger-corpus/source-change follow-up is also owner-approved.
+The owner separately approved the guarded development-only refresh of an explicitly
+reopened active source after native QA reproduced a stale citation target.
 Additional setup/role-selection, speech-host, library-execution and scheduling changes
 still need concrete approval before integration.
 
@@ -500,8 +503,22 @@ real BGE-M3 relevance/current-source citations and native index recovery; three 
 four-page Rapid MLX reviews within existing bounds; the approved capability panel;
 and compact task titles/current origin labels. Keep the small-corpus relevance
 limitation visible instead of declaring general RAG or model-quality acceptance.
-Relevance cutoff and excerpt-preview improvements need a concrete approved retrieval
-follow-up; do not change Find/Ask/Research dispatch silently.
+The owner subsequently approved the development-only relevance/excerpt follow-up.
+It now adds conservative dense admission, stricter whole-word keyword qualification,
+smaller exact chunks and a separate focused preview, retaining the existing shared
+Find/Ask/Research seam. The larger real-BGE fixture and synchronized source-change
+regressions pass within their documented boundary. Three lower-ranked false matches
+remain. Real Rapid MLX baseline, in-flight source invalidation and explicit rebuild/
+current-revision retry are exercised separately from deterministic fixtures. Fresh
+native macOS verification now covers focused previews, absent-topic search, versioned
+real-model citations, rejection after an in-flight source edit, question/model retention,
+explicit retry, offline keyword fallback and explicit index recovery to 65/65 current
+QA pages. The owner-approved active-source refresh corrects the native-discovered stale
+citation editor; native retesting opens the new revision and preserves the unsent
+Capture draft. Separate component regressions cover failed saves/reads, unchanged undo,
+late typing, vault reset and beta exclusion. Keep broader model/language relevance,
+constrained-window/native scaling and assistive-technology acceptance open. Owner
+vaults and model defaults remain untouched.
 
 Then take the next approved increment: microphone participation and device acceptance;
 custom presets, explicit skills and workflow packs; schedules; and a fresh review DMG.

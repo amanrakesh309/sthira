@@ -38,8 +38,8 @@ fn setup(invalid: bool) -> (tempfile::TempDir, Engine, Arc<AnswerModel>) {
         invalid,
     });
     let engine = Engine::open(
-        &temp.path().join("qa.db"),
-        &temp.path().join("vault"),
+        temp.path().join("qa.db"),
+        temp.path().join("vault"),
         Arc::new(FakeClock::new(1700000000000)),
         model.clone(),
     )
