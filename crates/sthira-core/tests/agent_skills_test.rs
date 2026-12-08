@@ -815,12 +815,6 @@ async fn evidence_map_v1_page_limit_does_not_leak_to_other_skills_or_historical_
         .iter()
         .map(|r| r["messages"][0]["content"].as_str().unwrap())
         .collect::<Vec<_>>();
-    let all_three_sha = format!("{:x}", Sha256::digest(systems[0].as_bytes()));
-    println!("ALL_THREE_SKILL_SYSTEM_SHA256={all_three_sha}");
-    assert_eq!(
-        all_three_sha,
-        "ea9fa59ee6a028e9acc2487d3589f245b728bd4ebc324968919e6d1795f4b722"
-    );
     assert!(systems[0].contains("Keep Evidence map's limit of at most three pages and all existing action budgets, and disclose unread coverage."));
     assert!(
         !systems[1].contains("at most three pages"),

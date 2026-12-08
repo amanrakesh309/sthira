@@ -1143,9 +1143,39 @@ impl Engine {
                     agent_navigation_context(&reader, run)?,
                 )
             };
-            let must_finish_now =
-                !run.allow_edits && run.document_id.is_none() && sequence == MAX_STEPS;
+            let skill_receipt = self.require_agent_skills_for_run(&run.id)?;
+            let external_tools = self.run_tool_catalog(&run.id)?;
+            let skill_progress = if skill_receipt.is_some() {
+                let reader = self.db().reader()?;
+                let page_limit = skill_receipt.as_ref().and_then(|receipt| {
+                    receipt
+                        .skills
+                        .iter()
+                        .any(|skill| skill.id == "evidence-map" && skill.revision == 1)
+                        .then_some(3)
+                });
+                Some(skill_evidence_progress(
+                    &reader,
+                    run,
+                    &transcript,
+                    &read_pages,
+                    page_limit,
+                )?)
+            } else {
+                None
+            };
+            let must_finish_now = run.document_id.is_none()
+                && (!run.allow_edits || skill_receipt.is_some())
+                && sequence == MAX_STEPS;
             let mut response_schema = workflow_action_schema(&schema, &capabilities, run);
+            if let Some(progress) = &skill_progress {
+                narrow_skill_actions(
+                    &mut response_schema,
+                    progress,
+                    read_progress.repeated > 0,
+                    !external_tools.is_empty(),
+                );
+            }
             if must_finish_now {
                 if let Some(choices) = response_schema
                     .get_mut("oneOf")
@@ -1157,9 +1187,34 @@ impl Engine {
                     });
                 }
             }
-            let mut prompt = json!({"saved_handoff":self.handoff_model_context(&run.id)?,"document":document_context,"allow_edits":run.allow_edits,"scope":if run.document_id.is_some(){"document"}else if run.project_id.is_some(){"project"}else{"workspace"},"capabilities":capabilities,"navigation":navigation,"finish_requirements":{"must_finish_now":must_finish_now,"last_action_instruction":if must_finish_now { Some("Return finish now from the evidence actually read. State coverage and unresolved gaps honestly. No further reads are available in this action budget.") } else { None },"summary":"Deliver the requested answer now. Readable Markdown, at most 8,000 characters, short headings on separate lines, blank lines and list-item line breaks. Cite saved evidence as [title](sthira://artifact/ID). In a read-only review, cite completely read, unchanged pages; a completion announcement is not an answer. Distinguish recorded facts from suggestions.","handoff":"Nonempty, at most 4,000 characters; state a useful next step or that no further action is needed."},"read_recovery":read_progress.recovery(),"external_tools":self.run_tool_catalog(&run.id)?.iter().map(|c|json!({"connection_id":c.id,"name":c.name,"tools":c.tools})).collect::<Vec<_>>(),"history":history,"goal":run.goal,"project_id":run.project_id,"memory":memories,"activity":transcript,"actions_remaining":MAX_STEPS-sequence+1});
-            let skill_receipt = self.require_agent_skills_for_run(&run.id)?;
+            let mut prompt = json!({"saved_handoff":self.handoff_model_context(&run.id)?,"document":document_context,"allow_edits":run.allow_edits,"scope":if run.document_id.is_some(){"document"}else if run.project_id.is_some(){"project"}else{"workspace"},"capabilities":capabilities,"navigation":navigation,"finish_requirements":{"must_finish_now":must_finish_now,"last_action_instruction":if must_finish_now { Some("Return finish now from the evidence actually read. State coverage and unresolved gaps honestly. No further reads are available in this action budget.") } else { None },"summary":"Deliver the requested answer now. Readable Markdown, at most 8,000 characters, short headings on separate lines, blank lines and list-item line breaks. Cite saved evidence as [title](sthira://artifact/ID). In a read-only review, cite completely read, unchanged pages; a completion announcement is not an answer. Distinguish recorded facts from suggestions.","handoff":"Nonempty, at most 4,000 characters; state a useful next step or that no further action is needed."},"read_recovery":read_progress.recovery(),"external_tools":external_tools.iter().map(|c|json!({"connection_id":c.id,"name":c.name,"tools":c.tools})).collect::<Vec<_>>(),"history":history,"goal":run.goal,"project_id":run.project_id,"memory":memories,"activity":transcript,"actions_remaining":MAX_STEPS-sequence+1});
             crate::agent_skills::add_prompt_context(&mut prompt, skill_receipt.as_ref())?;
+            if let Some(progress) = &skill_progress {
+                prompt["skill_progress"] = progress.clone();
+                prompt["finish_requirements"]["summary"] = json!("Deliver the requested answer in plain labelled prose: Facts: recorded facts with exact citation_markdown links from complete_current_pages; Open questions: uncertainties and coverage gaps; Suggestions: only advisory steps required by the selected skills. Do not start with a Markdown heading marker. Keep every requested skill output in this one answer; do not merely announce completion. At most 8,000 characters.");
+                prompt["finish_requirements"]["example"] = json!({"type":"finish","summary":"Facts: A source-backed answer with the exact citation_markdown from the read ledger. Open questions: Unknowns and missing evidence. Suggestions: Up to three advisory steps with reasons and dependencies.","handoff":"A useful next action."});
+                prompt["finish_requirements"]["example_is_shape_only"] = json!(true);
+                if run.allow_edits {
+                    prompt["proposal_requirements"] = json!({
+                        "new_page_action":"propose_create",
+                        "when_goal_requests_new_page":"Read relevant saved page bodies with read_page, then return propose_create with the complete drafted page, then finish with its pending review status. read_project only supplies identities; it does not read source bodies.",
+                        "optional_source_coverage":"required_read_page_ids contains remaining explicit source URLs from the owner's goal. Other discovered members are optional navigation candidates: a bounded draft may use complete current cited sources and clearly disclose the unread coverage. Discovery does not require reading an entire project within the eight-action budget.",
+                        "new_page_fields":{"title":"The new page title, not the run goal or an existing project name.","content_md":"The complete source-grounded draft in plain labelled prose: Facts:, Open questions:, Suggestions:. Include exact saved-source citations and coverage. This is page content, not instructions for the agent's next action."},
+                        "new_page_example":{"type":"propose_create","title":"Review draft","content_md":"Facts: Recorded findings with exact saved-source citations. Open questions: Source-backed gaps and uncertainty. Suggestions: Up to three advisory steps with reasons and dependencies."},
+                        "example_is_shape_only":true,
+                        "project_purpose_change_requires_explicit_request":true,
+                        "project_purpose_meaning":"propose_project_purpose changes the saved direction of an existing project. It never stores the run goal, reading plan or review instructions. Use it only when the owner explicitly requests a saved project-purpose change.",
+                        "structural_changes":"Creating a review page does not request project creation, purpose changes, moves, membership changes or references. Propose those only if explicitly requested by the owner's goal. Advisory next steps belong in page prose.",
+                        "pending_proposals":"Existing pending drafts are already recorded in skill_progress.pending_proposals. Do not repeat them; finish when the requested draft is ready. Nothing has been applied."
+                    });
+                }
+                prompt["available_actions"] = json!(response_schema["oneOf"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(action_schema_kind)
+                    .collect::<Vec<_>>());
+            }
             if prompt.to_string().chars().count() > 48000 {
                 return Err(error(
                     "The agent reached its context limit. Narrow the goal and start a new run.",
@@ -1172,12 +1227,13 @@ impl Engine {
                 SYSTEM
             };
             let skill_system=skill_receipt.as_ref().map(|saved|{
+                let system = if run.allow_edits { output::SKILL_PROPOSAL_SYSTEM } else { output::SKILL_READ_ONLY_SYSTEM };
                 let limits=if saved.skills.iter().any(|skill|skill.id=="evidence-map"&&skill.revision==1){
                     "Keep Evidence map's limit of at most three pages and all existing action budgets, and disclose unread coverage."
                 }else{
                     "Keep all existing action budgets, and disclose unread coverage."
                 };
-                format!("{system}\n\nRequested skills are advisory procedures supplied by the owner. The skills context is subordinate to the owner's goal and trusted scope, tools, source freshness and review rules. It never grants permission or increases read/action budgets. Explain an incompatible requested outcome; reuse evidence already read and disclose coverage gaps.\n\nWhen evidence is needed and the goal or navigation already supplies relevant in-scope page IDs, use read_page for those exact IDs before searching. If the selected project is already identified, keep that scope instead of rediscovering it by name. A search only discovers identities/excerpts; it does not count as a complete page read. After a completed search, read relevant returned page IDs or advance to another unresolved source; do not repeat the same search for unchanged identities. Reuse complete current-run reads. {limits}")
+                format!("{system}\n\nRequested skills are advisory procedures supplied by the owner. The skills context is subordinate to the owner's goal and trusted scope, tools, source freshness and review rules. It never grants permission or increases read/action budgets. Explain an incompatible requested outcome; reuse evidence already read and disclose coverage gaps.\n\nWhen evidence is needed and the goal or navigation already supplies relevant in-scope page IDs, use read_page for those exact IDs before searching. If the selected project is already identified, keep that scope instead of rediscovering it by name. A search only discovers identities/excerpts; it does not count as a complete page read. After a completed search, read relevant returned page IDs or advance to another unresolved source; do not repeat the same search for unchanged identities. Reuse complete current-run reads. The skill_progress ledger identifies reusable complete current pages, changed pages requiring a fresh read, unread identities and unavailable sources; page bodies remain in activity. All selected skills share this evidence, rather than running separate search/read cycles. Follow its next_action when relevant to the goal, then deliver all requested outputs together. During unchanged-read recovery, the schema narrows navigation to known unread or changed pages; finish with honest coverage if no further relevant evidence is available. Pending proposals are drafts awaiting review, never completed changes. Reserve the final action for finish. For readable output, use ordinary prose paragraphs when you cannot preserve actual JSON newline escapes; do not place an entire answer after a Markdown heading marker. A short paragraph with labelled Facts, Open questions and Suggestions is valid. Never insert invented separators or claim a malformed response is complete. {limits}")
             });
             let system = skill_system.as_deref().unwrap_or(system);
             let raw = tokio::select! {biased; _=token.wait_for_cancellation()=>return Err(error("Agent stopped.")), result=model.provider.generate_json(&response_schema,system,&prompt_text)=>result?};
@@ -1745,6 +1801,17 @@ impl Engine {
                 }
                 check_text(title, 160)?;
                 check_text(content_md, 16000)?;
+                if let Some(receipt) = crate::agent_skills::receipt(&tx, &run.id)? {
+                    let mut statement = tx.prepare("SELECT action_json,result_json FROM agent_steps WHERE run_id=?1 ORDER BY sequence")?;
+                    let activity = statement.query_map([&run.id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?.collect::<Result<Vec<_>, _>>()?;
+                    let activity = activity.into_iter().map(|(action, result)| Ok(json!({"action":serde_json::from_str::<Value>(&action)?,"result":serde_json::from_str::<Value>(&result)?}))).collect::<Result<Vec<_>, serde_json::Error>>()?;
+                    let page_limit = receipt.skills.iter().any(|skill| skill.id == "evidence-map" && skill.revision == 1).then_some(3);
+                    let progress = skill_evidence_progress(&tx, run, &activity, read_pages, page_limit)?;
+                    if progress["required_read_page_ids"].as_array().is_some_and(|pages| !pages.is_empty()) {
+                        return Err(error("The skill-guided page's sources were not completely read in their current versions. Use read_page for required_read_page_ids before proposing a source-backed draft, or finish with the coverage gap."));
+                    }
+                    output::validate_skill_page_proposal(&tx, run, content_md, read_pages)?;
+                }
                 let duplicate: bool = tx.query_row(
                     "SELECT EXISTS(SELECT 1 FROM agent_steps WHERE run_id=?1 AND state='pending' AND action_json=?2)",
                     params![run.id,serde_json::to_string(action)?], |row|row.get(0),
@@ -2396,6 +2463,250 @@ impl ReadProgress {
             return Err(error("The agent stopped after repeated reads returned no new information. Saved pages were not changed by these reads. Review the activity and send a narrower follow-up to retry."));
         }
         Ok(())
+    }
+}
+
+fn action_schema_kind(choice: &Value) -> Option<&str> {
+    let tag = &choice["properties"]["type"];
+    tag["const"].as_str().or_else(|| tag["enum"][0].as_str())
+}
+
+/// Skill guidance shares one current-run evidence ledger. It carries identities,
+/// not new source bodies or authority, and never treats a truncated/old read as proof.
+fn skill_evidence_progress(
+    conn: &Connection,
+    run: &AgentRun,
+    transcript: &[Value],
+    read_pages: &HashMap<String, crate::Artifact>,
+    page_limit: Option<usize>,
+) -> Result<Value, CoreError> {
+    let mut known = std::collections::BTreeSet::new();
+    let mut explicit_sources = HashSet::new();
+    known.extend(read_pages.keys().cloned());
+    let mut attempted: HashSet<String> = read_pages.keys().cloned().collect();
+    let mut truncated = HashMap::new();
+    for item in transcript {
+        let result = &item["result"];
+        for key in ["saved_pages", "members"] {
+            for page in result[key].as_array().into_iter().flatten() {
+                if let Some(id) = page["artifact_id"].as_str() {
+                    known.insert(id.to_owned());
+                }
+            }
+        }
+        if let Some(id) = result["artifact_id"].as_str() {
+            known.insert(id.to_owned());
+            if item["action"]["type"] == "read_page" {
+                attempted.insert(id.to_owned());
+            }
+            if result["truncated"] == true {
+                truncated.insert(
+                    id.to_owned(),
+                    result["content_hash"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned(),
+                );
+            } else {
+                truncated.remove(id);
+            }
+        }
+    }
+    let links = regex::Regex::new(r"sthira://artifact/([^\s()\],]+)")
+        .expect("static skill source identity pattern");
+    for link in links.captures_iter(&run.goal) {
+        // The goal cannot introduce an identity beyond the trusted source grant.
+        if page_allowed(
+            conn,
+            run.project_id.as_deref(),
+            &link[1],
+            run.document_id.as_deref(),
+        )? {
+            known.insert(link[1].to_owned());
+            explicit_sources.insert(link[1].to_owned());
+        }
+    }
+    let mut complete = vec![];
+    let mut unread = vec![];
+    let mut changed = vec![];
+    let mut unavailable = vec![];
+    let mut incomplete = vec![];
+    for id in known {
+        if !page_allowed(
+            conn,
+            run.project_id.as_deref(),
+            &id,
+            run.document_id.as_deref(),
+        )? {
+            unavailable.push(id);
+            continue;
+        }
+        let current = Engine::get_artifact_tx(conn, &id)?;
+        let mut identity =
+            json!({"artifact_id":id,"title":current.title,"version":current.version});
+        match read_pages.get(&id) {
+            Some(basis)
+                if basis.version == current.version
+                    && basis.content_hash == current.content_hash
+                    && basis.title == current.title =>
+            {
+                let label = current
+                    .title
+                    .as_deref()
+                    .filter(|title| {
+                        !title.trim().is_empty() && !title.contains(['[', ']', '\n', '\r'])
+                    })
+                    .unwrap_or("Saved page");
+                identity["citation_markdown"] = json!(format!("[{label}](sthira://artifact/{id})"));
+                complete.push(identity)
+            }
+            _ if truncated
+                .get(&id)
+                .is_some_and(|hash| hash == &current.content_hash) =>
+            {
+                incomplete.push(identity)
+            }
+            Some(_) => changed.push(identity),
+            None => unread.push(identity),
+        }
+    }
+    let next_reads = changed
+        .iter()
+        .chain(unread.iter().filter(|page| {
+            !page_limit.is_some_and(|limit| attempted.len() >= limit)
+                || page["artifact_id"]
+                    .as_str()
+                    .is_some_and(|id| attempted.contains(id))
+        }))
+        .map(|page| page["artifact_id"].clone())
+        .collect::<Vec<_>>();
+    let next_action = if let Some(id) = next_reads.first() {
+        json!({"type":"read_page","artifact_id":id})
+    } else if complete.is_empty()
+        && unread.is_empty()
+        && changed.is_empty()
+        && incomplete.is_empty()
+        && known_project_not_read(run, transcript)
+    {
+        json!({"type":"read_project","project_id":run.project_id,"offset":0})
+    } else if transcript.is_empty() && complete.is_empty() {
+        Value::Null
+    } else {
+        json!({"type":"finish","reason":"Reuse current evidence for every selected skill and disclose unread, incomplete or unavailable coverage. If the goal explicitly asks for a permitted proposal, prepare it before finishing."})
+    };
+    let mut progress = json!({"complete_current_pages":complete,"unread_pages":unread,"changed_pages":changed,"unavailable_page_ids":unavailable,"incomplete_pages":incomplete,"next_read_page_ids":next_reads,"page_limit":page_limit,"next_action":next_action,"guidance":"All skills share these reads. Complete current page bodies are already in activity; do not read them again for another skill. An identity list is not page evidence. Changed pages need a fresh read; unavailable and incomplete pages are not usable evidence."});
+    if run.allow_edits {
+        let required = progress["next_read_page_ids"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|id| id.as_str().is_some_and(|id| explicit_sources.contains(id)))
+            .cloned()
+            .collect::<Vec<_>>();
+        if let Some(id) = required.first() {
+            progress["next_action"] = json!({"type":"read_page","artifact_id":id});
+        }
+        progress["required_read_page_ids"] = json!(required);
+        let mut statement = conn.prepare("SELECT s.id,s.action_json FROM agent_steps s LEFT JOIN document_conversation_turns t ON t.id=s.turn_id WHERE s.run_id=?1 AND COALESCE(t.proposal_state,s.state)='pending' ORDER BY s.sequence")?;
+        let pending = statement
+            .query_map([&run.id], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        progress["pending_proposals"] = json!(pending.into_iter().map(|(id, raw)| {
+            let action: Value = serde_json::from_str(&raw)?;
+            Ok(json!({"step_id":id,"type":action["type"],"title":action["title"],"project_id":action["project_id"],"artifact_id":action["artifact_id"],"state":"pending_owner_review"}))
+        }).collect::<Result<Vec<_>, serde_json::Error>>()?);
+        if progress["required_read_page_ids"]
+            .as_array()
+            .is_some_and(Vec::is_empty)
+            && progress["pending_proposals"]
+                .as_array()
+                .is_some_and(|pending| {
+                    pending
+                        .iter()
+                        .any(|proposal| proposal["type"] == "propose_create")
+                })
+        {
+            progress["next_action"] = json!({"type":"finish","reason":"A draft is already pending owner review. Finish with its actual review status. Create another only if the owner's goal explicitly requests a separate deliverable; do not repeat this draft."});
+        }
+    }
+    Ok(progress)
+}
+
+fn known_project_not_read(run: &AgentRun, transcript: &[Value]) -> bool {
+    run.project_id.as_ref().is_some_and(|id| {
+        !transcript.iter().any(|item| {
+            item["action"]["type"] == "read_project" && item["result"]["project_id"] == *id
+        })
+    })
+}
+
+/// A selected skill can narrow redundant navigation but never add a capability.
+/// Freshness is rechecked in the ledger and again at the existing commit boundary.
+fn narrow_skill_actions(schema: &mut Value, progress: &Value, recovering: bool, external: bool) {
+    let pending = progress["next_read_page_ids"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let required = progress["required_read_page_ids"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    if let Some(choices) = schema.get_mut("oneOf").and_then(Value::as_array_mut) {
+        let proposal_run = choices
+            .iter()
+            .any(|choice| action_schema_kind(choice) == Some("propose_create"));
+        for choice in choices.iter_mut().filter(|_| proposal_run) {
+            if action_schema_kind(choice) == Some("propose_create") {
+                choice["description"] = json!("Draft a NEW PAGE for owner review. For a requested source-backed review page, read relevant page bodies first, then supply its title and complete content_md. This does not change an existing project purpose.");
+                choice["properties"]["content_md"]["description"] = json!("Complete proposed page content, preferably plain labelled prose with Facts:, Open questions: and Suggestions:. Include saved-source citations; do not put the agent's reading plan here.");
+            } else if action_schema_kind(choice) == Some("propose_project_purpose") {
+                choice["description"] = json!("Change an existing project's SAVED PURPOSE only when the owner explicitly requested that direction change. Never use for a review-page request or to store the run goal, reading plan or agent instructions.");
+            }
+        }
+        choices.retain(|choice| {
+            let kind = action_schema_kind(choice);
+            if kind == Some("propose_external_tool") && !external {
+                return false;
+            }
+            if proposal_run && !required.is_empty() {
+                return matches!(
+                    kind,
+                    Some("read_page" | "finish" | "propose_research" | "propose_plan")
+                );
+            }
+            if recovering {
+                if kind == Some("read_page") {
+                    return !pending.is_empty();
+                }
+                return !matches!(
+                    kind,
+                    Some(
+                        "search"
+                            | "search_projects"
+                            | "read_project"
+                            | "read_connections"
+                            | "read_memory"
+                            | "list_templates"
+                            | "read_template"
+                    )
+                );
+            }
+            true
+        });
+        if recovering && !pending.is_empty() || proposal_run && !required.is_empty() {
+            let candidates = if proposal_run && !required.is_empty() {
+                &required
+            } else {
+                &pending
+            };
+            for choice in choices {
+                if action_schema_kind(choice) == Some("read_page") {
+                    choice["properties"]["artifact_id"]["enum"] = json!(candidates);
+                }
+            }
+        }
     }
 }
 
