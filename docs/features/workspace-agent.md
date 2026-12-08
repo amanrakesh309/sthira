@@ -75,7 +75,7 @@ Browser preview supports the real setup/form layout but deliberately refuses age
 
 ## Development preset library
 
-The existing Agent setup includes six built-in procedures and a personal preset
+The existing Agent setup includes six built-in Agent presets and a personal preset
 library. Enable `VITE_DEV_AGENT_PRESETS=1` in the development renderer and
 `STHIRA_DEV_AGENT_PRESETS=1` in the native debug process for saved authoring. The library
 is hidden in production/public-beta renderers; native commands independently reject
@@ -124,6 +124,8 @@ current-schema backups retain the presets and receipts. Validation preserves che
 column/domain checks and credential exclusions before a restored destination is published. Historical tool
 IDs/revisions in a receipt are provenance, not authority: backups do not restore
 executable tool grants, and receipt display or follow-up cannot recreate them.
+
+The separately enabled [WI5b1 explicit skills experiment](agent-skills.md) adds optional suggested references to personal presets and explicit procedure selection in setup. Suggestions are unchecked until selected; skill receipts freeze the actual supplied definitions separately from preset receipts. Schema 36 adds their receipt inventory and run expectation marker while retaining exact legacy schema 30–35 restore mapping. Saving suggestions starts no run and grants nothing. Live-model quality remains bounded and mixed, as documented in that contract.
 
 Presets create no AI workspace members and remain distinct from passive page templates,
 explicit skills, workflow packs and schedules. Isolated native macOS QA verifies

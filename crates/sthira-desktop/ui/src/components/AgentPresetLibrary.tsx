@@ -1,3 +1,6 @@
+import {agentSkillsEnabled,type AgentSkillRef} from '../api/agentSkills';
+import {useAgentSkillCatalog,type AgentSkillCatalog} from '../hooks/useAgentSkillCatalog';
+import {AgentSkillPicker,SuggestedSkillPreview} from './AgentSkills';
 import {useEffect, useId, useRef, useState} from 'react';
 import {ArrowDown, BookOpen, ChevronDown, Plus} from 'lucide-react';
 import {agentPresetsEnabled} from '../data/agentPresets';
@@ -12,20 +15,23 @@ export interface AgentPresetSetup {modelId: string; projectId: string | null; to
 export interface AgentPresetDependencies {models: {id: string; name: string}[]; projects: {id: string; name: string}[]; tools: {id: string; name: string}[];}
 interface Props {
   goal: string;
-  onUse: (goal: string, allowEdits: boolean, basis?: AgentPresetSelection, presetName?: string) => void;
+  onUse: (goal: string, allowEdits: boolean, basis?: AgentPresetSelection, presetName?: string, suggestedSkills?: AgentSkillRef[]) => void;
   disabled: boolean;
   currentSetup?: AgentPresetSetup;
+  skillCatalog?: AgentSkillCatalog;
   dependencies?: AgentPresetDependencies;
   onDraftChange?: (dirty: boolean, pending: boolean) => void;
 }
 interface EditSession {key: string; basis: AgentPresetSelection | null; draft: AgentPresetDraft; initial: AgentPresetDraft; dirty: boolean; remember: boolean; error: string;}
 const emptyDraft = (): AgentPresetDraft => ({name: '', purpose: '', instructions: '', outcome: '', exampleInput: '', exampleOutput: '', needs: null, allowEdits: false, preferredModelId: null, preferredProjectId: null, preferredToolConnectionIds: []});
-const copyDraft = (preset: AgentPresetDraft): AgentPresetDraft => ({name: preset.name, purpose: preset.purpose, instructions: preset.instructions, outcome: preset.outcome, exampleInput: preset.exampleInput, exampleOutput: preset.exampleOutput, needs: preset.needs, allowEdits: preset.allowEdits, preferredModelId: preset.preferredModelId, preferredProjectId: preset.preferredProjectId, preferredToolConnectionIds: [...preset.preferredToolConnectionIds]});
+const copyDraft = (preset: AgentPresetDraft): AgentPresetDraft => ({name: preset.name, purpose: preset.purpose, instructions: preset.instructions, outcome: preset.outcome, exampleInput: preset.exampleInput, exampleOutput: preset.exampleOutput, needs: preset.needs, allowEdits: preset.allowEdits, preferredModelId: preset.preferredModelId, preferredProjectId: preset.preferredProjectId, preferredToolConnectionIds: [...preset.preferredToolConnectionIds], ...(preset.suggestedSkills !== undefined ? {suggestedSkills: preset.suggestedSkills.map(ref=>({...ref}))} : {})});
 const message = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason)).replace(/^Invariant violation:\s*/, '');
 const hasSuggestions = (draft: AgentPresetDraft) => !!(draft.preferredModelId || draft.preferredProjectId || draft.preferredToolConnectionIds.length);
 
-export function AgentPresetLibrary({goal, onUse, disabled, currentSetup, dependencies, onDraftChange}: Props) {
+export function AgentPresetLibrary({goal, onUse, disabled, currentSetup, dependencies, onDraftChange, skillCatalog}: Props) {
   const [open, setOpen] = useState(false), [items, setItems] = useState<AgentPresetRecord[]>([]);
+  const localSkillCatalog = useAgentSkillCatalog(agentSkillsEnabled() && !skillCatalog && open);
+  const skills = skillCatalog ?? localSkillCatalog;
   const [selected, setSelected] = useState<string | null>(null), [showArchived, setShowArchived] = useState(false);
   const [confirm, setConfirm] = useState(false), [error, setError] = useState(''), [loadNotice, setLoadNotice] = useState('');
   const [loading, setLoading] = useState(false), [nativeCatalog, setNativeCatalog] = useState(false), [pending, setPending] = useState(false);
@@ -127,7 +133,8 @@ export function AgentPresetLibrary({goal, onUse, disabled, currentSetup, depende
     const text = append ? `${goal}\n\n${instructions}` : instructions;
     if (new TextEncoder().encode(text).byteLength > 8000) {setError('This would exceed the goal limit of 8,000 UTF-8 bytes. Your draft is unchanged.'); return;}
     try {
-      onUse(text, preset.allowEdits, nativeCatalog ? {id: preset.id, expectedRevision: preset.revision} : undefined, preset.name);
+      if (agentSkillsEnabled() && preset.suggestedSkills?.length) onUse(text, preset.allowEdits, nativeCatalog ? {id: preset.id, expectedRevision: preset.revision} : undefined, preset.name, preset.suggestedSkills.map(ref=>({...ref})));
+      else onUse(text, preset.allowEdits, nativeCatalog ? {id: preset.id, expectedRevision: preset.revision} : undefined, preset.name);
       setConfirm(false); setError(''); setOpen(false); trigger.current?.focus();
     } catch (reason) {setError(message(reason));}
   };
@@ -155,13 +162,14 @@ export function AgentPresetLibrary({goal, onUse, disabled, currentSetup, depende
         <label className="agent-preset-check"><input type="checkbox" checked={editor.draft.allowEdits} disabled={blocked} onChange={event => updateDraft({allowEdits: event.target.checked})}/>Prefer change proposals</label><p className="agent-helper">Response only is the default. This preference never grants permission; proposal mode and each tool grant remain explicit below.</p>
         <details className="agent-preset-optional"><summary>Optional setup suggestions</summary><p className="agent-helper">Suggestions are remembered only when you choose them. They never change Agent setup automatically.</p>{currentSetup && <label className="agent-preset-check"><input type="checkbox" checked={editor.remember} disabled={blocked} onChange={event => {const checked = event.target.checked; updateDraft(checked ? {preferredModelId: currentSetup.modelId || null, preferredProjectId: currentSetup.projectId, preferredToolConnectionIds: [...currentSetup.toolConnectionIds]} : {preferredModelId: editor.initial.preferredModelId, preferredProjectId: editor.initial.preferredProjectId, preferredToolConnectionIds: [...editor.initial.preferredToolConnectionIds]}, checked);}}/>Remember current setup as suggestions</label>}{suggestions(editor.draft)}{hasSuggestions(editor.draft) && <button type="button" className="agent-link" disabled={blocked} onClick={() => updateDraft({preferredModelId: null, preferredProjectId: null, preferredToolConnectionIds: []}, false)}>Clear setup suggestions</button>}</details>
         {editor.error && <p role="alert" className="agent-error">{editor.error}</p>}
+        {agentSkillsEnabled() && <AgentSkillPicker kind="suggested" value={editor.draft.suggestedSkills ?? []} onChange={refs=>updateDraft({suggestedSkills:refs.map(({id,revision})=>({id,revision}))})} catalog={skills} disabled={blocked}/>}
         {reloadConfirm && <div className="agent-preset-confirm" role="group" aria-label="Replace unsaved preset fields"><p>Load the latest saved version and replace these unsaved fields?</p><button type="button" className="agent-secondary" disabled={blocked} onClick={() => void reloadEditor()}>Load saved version</button><button type="button" className="agent-secondary" disabled={blocked} onClick={() => setReloadConfirm(false)}>Keep editing</button></div>}
         <footer className="agent-form-actions">{editor.basis && !reloadConfirm && <button type="button" className="agent-link" disabled={blocked} onClick={() => setReloadConfirm(true)}>Reload saved preset</button>}<button type="button" className="agent-secondary" disabled={pending} onClick={closeEditor}>Cancel editing</button><button type="submit" className="agent-primary" aria-describedby={loadNotice ? `${id}-availability` : undefined} disabled={blocked || !authoring || !editor.draft.name.trim() || !editor.draft.purpose.trim() || !editor.draft.instructions.trim()}>{pending ? 'Saving…' : 'Save preset'}</button></footer>
       </form> : <>
         <ul className="agent-preset-grid" aria-label="Available presets">{items.filter(item => showArchived || !item.archived).map(item => <li key={item.id}><button type="button" disabled={blocked} aria-pressed={selected === item.id} onClick={() => {setSelected(item.id); setConfirm(false); setError('');}}><strong>{item.name}</strong><span>{item.purpose}</span><small>{item.builtIn ? 'Built-in' : 'Personal'}{item.archived ? ' · Archived' : ''}</small></button></li>)}</ul>
         {!loading && items.filter(item => showArchived || !item.archived).length === 0 && <p className="agent-helper">No presets here yet. Create a personal preset or show archived presets.</p>}
         {preset && (showArchived || !preset.archived) && <section className="agent-preset-preview" aria-label={`${preset.name} preview`}><p className="agent-eyebrow">{preset.builtIn ? 'Built-in · Read-only' : `Personal · Revision ${preset.revision}`}{preset.archived ? ' · Archived' : ''}</p><h3>{preset.name}</h3>{preset.outcome && <p>{preset.outcome}</p>}<p className="agent-helper">{preset.allowEdits ? 'May need change proposals. Enable that choice explicitly below.' : 'Response-only preference. Reads saved evidence and returns a response.'}</p>
-          {(preset.exampleInput || preset.exampleOutput) && <dl>{preset.exampleInput && <><dt>Example request</dt><dd>{preset.exampleInput}</dd></>}{preset.exampleOutput && <><dt>Illustrative result</dt><dd>{preset.exampleOutput}</dd></>}</dl>}<details><summary>Instructions to customize</summary><p>{preset.instructions}</p></details>{preset.needs && <p className="agent-helper">{preset.needs}</p>}{suggestions(preset)}
+          {(preset.exampleInput || preset.exampleOutput) && <dl>{preset.exampleInput && <><dt>Example request</dt><dd>{preset.exampleInput}</dd></>}{preset.exampleOutput && <><dt>Illustrative result</dt><dd>{preset.exampleOutput}</dd></>}</dl>}<details><summary>Instructions to customize</summary><p>{preset.instructions}</p></details>{preset.needs && <p className="agent-helper">{preset.needs}</p>}{suggestions(preset)}{agentSkillsEnabled() && <SuggestedSkillPreview references={preset.suggestedSkills ?? []} catalog={skills}/>}
           <p className="agent-helper">Review the goal, model, sources and permission choice below. Response-only presets narrow the selected mode; other presets never enable proposals. Web and external tools need your explicit grants. Start working runs the agent; changes still need review.</p>
           <div className="agent-preset-manage">{!preset.builtIn && !preset.archived && <button ref={editButton} type="button" className="agent-secondary" disabled={blocked || !authoring} onClick={() => edit(preset)}>Edit preset</button>}<button type="button" className="agent-secondary" disabled={blocked || !authoring} onClick={() => void perform(() => duplicateAgentPreset(preset.id, preset.revision))}>Duplicate preset</button>{!preset.builtIn && <button type="button" className="agent-link" disabled={blocked || !authoring} onClick={() => void perform(() => setAgentPresetArchived(preset.id, preset.revision, !preset.archived))}>{preset.archived ? 'Restore preset' : 'Archive preset'}</button>}</div>
           {confirm ? <div role="group" aria-label="Keep your unsent goal" className="agent-preset-confirm"><p>You have an unsent goal. Keep its words and append these instructions, or explicitly replace it.</p><div className="agent-form-actions"><button type="button" className="agent-primary" disabled={blocked} onClick={() => apply(true)}>Append instructions</button><button type="button" className="agent-secondary" disabled={blocked} onClick={() => apply()}>Replace goal</button><button type="button" className="agent-secondary" onClick={() => {setConfirm(false); setError('');}}>Cancel</button></div></div> : <button type="button" className="agent-primary" disabled={blocked || preset.archived} onClick={() => goal.trim() ? setConfirm(true) : apply()}><ArrowDown size={14} aria-hidden="true"/>Use this preset</button>}

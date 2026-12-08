@@ -41,8 +41,7 @@ separate from team workspace recovery and document export. Tests use disposable 
 Imported image/audio files in the managed media folder are included, with content and identifier validation before restore. Archives containing a saved personal Home layout use format version 3. Without a saved Home layout, media archives use version 2 and text-only archives use version 1. All three formats remain readable in the current app; Home layout restores to the new vault with a fresh vault identity. Older app versions cannot restore format-3 backups.
 
 Initial limits: 128 MiB encoded archive, 250,000 database rows, 10,000 Markdown files and 16 MiB per
-Markdown file, plus up to 64 MiB of managed media (10 MiB per image, 20 MiB per audio file). This format requires a compatible database schema: schema 30 personal backups also restore into
-schema 31, which adds empty outcome history. Other newer/incompatible versions are rejected.
+Markdown file, plus up to 64 MiB of managed media (10 MiB per image, 20 MiB per audio file). Schema compatibility is separate from archive format: supported schema 30–35 archives restore into the current schema 36 through exact historical inventories and explicit additive defaults. Schema 36 retains personal preset suggestions and immutable skill receipts, with a per-run expectation marker and staged domain validation before publication. Older archives receive only the new zero marker and no skill receipts; unrelated checksum, column and credential checks remain strict. Other newer/incompatible schemas are rejected. This compatibility has engine integration coverage; native restore-dialog and binary downgrade acceptance are separate.
 Native file selection and exclusive directory publication have implementations for Linux and macOS;
 architecture, filesystem, minimum-OS and distribution acceptance remain separate checks.
 Limits and unexecuted platforms remain in [known limitations](../known-limitations.md).

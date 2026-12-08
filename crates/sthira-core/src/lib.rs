@@ -1,4 +1,5 @@
 pub mod agent_presets;
+pub mod agent_skills;
 pub mod agent_tools;
 pub mod conversation;
 pub mod credentials;
@@ -308,6 +309,7 @@ pub struct SessionEvent {
 
 #[derive(Clone)]
 pub struct Engine {
+    agent_skills_enabled: bool,
     retrieval: Option<Arc<retrieval::index::RetrievalRuntime>>,
     db: db::Db,
     vault_dir: PathBuf,
@@ -428,6 +430,7 @@ impl Engine {
             credentials::Credentials::new(&writer, db.path(), credential_store)?
         };
         let engine = Self {
+            agent_skills_enabled: false,
             retrieval: None,
             db,
             vault_dir,

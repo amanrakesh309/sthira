@@ -25,7 +25,7 @@ fn migration_adds_separate_preset_and_receipt_storage_and_reopens_idempotently()
         .unwrap()
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 35);
+    assert_eq!(version, 36);
     drop(engine);
     let reopened = open(temp.path());
     assert_eq!(
@@ -35,13 +35,14 @@ fn migration_adds_separate_preset_and_receipt_storage_and_reopens_idempotently()
             .unwrap()
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        35
+        36
     );
 }
 
 use sthira_core::agent_presets::{AgentPresetDraft, AgentPresetSeed};
 fn draft() -> AgentPresetDraft {
     AgentPresetDraft {
+        suggested_skills: None,
         name: "Reading companion".into(),
         purpose: "Understand a source".into(),
         instructions: "Keep the owner's wording.\nShow uncertainty.".into(),

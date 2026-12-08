@@ -1,6 +1,7 @@
 use crate::AppState;
 use sthira_core::{
     agent_presets::AgentPresetSelection,
+    agent_skills::AgentSkillSelection,
     workspace_agent::{AgentGoal, AgentRun},
 };
 use tauri::State;
@@ -12,6 +13,7 @@ pub fn start_agent_task(state: AppState, id: String) -> Result<AgentRun, String>
     if run.status != "queued" {
         return Err("This agent task has already started or stopped.".into());
     }
+    crate::agent_skills::require_run_execution(&state.engine, &id)?;
     let request = format!("workspace-agent:{id}");
     let token = state
         .requests
@@ -32,7 +34,12 @@ pub fn cmd_create_agent_run(
     tool_connection_ids: Option<Vec<String>>,
     allow_edits: Option<bool>,
     preset_selection: Option<AgentPresetSelection>,
+    skill_selections: Option<Vec<AgentSkillSelection>>,
 ) -> Result<AgentRun, String> {
+    let skills = skill_selections.unwrap_or_default();
+    if !skills.is_empty() {
+        crate::agent_skills::require_runtime(&state.engine)?;
+    }
     if preset_selection.is_some() {
         crate::agent_presets::prepare(&state.engine)?;
     }
@@ -49,6 +56,23 @@ pub fn cmd_create_agent_run(
                     .into(),
             );
         }
+    }
+    if !skills.is_empty() {
+        return state
+            .engine
+            .create_agent_run_with_skills(
+                goal,
+                allow_edits.unwrap_or(true),
+                &tool_connection_ids.unwrap_or_default(),
+                preset_selection.as_ref(),
+                &skills,
+            )
+            .map_err(|e| {
+                e.to_string()
+                    .strip_prefix("Invariant violation: ")
+                    .unwrap_or(&e.to_string())
+                    .to_owned()
+            });
     }
     if let Some(selection) = preset_selection {
         return state
@@ -81,6 +105,7 @@ pub fn cmd_follow_up_agent_run(
     text: String,
     model_id: Option<String>,
 ) -> Result<AgentRun, String> {
+    crate::agent_skills::require_run_execution(&state.engine, &parent_id)?;
     let parent = state
         .engine
         .agent_run(&parent_id)
@@ -291,6 +316,21 @@ pub fn handle_continue_agent_handoff(
     state: AppState,
     mut input: ContinueHandoff,
 ) -> Result<AgentRun, String> {
+    // Refuse disabled skills before creating a child or returning an idempotent target.
+    let guarded_runs = {
+        let reader = state.engine.db().reader().map_err(|e| e.to_string())?;
+        let mut statement = reader.prepare("SELECT source_run_id FROM agent_handoffs WHERE id=?1 UNION SELECT run_id FROM agent_handoff_continuations WHERE request_id=?2").map_err(|e| e.to_string())?;
+        let rows = statement
+            .query_map([input.id.as_str(), input.request_id.as_str()], |row| {
+                row.get::<_, String>(0)
+            })
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?
+    };
+    for run_id in guarded_runs {
+        crate::agent_skills::require_run_execution(&state.engine, &run_id)?;
+    }
     input.model_id =
         crate::workflow_settings::workflow_model(&state.engine, "agent", Some(input.model_id))?
             .ok_or("Choose an available model.")?;

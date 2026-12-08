@@ -24,6 +24,8 @@ pub struct AgentPresetDraft {
     pub preferred_project_id: Option<String>,
     #[serde(default)]
     pub preferred_tool_connection_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_skills: Option<Vec<crate::agent_skills::AgentSkillRef>>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -121,6 +123,9 @@ fn validate(mut draft: AgentPresetDraft) -> Result<AgentPresetDraft, CoreError> 
             return Err(invalid("Suggested tool identities must be unique."));
         }
     }
+    if let Some(refs) = &draft.suggested_skills {
+        crate::agent_skills::validate_refs(refs)?;
+    }
     draft.name = draft.name.trim().into();
     draft.purpose = draft.purpose.trim().into();
     Ok(draft)
@@ -212,7 +217,7 @@ impl Engine {
         revision: i64,
         draft: AgentPresetDraft,
     ) -> Result<AgentPreset, CoreError> {
-        let draft = validate_personal(draft)?;
+        let mut draft = validate_personal(draft)?;
         let mut writer = self.db().writer();
         let tx = writer.transaction()?;
         let preset = expected(&tx, id, revision)?;
@@ -220,6 +225,9 @@ impl Engine {
             return Err(invalid(
                 "Built-in Agent presets are read-only. Duplicate this preset to customize it.",
             ));
+        }
+        if draft.suggested_skills.is_none() {
+            draft.suggested_skills = preset.draft.suggested_skills;
         }
         tx.execute(
             "UPDATE agent_presets SET payload=?2,revision=revision+1,updated_at=?3 WHERE id=?1",

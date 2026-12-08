@@ -300,26 +300,28 @@ English pack. No replacement runtime or separate speech application is required.
 3. Obtain actual microphone participation/permission for a bounded known spoken test.
    Check explicit Start/Stop, recording indicators, resource release and cancellation.
    A fixture transcription is not a microphone quality pass.
-4. The owner approved the simpler Home composer flow: mic becomes Stop, actual
-   input-level feedback stays in the composer, and Stop automatically transcribes
-   into the captured draft cursor. Remove Home's ordinary review panel and Insert
-   step; correct words in the main draft. Preserve newer typing and retain stale
-   output for explicit Add at current cursor recovery. Further hosts still require
-   approval. Preserve draft, selection and host identity; never auto-submit. Cancel,
-   reset and teardown must prevent late insertion into another draft or input.
+4. The owner approved the simpler direct mic flow on Home and saved editable personal
+   pages: mic becomes Stop with actual input-level feedback, and Stop automatically
+   transcribes into the captured cursor. Remove ordinary review panels and Insert
+   steps; correct words in the composer or single rich editor. Preserve newer typing
+   and retain stale output for explicit Add at current cursor recovery. Page insertion
+   uses its own Undo boundary; optional reviewed file/setup tools stay secondary under
+   Page actions → Audio file & speech setup…. Further hosts still require approval.
+   Preserve draft, selection and host identity; never auto-submit. Cancel, reset and
+   teardown must prevent late insertion into another draft or input.
 5. Keep English as the accepted initial language; add other languages only after an
    explicit demand/quality decision. Do not imply untested acceleration or support.
 
 Tests: existing speech/setup/media suites, real Whisper fixture, device-denied/closed/
-cancelled states, page review-before-insert and Undo, Home direct insertion and stale
-recovery, actual input-level feedback and host draft preservation. Each UI-host change
-also reruns Home mode and editor navigation regressions. Keep direct-flow checks
-separate from earlier Home-review acceptance.
+cancelled states, page/Home direct insertion and stale recovery, the page Undo boundary,
+actual input-level feedback and host draft preservation. Retain secondary audio-file
+review/Insert checks. Each UI-host change also reruns Home mode and editor navigation
+regressions. Keep direct-flow checks separate from earlier reviewed-host acceptance.
 
-The page speech host has bounded native Apple-silicon acceptance in isolated QA:
+The earlier reviewed page speech host has bounded native Apple-silicon acceptance in isolated QA:
 real external-microphone Start/Stop, recording Discard/device release, transcription
 Stop, retained review/page text on model failure, explicit retry, insertion and Undo.
-The owner then approved the development-only floating mic flow. It reuses local
+The owner then approved the development-only floating review mic flow. It reuses local
 capture and Whisper APIs, automatically transcribes recordings on Stop and provides
 nonmodal inline review. The native retest covers stale-insertion refusal and explicit
 Use current cursor recovery, keyboard focus/Escape, and selected 1100×800/900×768
@@ -339,6 +341,24 @@ An earlier microphone run returned inaccurate words; the final bounded English c
 was owner-confirmed without replacing or submitting the original draft. General
 recognition quality and additional native recovery/motion/platform acceptance remain
 open. Earlier Home-review results do not certify the revised direct flow.
+
+The owner subsequently approved the same direct mic/Stop presentation on saved
+editable personal pages, reusing the shared direct control and guarded rich-editor
+insertion. The secondary Audio file & speech setup… entry preserves reviewed tools
+without a second floating launcher, hiding the direct mic until those tools close.
+Fresh isolated native QA at 900×768 in light/dark themes exercises the same mic/Stop
+control, actual input-level feedback and one owner-confirmed English recording stopped
+by the owner. Words were added after existing page text automatically; Undo removed
+only speech and Redo restored it. Recording Cancel preserved the page, active Home
+navigation was guarded, and a missing copied QA model retained the page for Retry.
+Restoring it retried the same audio without recording again; that ambient retry output
+has no accuracy claim. Secondary tools opened without capture and Discard returned
+focus to the mic. Native transcription Stop was attempted after inference had already
+finished, so it remains unverified, alongside native stale/newer-edit recovery,
+selected-text behavior, scaling, VoiceOver, OS permission recovery and other hardware.
+Deterministic editor checks cover newer-edit/selection guards and late cancellation
+separately. Earlier reviewed-page evidence does not certify this direct path or general
+recognition quality.
 
 ### WI4a — Multilingual speech selection — deferred by owner
 
@@ -409,16 +429,33 @@ This bounds one configured model and synthetic case, not broader preset/model qu
 or upstream computation cancellation. Current/legacy backup compatibility remains
 engine-layer evidence. Preserve existing workflow approval gates and owner vaults.
 
-### WI5b — Explicit skills
+### WI5b — Explicit skills — WI5b1 implemented; live quality acceptance open
 
-Add small, versioned reusable procedures referenced explicitly by a preset/run. Initial
-procedures cover an evidence map, claim-versus-suggestion review and next-step checking.
-Show the effective procedure text before use. Skills cannot execute template content,
-grant tools, widen sources or alter the system safety/review contract. Missing or
-updated skills require a reviewable choice; saved runs retain their original snapshot.
+The [explicit skills contract](features/agent-skills.md) defines WI5b1: three bundled,
+read-only procedures (Evidence map, Facts vs suggestions and Next-step check) in the
+existing Agent setup, with optional personal-preset suggestions and explicit per-run
+selection. No new navigation, skill authoring system or agent tool is proposed for
+this increment. Saving, previewing and selecting execute nothing or grant access.
 
-Tests: resolution/versioning, missing/changed references, untrusted instruction/grant
-attempts, scope retention and per-run snapshot behavior.
+The native resolver snapshots the reviewed versions in an immutable run skill
+receipt with a durable expectation marker (so missing receipts cannot silently drop
+procedures), preserving the existing goal, scope, model, permissions, action budget and
+review controls. Follow-ups inherit exact historical procedure text; legacy/empty
+selections keep current behavior. Additive migration and backup compatibility, retained
+drafts, unavailable/updated definitions and independent development gates are specified.
+The owner-approved WI5b1 implementation has domain, component, native IPC and bounded native/Rapid MLX checks. This does not establish general live-model quality or release readiness.
+
+The owner approved [WI5b1's scope](features/agent-skills.md#approval-scope), including
+preset setup, run context/dispatch, follow-up inheritance and receipt presentation.
+Implementation used temporary fixtures and isolated native/Rapid MLX QA, with
+source-preservation, cancellation, failure/recovery, receipt and legacy-path checks.
+Native hidden-reference saves and disabled execution preserved suggestions, drafts and
+receipt bytes. A narrow cited review and in-flight source refresh succeeded; the same
+three-page goal failed twice with skills while its no-skill baseline completed. A valid
+generated-page review with skills, exact 125% native zoom and VoiceOver remain open.
+Prioritize the [documented quality gaps](known-limitations.md) before widening the
+experiment. Any broader schema/dispatch change still requires workflow approval.
+Personal skill authoring, packs and schedules remain separate later increments.
 
 ### WI5c — Pack catalogue and reviewed installation
 
@@ -602,15 +639,17 @@ late typing, vault reset and beta exclusion. Keep broader model/language relevan
 constrained-window/native scaling and assistive-technology acceptance open. Owner
 vaults and model defaults remain untouched.
 
-The requested page-host speech and microphone checks are now exercised within the
-bounded WI4 scope above. Keep recognition quality and untested device/permission paths
-visible. WI5a authoring, saved-preset execution and recovery have bounded isolated
-native/live checks; broader prompt/model/platform quality remains open. Next prepare
-WI5b's concrete explicit-skill proposal for owner approval; do not connect skills to
-existing runs before approval. Workflow packs, schedules and a fresh review DMG remain
-separate increments under their approval gates. The approved floating page flow remains behind the development flag. The simpler Home direct-insertion flow
-has bounded component and native checks; recognition, native recovery and
-accessibility acceptance remain open. Further speech hosts or workflow changes
+The direct page flow has bounded isolated native speech, cancellation, failure/retry
+and Undo/Redo checks within WI4 above. Keep unexecuted native transcription Stop, stale/
+selection recovery, recognition quality and device/permission/accessibility paths visible. WI5a authoring, saved-preset execution and recovery have bounded isolated
+native/live checks; broader prompt/model/platform quality remains open.
+WI5b1's [explicit-skill contract](features/agent-skills.md) is implemented behind
+independent development flags, with bounded native/live verification and open model
+quality acceptance. Keep those gaps ahead of broader skills/pack execution.
+Workflow packs, schedules and a fresh review DMG remain
+separate increments under their approval gates. Page and Home direct dictation remain
+behind the development flag, with bounded component and native checks. Recognition,
+additional native recovery, transcription Stop and accessibility acceptance remain open. Further speech hosts or workflow changes
 require gate 4 approval.
 The separately approved development-only Deep Research prototype and matched
 AutoResearchClaw comparison remain queued as their own bounded experiment. Do not

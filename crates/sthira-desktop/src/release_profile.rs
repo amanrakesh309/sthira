@@ -146,6 +146,8 @@ mod tests {
             "cmd_duplicate_agent_preset",
             "cmd_set_agent_preset_archived",
             "cmd_get_agent_run_preset_receipt",
+            "cmd_list_agent_skills",
+            "cmd_get_agent_run_skill_receipt",
         ] {
             assert!(!command_available(true, command), "{command}");
             assert!(command_available(false, command), "development: {command}");
@@ -235,6 +237,8 @@ mod ipc_tests {
             "cmd_duplicate_agent_preset",
             "cmd_set_agent_preset_archived",
             "cmd_get_agent_run_preset_receipt",
+            "cmd_list_agent_skills",
+            "cmd_get_agent_run_skill_receipt",
         ] {
             let error =
                 get_ipc_response(&window, request(command, serde_json::json!({}))).unwrap_err();

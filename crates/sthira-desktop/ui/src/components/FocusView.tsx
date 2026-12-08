@@ -1,6 +1,6 @@
 import { openAgentTasks } from '../api/workspaceAgent';
 import { PageMediaTools, type PageMediaToolsHandle } from './PageMediaTools';
-import { isPublicBeta } from '../releaseProfile';
+import { floatingDictationEnabled, isPublicBeta } from '../releaseProfile';
 import { applyDocumentTitle } from '../api/naming';
 import { TitleSuggestionsPanel, type TitleBasis } from './TitleSuggestionsPanel';
 import { DocumentChatPanel } from './DocumentChatPanel';
@@ -1985,6 +1985,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                   <span>Structure</span>
                 </button>}
 {!isPublicBeta() && <button type="button" onClick={() => pageMediaRef.current?.openDictation()} disabled={isLoadingDocument || isAiStreaming || chatApplying || isSavingConflict}><Mic size={15}/><span>Dictate</span></button>}
+{floatingDictationEnabled() && <button type="button" onClick={() => pageMediaRef.current?.openAudioTools()} disabled={isLoadingDocument || isAiStreaming || chatApplying || isSavingConflict}><Mic size={15}/><span>Audio file &amp; speech setup…</span></button>}
 {!isPublicBeta() && <>
                 <div className="focus-ai-actions">
                   <button

@@ -63,6 +63,7 @@ fn main() {
     let engine = Arc::new({
         let engine = Engine::open(&db_path, &vault_path, clock, model)
             .expect("Failed to initialize Sthira Engine");
+        let engine = sthira_desktop::agent_skills::configure(engine);
         if sthira_desktop::semantic_retrieval::development_enabled() {
             sthira_desktop::semantic_retrieval::configure(&engine).unwrap_or_else(|error| {
                 eprintln!("Semantic retrieval: {error}");

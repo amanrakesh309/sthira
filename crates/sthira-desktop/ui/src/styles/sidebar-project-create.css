@@ -19,10 +19,11 @@
 .sidebar-project-create-dialog :is(button,input,textarea):focus-visible { outline:2px solid var(--sthira-focus);outline-offset:3px; }
 .sidebar-project-create-error { color:var(--sthira-danger);font-size:13px;line-height:1.6;overflow-wrap:anywhere;margin:8px 0 0; }
 .sidebar-project-create-dialog button:disabled { cursor:not-allowed; }
-/* A compact glyph group retains distinct expansion and overview actions. */
+/* The folder toggles children; the adjacent project name opens its overview. */
 .sidebar-tree .sidebar-project-row { padding-inline:4px; }
 .sidebar-tree .sidebar-project-row .sidebar-project-content { gap:4px; }
-.sidebar-tree .sidebar-project-row .sidebar-project-toggle { width:28px;min-width:28px;min-height:40px;padding:0;flex-shrink:0; }
+.sidebar-tree .sidebar-project-row .sidebar-project-toggle { display:inline-grid;place-items:center;width:28px;min-width:28px;min-height:40px;padding:0;flex-shrink:0; }
+.sidebar-tree .sidebar-project-toggle:focus-visible { outline:2px solid var(--sthira-focus);outline-offset:2px; }
 @media (max-width:600px), (max-height:600px) {
   .sidebar-project-create-layer { padding:16px; }
   .sidebar-project-create-dialog { max-height:calc(100dvh - 32px); }

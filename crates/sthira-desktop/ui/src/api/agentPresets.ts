@@ -1,3 +1,4 @@
+import type {AgentSkillRef} from './agentSkills';
 import {invoke} from '@tauri-apps/api/core';
 import {agentPresets, agentPresetsEnabled} from '../data/agentPresets';
 
@@ -13,6 +14,7 @@ export interface AgentPresetDraft {
   preferredModelId: string | null;
   preferredProjectId: string | null;
   preferredToolConnectionIds: string[];
+  suggestedSkills?: AgentSkillRef[];
 }
 export interface AgentPresetRecord extends AgentPresetDraft {
   id: string;

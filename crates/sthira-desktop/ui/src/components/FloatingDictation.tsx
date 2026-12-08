@@ -12,10 +12,10 @@ type Phase = 'idle' | 'ready' | 'starting' | 'recording' | 'transcribing' | 'sto
 interface Status {dictationRuntime: boolean; dictationModel: boolean;}
 const speechError = (reason: unknown) => reason instanceof Error ? reason.message : String(reason);
 export interface FloatingDictationHandle {open: () => void;}
-interface Props {disabled: boolean; beforeStart: () => void; onActive: (active: boolean) => void; onInsert: (text: string) => void; onRecording?: (bytes: Uint8Array) => Promise<void>; panelTarget?: Element | null; destinationLabel?: string; regionLabel?: string;}
+interface Props {returnFocus?: () => void; hideLauncher?: boolean; disabled: boolean; beforeStart: () => void; onActive: (active: boolean) => void; onInsert: (text: string) => void; onRecording?: (bytes: Uint8Array) => Promise<void>; panelTarget?: Element | null; destinationLabel?: string; regionLabel?: string;}
 
 /** Page-owned presentation over the existing local capture/transcription APIs. */
-export const FloatingDictation = forwardRef<FloatingDictationHandle, Props>(function FloatingDictation({disabled, beforeStart, onActive, onInsert, onRecording, panelTarget, destinationLabel = 'this page', regionLabel = 'Page dictation'}, ref) {
+export const FloatingDictation = forwardRef<FloatingDictationHandle, Props>(function FloatingDictation({returnFocus, hideLauncher, disabled, beforeStart, onActive, onInsert, onRecording, panelTarget, destinationLabel = 'this page', regionLabel = 'Page dictation'}, ref) {
   const [phase, setPhase] = useState<Phase>('idle');
   const [text, setText] = useState('');
   const [error, setError] = useState('');
@@ -51,7 +51,7 @@ export const FloatingDictation = forwardRef<FloatingDictationHandle, Props>(func
   }, []);
   useEffect(() => {
     const previous = previousPhase.current; previousPhase.current = phase;
-    if (phase === 'idle') { if (previous !== 'idle') mic.current?.focus(); return; }
+    if (phase === 'idle') { if (previous !== 'idle') { if (returnFocus) returnFocus(); else mic.current?.focus(); } return; }
     // Enter on an explicit action. Async results must not steal an editing caret.
     if (previous === 'idle' || document.activeElement === document.body) panel.current?.focus();
   }, [phase]);
@@ -140,7 +140,7 @@ export const FloatingDictation = forwardRef<FloatingDictationHandle, Props>(func
       </footer>}
     </section>;
   return <div className="floating-dictation" data-open={phase !== 'idle'}>
-    <button ref={mic} type="button" className="floating-dictation-mic" aria-label="Start dictation" title={isTauri ? `Dictate into ${destinationLabel}` : 'Dictation is available in the desktop app'} disabled={disabled || !isTauri} hidden={phase !== 'idle'} onClick={() => void start(true)}><Mic size={20}/></button>
+    <button ref={mic} type="button" className="floating-dictation-mic" aria-label="Start dictation" title={isTauri ? `Dictate into ${destinationLabel}` : 'Dictation is available in the desktop app'} disabled={disabled || !isTauri} hidden={hideLauncher || phase !== 'idle'} onClick={() => void start(true)}><Mic size={20}/></button>
     {panelTarget ? createPortal(<div className="floating-dictation floating-dictation-inline">{reviewPanel}</div>, panelTarget) : reviewPanel}
   </div>;
 });

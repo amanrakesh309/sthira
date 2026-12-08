@@ -33,17 +33,18 @@ beforeEach(()=>{
   });
 });
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();vi.unstubAllEnvs();vi.restoreAllMocks();});
-function page(){
+function page(legacy = true){
   const editor=createRef<DocumentEditorHandle>(),tools=createRef<PageMediaToolsHandle>();
   const view=render(<><DocumentEditor ref={editor} content={'# Draft\n\nKeep my original words.'} title="Draft" objectTypes={[]} onChange={vi.fn()} onBlur={vi.fn()} onOpenEntity={vi.fn()} onSlash={vi.fn()}/><PageMediaTools ref={tools} hideButton artifactId="qa" getEditor={()=>editor.current} disabled={false} onReviewActive={vi.fn()} isCurrent={()=>true}/></>);
   const box=screen.getByRole('textbox',{name:'Document content'});
   act(()=>richEditor(box).commands.setTextSelection(richEditor(box).state.doc.content.size-1));
+  if (legacy) act(()=>tools.current!.openAudioTools());
   return {...view,editor,tools,box};
 }
-async function listen(){fireEvent.click(screen.getByRole('button',{name:'Start dictation'}));await screen.findByRole('button',{name:'Stop recording'});act(()=>processor.onaudioprocess?.({inputBuffer:{getChannelData:()=>new Float32Array(16000).fill(.2)}}));}
+async function listen(){fireEvent.click(await screen.findByRole('button',{name:'Start recording'}));await screen.findByRole('button',{name:'Stop recording'});act(()=>processor.onaudioprocess?.({inputBuffer:{getChannelData:()=>new Float32Array(16000).fill(.2)}}));}
 async function transcribe(){await listen();fireEvent.click(screen.getByRole('button',{name:'Stop recording'}));await screen.findByRole('button',{name:'Stop transcription'});}
 it('shows the mic on a page without opening a modal or starting capture',()=>{
-  page();expect(screen.getByRole('button',{name:'Start dictation'})).toBeEnabled();expect(screen.queryByRole('dialog')).not.toBeInTheDocument();expect(getUserMedia).not.toHaveBeenCalled();expect(invoke).not.toHaveBeenCalled();
+  page(false);expect(screen.getByRole('button',{name:'Start dictation'})).toBeEnabled();expect(screen.queryByRole('dialog')).not.toBeInTheDocument();expect(getUserMedia).not.toHaveBeenCalled();expect(invoke).not.toHaveBeenCalled();
 });
 it('automatically transcribes on Stop and inserts only the explicitly reviewed words with undo',async()=>{
   const {box}=page();await transcribe();expect(trackStop).toHaveBeenCalledOnce();expect(contextClose).toHaveBeenCalledOnce();expect(screen.queryByRole('button',{name:'Transcribe locally'})).not.toBeInTheDocument();
@@ -55,7 +56,7 @@ it('discards a recording, releases the device and retains the page',async()=>{
   const {box}=page();await listen();fireEvent.click(screen.getByRole('button',{name:'Discard dictation'}));expect(screen.getByRole('button',{name:'Start dictation'})).toBeEnabled();expect(trackStop).toHaveBeenCalledOnce();expect(contextClose).toHaveBeenCalledOnce();expect(box).toHaveTextContent('Keep my original words.');expect(invoke.mock.calls.some(([name])=>name==='cmd_transcribe')).toBe(false);
 });
 it('releases a microphone that becomes available after the user discarded the pending permission request',async()=>{
-  let allow!:(value:MediaStream)=>void;getUserMedia.mockImplementationOnce(()=>new Promise(resolve=>{allow=resolve;}));const {box}=page();fireEvent.click(screen.getByRole('button',{name:'Start dictation'}));await waitFor(()=>expect(allow).toBeTypeOf('function'));fireEvent.click(screen.getByRole('button',{name:'Discard dictation'}));await act(async()=>allow(stream));expect(trackStop).toHaveBeenCalledOnce();expect(screen.queryByRole('button',{name:'Stop recording'})).not.toBeInTheDocument();expect(box).toHaveTextContent('Keep my original words.');
+  let allow!:(value:MediaStream)=>void;getUserMedia.mockImplementationOnce(()=>new Promise(resolve=>{allow=resolve;}));const {box}=page();fireEvent.click(await screen.findByRole('button',{name:'Start recording'}));await waitFor(()=>expect(allow).toBeTypeOf('function'));fireEvent.click(screen.getByRole('button',{name:'Discard dictation'}));await act(async()=>allow(stream));expect(trackStop).toHaveBeenCalledOnce();expect(screen.queryByRole('button',{name:'Stop recording'})).not.toBeInTheDocument();expect(box).toHaveTextContent('Keep my original words.');
 });
 it('ignores a late successful transcript after Stop and retains manual corrections',async()=>{
   const {box}=page();await transcribe();fireEvent.change(screen.getByLabelText('Review transcript'),{target:{value:'My retained correction.'}});fireEvent.click(screen.getByRole('button',{name:'Stop transcription'}));await act(async()=>finish('Late text that must not replace my correction.'));expect(screen.getByLabelText('Review transcript')).toHaveValue('My retained correction.');expect(screen.queryByRole('alert')).not.toBeInTheDocument();expect(screen.getByText(/Transcription stopped/)).toHaveAttribute('role','status');expect(box).not.toHaveTextContent('Late text');expect(screen.getByRole('button',{name:'Retry transcription'})).toBeEnabled();
@@ -70,13 +71,13 @@ it('refuses stale insertion after newer page edits and keeps both drafts availab
   const {box}=page();await transcribe();setEditorMarkdown(box,'Newer owner page draft.');await act(async()=>finish('Retained speech draft.'));fireEvent.click(screen.getByRole('button',{name:'Insert reviewed text'}));expect(screen.getByRole('alert')).toHaveTextContent('The page changed');expect(box).toHaveTextContent('Newer owner page draft.');expect(box).not.toHaveTextContent('Retained speech draft.');expect(screen.getByLabelText('Review transcript')).toHaveValue('Retained speech draft.');
 });
 it('shows missing setup without recording, downloading or granting microphone access',async()=>{
-  invoke.mockImplementation(async command=>command==='cmd_speech_status'?{dictationRuntime:true,dictationModel:false}:command==='cmd_speech_pack_status'?{installed:false,downloading:false,downloadedBytes:0,totalBytes:147964211,modelName:'base.en'}:undefined);page();fireEvent.click(screen.getByRole('button',{name:'Start dictation'}));await screen.findByRole('button',{name:'Download English pack'});expect(getUserMedia).not.toHaveBeenCalled();expect(invoke.mock.calls.some(([name])=>name==='cmd_arm_microphone'||name==='cmd_install_speech_pack')).toBe(false);
+  invoke.mockImplementation(async command=>command==='cmd_speech_status'?{dictationRuntime:true,dictationModel:false}:command==='cmd_speech_pack_status'?{installed:false,downloading:false,downloadedBytes:0,totalBytes:147964211,modelName:'base.en'}:undefined);page();await screen.findByRole('button',{name:'Download English pack'});expect(getUserMedia).not.toHaveBeenCalled();expect(invoke.mock.calls.some(([name])=>name==='cmd_arm_microphone'||name==='cmd_install_speech_pack')).toBe(false);
 });
 it('uses Escape within the inline control to release capture and restore the mic focus',async()=>{
   page();await listen();fireEvent.keyDown(screen.getByRole('region',{name:'Page dictation'}),{key:'Escape'});expect(trackStop).toHaveBeenCalledOnce();expect(screen.getByRole('button',{name:'Start dictation'})).toHaveFocus();
 });
 it.each(['beta','production','flag off'])('excludes the floating experiment in %s',mode=>{
-  if(mode==='beta')vi.stubEnv('VITE_STHIRA_PUBLIC_BETA','1');if(mode==='production')vi.stubEnv('DEV',false);if(mode==='flag off')vi.stubEnv('VITE_DEV_FLOATING_DICTATION','');page();expect(screen.queryByRole('button',{name:'Start dictation'})).not.toBeInTheDocument();expect(getUserMedia).not.toHaveBeenCalled();
+  if(mode==='beta')vi.stubEnv('VITE_STHIRA_PUBLIC_BETA','1');if(mode==='production')vi.stubEnv('DEV',false);if(mode==='flag off')vi.stubEnv('VITE_DEV_FLOATING_DICTATION','');page(false);expect(screen.queryByRole('button',{name:'Start dictation'})).not.toBeInTheDocument();expect(getUserMedia).not.toHaveBeenCalled();
 });
 
 it('recaptures a new insertion point only after the owner explicitly chooses Use current cursor',async()=>{
@@ -84,7 +85,7 @@ it('recaptures a new insertion point only after the owner explicitly chooses Use
   fireEvent.click(screen.getByRole('button',{name:'Use current cursor'}));expect(box).not.toHaveTextContent('Retained speech.');fireEvent.click(screen.getByRole('button',{name:'Insert reviewed text'}));expect(box).toHaveTextContent('Newer owner draft. Retained speech.');
 });
 it('automatically stops at the recording limit and transcribes only once',async()=>{
-  vi.useFakeTimers();page();await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Start dictation'}));});act(()=>processor.onaudioprocess?.({inputBuffer:{getChannelData:()=>new Float32Array(16000).fill(.2)}}));await act(async()=>vi.advanceTimersByTimeAsync(60000));expect(screen.getByRole('button',{name:'Stop transcription'})).toBeEnabled();expect(trackStop).toHaveBeenCalledOnce();await act(async()=>finish('Bounded recording.'));expect(screen.getByLabelText('Review transcript')).toHaveValue('Bounded recording.');expect(invoke.mock.calls.filter(([name])=>name==='cmd_transcribe')).toHaveLength(1);
+  vi.useFakeTimers();page();await act(async()=>{});await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Start recording'}));});act(()=>processor.onaudioprocess?.({inputBuffer:{getChannelData:()=>new Float32Array(16000).fill(.2)}}));await act(async()=>vi.advanceTimersByTimeAsync(60000));expect(screen.getByRole('button',{name:'Stop transcription'})).toBeEnabled();expect(trackStop).toHaveBeenCalledOnce();await act(async()=>finish('Bounded recording.'));expect(screen.getByLabelText('Review transcript')).toHaveValue('Bounded recording.');expect(invoke.mock.calls.filter(([name])=>name==='cmd_transcribe')).toHaveLength(1);
 });
 it('does not move focus from newer page typing when transcription finishes',async()=>{
   const {box}=page();await transcribe();act(()=>box.focus());expect(box).toHaveFocus();await act(async()=>finish('Retained review.'));expect(box).toHaveFocus();

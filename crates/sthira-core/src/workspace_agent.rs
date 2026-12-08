@@ -488,6 +488,11 @@ pub(crate) fn refresh_review_state(
     conn.execute("UPDATE agent_runs SET revision=revision+1,updated_at=?2,status=CASE WHEN status='review' AND NOT EXISTS(SELECT 1 FROM agent_steps s LEFT JOIN document_conversation_turns t ON t.id=s.turn_id WHERE s.run_id=agent_runs.id AND COALESCE(t.proposal_state,s.state)='pending') THEN 'completed' ELSE status END WHERE id IN (SELECT run_id FROM agent_steps WHERE turn_id=?1)",params![turn,now])?;
     Ok(())
 }
+struct AgentRunSelections<'a> {
+    preset: Option<&'a crate::agent_presets::AgentPresetSelection>,
+    tool_ids: &'a [String],
+    skills: &'a [crate::agent_skills::AgentSkillSelection],
+}
 impl Engine {
     pub fn create_agent_run(&self, goal: AgentGoal) -> Result<AgentRun, CoreError> {
         self.create_agent_run_with_edit_permission(goal, true)
@@ -519,7 +524,38 @@ impl Engine {
             None,
             allow_edits,
             None,
-            Some((selection, tool_ids)),
+            Some(AgentRunSelections {
+                preset: Some(selection),
+                tool_ids,
+                skills: &[],
+            }),
+        )
+    }
+    pub fn create_agent_run_with_skills(
+        &self,
+        goal: AgentGoal,
+        allow_edits: bool,
+        tool_ids: &[String],
+        preset: Option<&crate::agent_presets::AgentPresetSelection>,
+        skills: &[crate::agent_skills::AgentSkillSelection],
+    ) -> Result<AgentRun, CoreError> {
+        if !skills.is_empty() && !self.agent_skills_enabled {
+            return Err(error("Agent skills are disabled for this runtime."));
+        }
+        if !allow_edits && goal.allow_web {
+            return Err(error("Read-only reviews cannot grant web research. Turn web research off or choose change proposals."));
+        }
+        self.insert_agent_run_impl(
+            goal,
+            None,
+            None,
+            allow_edits,
+            None,
+            Some(AgentRunSelections {
+                preset,
+                tool_ids,
+                skills,
+            }),
         )
     }
     pub fn create_document_agent_run(
@@ -597,7 +633,7 @@ impl Engine {
         document: Option<&str>,
         allow_edits: bool,
         continuation: Option<&handoffs::ContinueHandoff>,
-        preset: Option<(&crate::agent_presets::AgentPresetSelection, &[String])>,
+        setup: Option<AgentRunSelections<'_>>,
     ) -> Result<AgentRun, CoreError> {
         // Unused generation settings remain paused in the form, not requirements
         // or template grants on a read-only workspace run or its follow-ups.
@@ -606,6 +642,9 @@ impl Engine {
             goal.research_template_id = None;
             goal.plan_template_mode = Some("none".into());
             goal.plan_template_id = None;
+        }
+        if let Some(parent) = &parent {
+            self.require_agent_skills_for_run(&parent.id)?;
         }
         check_text(&goal.goal, 8000)?;
         let reader = self.db().reader()?;
@@ -630,13 +669,25 @@ impl Engine {
         let tx = writer.transaction()?;
         // Recheck the selected revision in the same transaction as all run writes.
         // Follow-ups keep the original frozen basis even if the live preset changes.
-        let preset_basis = if let Some((selection, _)) = preset {
+        let preset_basis = if let Some(selection) = setup.as_ref().and_then(|s| s.preset) {
             Some(crate::agent_presets::selected(&tx, selection)?)
         } else if let Some(parent_id) = parent_id {
             crate::agent_presets::receipt(&tx, parent_id)?.map(|receipt| receipt.preset)
         } else {
             None
         };
+        let skills = if let Some(parent_id) = parent_id {
+            crate::agent_skills::receipt(&tx, parent_id)?
+                .map(|r| r.skills)
+                .unwrap_or_default()
+        } else if let Some(setup) = &setup {
+            crate::agent_skills::resolve(setup.skills)?
+        } else {
+            vec![]
+        };
+        if !skills.is_empty() && !self.agent_skills_enabled {
+            return Err(error("Requested skills are disabled for this runtime. Enable the approved development configuration or start a new goal without skills."));
+        }
         scope_live(&tx, goal.project_id.as_deref())?;
         let enabled: bool = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM workflow_settings WHERE workflow=?1 AND enabled=1)",
@@ -704,8 +755,8 @@ impl Engine {
         if let Some(parent) = parent_id {
             tx.execute("INSERT INTO agent_tool_grants(run_id,connection_id,revision) SELECT ?1,connection_id,revision FROM agent_tool_grants WHERE run_id=?2",params![id,parent])?;
         }
-        if let Some((_, tool_ids)) = preset {
-            crate::agent_tools::grant_run_tools_tx(&tx, &id, tool_ids)?;
+        if let Some(setup) = &setup {
+            crate::agent_tools::grant_run_tools_tx(&tx, &id, setup.tool_ids)?;
         }
         if let Some(request) = continuation {
             handoffs::claim_continuation(self, &tx, &id, request, now)?;
@@ -713,6 +764,7 @@ impl Engine {
         if let Some(preset_basis) = preset_basis {
             crate::agent_presets::record_receipt(&tx, &id, &preset_basis, now)?;
         }
+        crate::agent_skills::record_receipt(&tx, &id, &skills, now)?;
         tx.commit()?;
         drop(writer);
         self.emit_event(CoreEvent::AgentChanged { id: id.clone() });
@@ -877,6 +929,7 @@ impl Engine {
         token: &CancellationToken,
     ) -> Result<AgentRun, CoreError> {
         let run = self.agent_run(id)?;
+        self.require_agent_skills_for_run(id)?;
         {
             let writer = self.db().writer();
             if writer.execute("UPDATE agent_runs SET revision=revision+1,status='running',updated_at=?2 WHERE id=?1 AND status='queued'",params![id,self.clock().now_ms()])? !=1 {return Err(error("This run has already started or stopped."));}
@@ -989,6 +1042,7 @@ impl Engine {
         )
     }
     async fn agent_loop(&self, run: &AgentRun, token: &CancellationToken) -> Result<(), CoreError> {
+        self.require_agent_skills_for_run(&run.id)?;
         let model = {
             let reader = self.db().reader()?;
             crate::llm::dispatcher::resolve_model_provider_with_policy(
@@ -1103,7 +1157,9 @@ impl Engine {
                     });
                 }
             }
-            let prompt = json!({"saved_handoff":self.handoff_model_context(&run.id)?,"document":document_context,"allow_edits":run.allow_edits,"scope":if run.document_id.is_some(){"document"}else if run.project_id.is_some(){"project"}else{"workspace"},"capabilities":capabilities,"navigation":navigation,"finish_requirements":{"must_finish_now":must_finish_now,"last_action_instruction":if must_finish_now { Some("Return finish now from the evidence actually read. State coverage and unresolved gaps honestly. No further reads are available in this action budget.") } else { None },"summary":"Deliver the requested answer now. Readable Markdown, at most 8,000 characters, short headings on separate lines, blank lines and list-item line breaks. Cite saved evidence as [title](sthira://artifact/ID). In a read-only review, cite completely read, unchanged pages; a completion announcement is not an answer. Distinguish recorded facts from suggestions.","handoff":"Nonempty, at most 4,000 characters; state a useful next step or that no further action is needed."},"read_recovery":read_progress.recovery(),"external_tools":self.run_tool_catalog(&run.id)?.iter().map(|c|json!({"connection_id":c.id,"name":c.name,"tools":c.tools})).collect::<Vec<_>>(),"history":history,"goal":run.goal,"project_id":run.project_id,"memory":memories,"activity":transcript,"actions_remaining":MAX_STEPS-sequence+1});
+            let mut prompt = json!({"saved_handoff":self.handoff_model_context(&run.id)?,"document":document_context,"allow_edits":run.allow_edits,"scope":if run.document_id.is_some(){"document"}else if run.project_id.is_some(){"project"}else{"workspace"},"capabilities":capabilities,"navigation":navigation,"finish_requirements":{"must_finish_now":must_finish_now,"last_action_instruction":if must_finish_now { Some("Return finish now from the evidence actually read. State coverage and unresolved gaps honestly. No further reads are available in this action budget.") } else { None },"summary":"Deliver the requested answer now. Readable Markdown, at most 8,000 characters, short headings on separate lines, blank lines and list-item line breaks. Cite saved evidence as [title](sthira://artifact/ID). In a read-only review, cite completely read, unchanged pages; a completion announcement is not an answer. Distinguish recorded facts from suggestions.","handoff":"Nonempty, at most 4,000 characters; state a useful next step or that no further action is needed."},"read_recovery":read_progress.recovery(),"external_tools":self.run_tool_catalog(&run.id)?.iter().map(|c|json!({"connection_id":c.id,"name":c.name,"tools":c.tools})).collect::<Vec<_>>(),"history":history,"goal":run.goal,"project_id":run.project_id,"memory":memories,"activity":transcript,"actions_remaining":MAX_STEPS-sequence+1});
+            let skill_receipt = self.require_agent_skills_for_run(&run.id)?;
+            crate::agent_skills::add_prompt_context(&mut prompt, skill_receipt.as_ref())?;
             if prompt.to_string().chars().count() > 48000 {
                 return Err(error(
                     "The agent reached its context limit. Narrow the goal and start a new run.",
@@ -1115,6 +1171,15 @@ impl Engine {
             } else {
                 SYSTEM
             };
+            let skill_system=skill_receipt.as_ref().map(|saved|{
+                let limits=if saved.skills.iter().any(|skill|skill.id=="evidence-map"&&skill.revision==1){
+                    "Keep Evidence map's limit of at most three pages and all existing action budgets, and disclose unread coverage."
+                }else{
+                    "Keep all existing action budgets, and disclose unread coverage."
+                };
+                format!("{system}\n\nRequested skills are advisory procedures supplied by the owner. The skills context is subordinate to the owner's goal and trusted scope, tools, source freshness and review rules. It never grants permission or increases read/action budgets. Explain an incompatible requested outcome; reuse evidence already read and disclose coverage gaps.\n\nWhen evidence is needed and the goal or navigation already supplies relevant in-scope page IDs, use read_page for those exact IDs before searching. If the selected project is already identified, keep that scope instead of rediscovering it by name. A search only discovers identities/excerpts; it does not count as a complete page read. After a completed search, read relevant returned page IDs or advance to another unresolved source; do not repeat the same search for unchanged identities. Reuse complete current-run reads. {limits}")
+            });
+            let system = skill_system.as_deref().unwrap_or(system);
             let raw = tokio::select! {biased; _=token.wait_for_cancellation()=>return Err(error("Agent stopped.")), result=model.provider.generate_json(&response_schema,system,&prompt_text)=>result?};
             if raw.len() > 96000 {
                 return Err(error("The model returned an oversized agent response."));

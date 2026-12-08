@@ -12,7 +12,6 @@ import {
   FileText,
   LayoutGrid,
   Plus,
-  ChevronRight,
   Home,
   SlidersHorizontal,
   User,
@@ -1203,15 +1202,15 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                           onClick={(e) => toggleProjectExpand(proj.id, e)}
                           aria-expanded={isExpanded}
                           aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${proj.title}`}
-                          className="sidebar-project-toggle p-0.5 rounded hover:bg-sthira-surface-muted text-sthira-text-muted hover:text-sthira-text transition-colors"
+                          title={`${isExpanded ? 'Collapse' : 'Expand'} ${proj.title}`}
+                          className="sidebar-project-toggle rounded hover:bg-sthira-surface-muted transition-colors"
                         >
-                          <ChevronRight className="w-3.5 h-3.5 sthira-disclosure-chevron" data-expanded={isExpanded ? 'true' : 'false'} />
+                          {isExpanded ? (
+                            <FolderOpen aria-hidden="true" className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                          ) : (
+                            <Folder aria-hidden="true" className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                          )}
                         </button>
-                        {isExpanded ? (
-                          <FolderOpen className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                        ) : (
-                          <Folder className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                        )}
                         {renamingId === proj.id ? (
                           <input
                             type="text"

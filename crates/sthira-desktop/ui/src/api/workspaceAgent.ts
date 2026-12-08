@@ -1,3 +1,4 @@
+import type {AgentSkillSelection} from './agentSkills';
 import type {AgentPresetRecord,AgentPresetSelection} from './agentPresets';
 import { invoke } from '@tauri-apps/api/core';
 import { isTauri } from './ipc';
@@ -22,7 +23,7 @@ function native<T>(command:string,args?:Record<string,unknown>):Promise<T> {
 }
 export const listAgentRuns = () => isTauri ? native<AgentRun[]>('cmd_list_agent_runs') : Promise.resolve([]);
 export const getAgentRun = (id:string) => native<AgentRun>('cmd_get_agent_run',{id});
-export const createAgentRun = (goal:AgentGoal,toolConnectionIds:string[]=[],allowEdits=true,presetSelection?:AgentPresetSelection) => changed(native<AgentRun>('cmd_create_agent_run',{goal,toolConnectionIds,allowEdits,...(presetSelection?{presetSelection}:{})}));
+export const createAgentRun = (goal:AgentGoal,toolConnectionIds:string[]=[],allowEdits=true,presetSelection?:AgentPresetSelection,skillSelections?:AgentSkillSelection[]) => changed(native<AgentRun>('cmd_create_agent_run',{goal,toolConnectionIds,allowEdits,...(presetSelection?{presetSelection}:{}),...(skillSelections?.length?{skillSelections}:{})}));
 export const executeAgentRun = (id:string) => changed(native<AgentRun>('cmd_execute_agent_run',{id}));
 export const cancelAgentRun = (id:string) => changed(native<AgentRun>('cmd_cancel_agent_run',{id}));
 export const reviewAgentStep = (runId:string,stepId:string,apply:boolean,title?:string) => changed(native<AgentRun>('cmd_review_agent_step',{runId,stepId,apply,title:title||null}));

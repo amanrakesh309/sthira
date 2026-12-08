@@ -591,5 +591,15 @@ pub fn run_migrations(conn: &mut Connection) -> Result<()> {
         tx.execute_batch("PRAGMA user_version=35;")?;
         tx.commit()?;
     }
+    if user_version < 36 {
+        let tx = conn.transaction()?;
+        let has_marker:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('agent_runs') WHERE name='skill_snapshot_count')",[],|r|r.get(0))?;
+        if !has_marker {
+            tx.execute_batch("ALTER TABLE agent_runs ADD COLUMN skill_snapshot_count INTEGER NOT NULL DEFAULT 0 CHECK(skill_snapshot_count BETWEEN 0 AND 3);")?;
+        }
+        tx.execute_batch(include_str!("agent_skills.sql"))?;
+        tx.execute_batch("PRAGMA user_version=36;")?;
+        tx.commit()?;
+    }
     Ok(())
 }

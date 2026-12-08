@@ -1,10 +1,10 @@
 # Local English speech input (development)
 
-Sthira links the Whisper CPU runtime into the desktop app. Users do not need to install a CLI or use a terminal. In Settings → Speech input, or Dictation → Offline speech setup, select **Download English pack**. The Whisper base.en model is a one-time 147,964,211-byte download (about 142 MiB). Download progress, cancellation, retry, reinstall and removal are available. You can also choose a compatible local Whisper GGML `.bin` model.
+Sthira links the Whisper CPU runtime into the desktop app. Users do not need to install a CLI or use a terminal. In Settings → Speech input, or the secondary Page actions → Audio file & speech setup… tools, select **Download English pack**. The Whisper base.en model is a one-time 147,964,211-byte download (about 142 MiB). Download progress, cancellation, retry, reinstall and removal are available. You can also choose a compatible local Whisper GGML `.bin` model.
 
 The managed download uses a pinned model revision and SHA-256, checks size before activation, and leaves an existing pack intact on failure or cancellation. Model weights are stored in the app's speech data directory, not in a vault or the source repository. An explicitly chosen local file takes precedence over the managed English pack; removing the managed pack does not delete that other file.
 
-Page dictation records or chooses audio, transcribes locally, then offers review and explicit insertion. Home dictation uses the direct-to-composer flow below. Audio is never sent to the model-download host or an AI provider. Opening setup never records. English is the initial language; other model/language choices will follow demand. The new setup is development-only pending beta review.
+The owner-approved page and Home mic flows transcribe locally after Stop and add words at the captured cursor. Correct words in the page or composer directly. Optional audio-file tools retain review and explicit insertion. Audio is never sent to the model-download host or an AI provider. Opening setup never records. English is the initial language; other model/language choices will follow demand. The new setup is development-only pending beta review.
 
 ## Language and signal limits
 
@@ -20,30 +20,37 @@ constant device offset, short clicks and known non-speech placeholders need hone
 failure states. Quiet boundary handling has source-free and real-model English fixture
 checks, but those do not certify microphone recognition or general noise rejection.
 
-## Floating page dictation
+## Direct page dictation
 
-The owner-approved page flow requires a development renderer with
-`VITE_DEV_FLOATING_DICTATION=1`; production and public beta cannot enable it through
-that flag. The native speech APIs and local Whisper runtime are reused. A saved
-editable personal page shows one idle mic in its lower-right document area. Clicking
-it checks local readiness and explicitly starts recording. Stop automatically ends
-capture and transcribes; no separate Transcribe action is needed for a recording.
-The one-minute recording limit uses the same Stop path. This is bounded batch
-transcription after Stop, not live text while speaking.
+The owner-approved page and Home flows require a development renderer with
+`VITE_DEV_FLOATING_DICTATION=1`; production and public beta cannot enable them through
+that flag. Both reuse the shared direct-input control, native speech APIs and local
+Whisper runtime. A saved editable personal page shows one persistent idle mic at the
+lower right of its document area. Clicking it checks local readiness and explicitly
+starts recording; the same button becomes Stop. A compact waveform reflects actual
+captured input levels. Stop ends capture, transcribes locally and adds the words at
+the captured editor caret automatically, with no ordinary review panel or Insert step.
+The owner corrects recognition errors in the single rich editor. The one-minute limit
+uses the same Stop path. This is bounded batch transcription after Stop, not live words
+while speaking.
 
-Review stays in a nonmodal panel while the single rich editor remains usable.
-Insert is explicit and undoable. Retry keeps the captured audio and review text on
-failure; stopping transcription ignores even a late successful result. Discard or
-Escape within the panel releases capture, cancels pending work and returns focus to
-the mic. No recording starts on page open or after setup/download completes.
+Capture the document and caret before recording; preserve selected text rather than
+replace it. A changed, reset or different page refuses late insertion and retains the
+recovered transcript inline. **Add at current cursor** explicitly captures a new basis
+and inserts it without replacing newer edits. A successful page insertion uses the
+existing editor save path and its own Undo boundary. Failure retains audio for
+**Retry dictation** or **Cancel dictation**. Cancellation and teardown release capture,
+cancel pending speech and ignore late results. Guard page navigation while dictation
+or recovery is active. Opening a page never records; missing setup appears inline only
+after the mic is selected, and completing setup does not start recording.
 
-Page actions → Dictate opens the same inline panel without recording. Audio file &
-setup retains explicit file transcription and optional audio insertion. Missing
-configuration shows the existing local-pack setup without an automatic download.
-The original page/caret snapshot remains authoritative: a newer page edit refuses
-insertion and preserves both drafts. Choose a position in the page, explicitly use
-**Use current cursor**, then separately choose **Insert reviewed text** to recover.
-Other legacy input hosts retain their existing behavior.
+Optional file transcription, recording-as-audio insertion and the legacy reviewed-text
+path remain secondary under **Page actions → Audio file & speech setup…**. That entry
+opens the existing review/setup tools without starting recording, with their floating
+launcher hidden; the direct mic is hidden while these secondary tools are open.
+Reviewed insertion and stale **Use current cursor** recovery remain
+explicit inside those tools. They are not the ordinary mic flow. Other legacy input
+hosts retain their existing behavior; downloads remain explicit.
 
 ## Home composer dictation
 
@@ -55,6 +62,11 @@ There is no separate review window, ordinary review textarea or Insert step. Cor
 recognition errors directly in the main composer. This remains bounded batch
 transcription after Stop, not live words while speaking; the one-minute limit uses
 that same Stop path. Reduced motion retains a clear recording/processing indicator.
+
+For combined development QA, set `VITE_DEV_FLOATING_DICTATION=1` in the Vite
+renderer process alongside the Agent experiment flags. The Agent flags and native
+launcher settings do not enable page or Home dictation. Restart Vite after changing its
+environment.
 
 Dictation preserves the selected workflow, model and source scope. It never submits
 Capture, Ask, Research, Plan or Draft. The speech model is separate from generation;
@@ -73,8 +85,9 @@ remains active, so layout edits cannot remove the active speech host.
 
 Inserted words use Home's existing session draft retention. Uninserted audio and
 recovery text are transient, not crash/restart recovery. The page editor's Undo
-guarantee does not certify native textarea Undo for Home insertion. The page editor
-keeps its separate review-and-Insert flow.
+guarantee does not certify native textarea Undo for Home insertion. Ordinary page
+dictation now shares this direct-input presentation; secondary audio-file tools keep
+their reviewed insertion path.
 
 ## Build and attribution
 
@@ -86,7 +99,7 @@ Debug QA builds can set `STHIRA_QA_SPEECH_DIR` to an isolated temporary director
 
 ## Verification boundary
 
-Isolated native Apple-silicon macOS checks exercise the existing page-editor host with
+Earlier isolated native Apple-silicon macOS checks exercised the reviewed page-editor host with
 an external microphone and the pinned English pack. Opening a page or its Page actions
 panel leaves capture off; the floating mic is an explicit Start. Stop automatically
 transcribes locally, and Discard releases the input device. A
@@ -103,7 +116,7 @@ until Insert reviewed text, and editor Undo restores its exact previous content.
 The bounded public-audio runtime check is separate from actual microphone participation;
 its direct native input uses canonical mono 16 kHz PCM WAV, as prepared by the renderer.
 
-Fresh native checks of the floating flow cover automatic transcription after Stop,
+Earlier native checks of the floating review flow covered automatic transcription after Stop,
 recording/transcription cancellation, retained review text on model failure, explicit
 retry, stale-insertion refusal, explicit cursor recovery and Undo. The exercised
 1100×800 and 900×768 light/dark states keep the inline actions reachable. Native Tab
@@ -129,8 +142,8 @@ direct composer output retained after navigation.
 
 The repaired signal preparation has source-free checks and real-model English
 fixtures, including a quiet-leading-word fixture recognized by the final native QA
-binary. On that binary, page transcription Stop and missing-model failure/retry
-preserve the page and review drafts. Home preparation/active recording cancellation,
+binary. Before the direct-page change, page transcription Stop and missing-model
+failure/retry preserved the page and review drafts. Home preparation/active recording cancellation,
 manual Stop and no-speech Retry retain the composer draft. One participated English
 microphone transcript was confirmed by the owner; the words were added at the captured
 cursor without replacing the original text or submitting it. Recording had already
@@ -141,6 +154,29 @@ English-only configuration. Native Home stale-result recovery,
 model-failure retry, transcription Stop and reduced-motion execution remain separate
 from component or source coverage. Earlier page and Home-review results are not
 direct-flow evidence.
+
+Fresh isolated native Apple-silicon QA of the direct page flow at 900×768 in light
+and dark themes shows one idle mic, the same control becoming Stop and actual
+input-level feedback without an ordinary review panel. The owner confirmed one English
+microphone transcript and personally pressed Stop; the words were added after the
+existing text automatically. One editor Undo removed only the inserted speech, and
+Redo restored it. Active-recording Cancel returned to idle with the page unchanged;
+Home navigation was blocked while recording.
+
+A deliberately unavailable copied QA model caused Stop to retain the page and offer
+Retry. Restoring that model and choosing Retry transcribed the same captured audio
+without another recording; one Undo removed only the retry insertion. That ambient
+retry transcript was not owner-confirmed and is not recognition-quality evidence.
+The secondary Audio file & speech setup… tools opened without capture, hid the direct
+mic while open and restored focus to it on Discard.
+
+The attempted native Stop-transcription check was too late because inference had
+already finished; it remains unverified. Native stale/newer-edit recovery, selected-text
+behavior, 125% scaling, VoiceOver, OS permission revocation/recovery and other hardware
+were not executed for this direct-page check. Deterministic rich-editor tests cover
+newer-edit/selection guards and late cancellation separately. Earlier reviewed-page
+results are historical evidence, not acceptance of this direct path. This establishes
+one bounded English microphone journey, not general verbatim accuracy.
 
 All test data, speech models and temporary evidence stay outside owner vaults. The
 owner approved page and Home speech flows; provider defaults, other host integrations
