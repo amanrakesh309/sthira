@@ -308,6 +308,17 @@ Tests: existing speech/setup/media suites, real Whisper fixture, device-denied/c
 cancelled states, native review-before-insert, undo and host draft preservation. Every
 UI-host change also reruns Home mode and editor navigation regressions.
 
+The existing page speech host now has bounded native Apple-silicon acceptance in a
+fresh isolated QA vault: an owner-approved QA-only English pack download, download
+cancel/retry, real external-microphone Start/Stop, recording Cancel/device release,
+local transcription Stop, retained review/page text on failure, explicit retry,
+reviewed insertion and Undo. Native local-file selection remains usable after managed
+pack removal. The real public-audio runtime fixture is checked separately. No existing
+workflow or application code changed. Recognition errors, OS permission recovery,
+the one-minute cap and other-device/platform/accessibility acceptance remain open;
+see [the speech boundary](features/english-speech.md#verification-boundary). Gate 4 is
+still required before adding Home/Ask insertion or changing the current page workflow.
+
 ## WI5 — Personal presets, skills and workflow packs
 
 ### WI5a — Saved personal presets
@@ -520,8 +531,11 @@ late typing, vault reset and beta exclusion. Keep broader model/language relevan
 constrained-window/native scaling and assistive-technology acceptance open. Owner
 vaults and model defaults remain untouched.
 
-Then take the next approved increment: microphone participation and device acceptance;
-custom presets, explicit skills and workflow packs; schedules; and a fresh review DMG.
+The requested page-host speech and microphone checks are now exercised within the
+bounded WI4 scope above. Keep recognition quality and untested device/permission paths
+visible. Next prepare the concrete saved-personal-preset increment under gate 5, then
+explicit skills/workflow packs, schedules and a fresh review DMG. Home/Ask speech host
+changes remain outside this verification-only increment and require gate 4 approval.
 The separately approved development-only Deep Research prototype and matched
 AutoResearchClaw comparison remain queued as their own bounded experiment. Do not
 rewrite ordinary Research, enable schedules, or change owner defaults as a side effect.
