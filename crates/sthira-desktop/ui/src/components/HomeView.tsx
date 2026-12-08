@@ -70,6 +70,7 @@ interface HomeViewProps {
 
 export const HomeView: React.FC<HomeViewProps> = ({
   composerDraftRef,
+  registerBeforeLeave,
   homeState,
   onOpenProject,
   onOpenArtifact,
@@ -221,6 +222,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const renderBuiltInCapture = () => (
     <section aria-label="Universal input" data-guide-target="capture">
       <UniversalInputBar
+        registerBeforeLeave={registerBeforeLeave}
         onProjectSelect={onOpenProject}
         onOpenArtifact={onOpenArtifact}
         onRefresh={onRefresh}

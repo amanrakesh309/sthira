@@ -1,7 +1,9 @@
 import { ComposerPopover } from './ComposerPopover';
 import { WorkspaceAnswerResult } from './WorkspaceAnswerResult';
 import { askWorkspace, cancelWorkspaceAnswer, type WorkspaceAnswer } from '../api/workspaceAnswers';
-import { isPublicBeta } from '../releaseProfile';
+import {HomeDictation} from './HomeDictation';
+import '../styles/page-media.css';
+import { isPublicBeta, floatingDictationEnabled } from '../releaseProfile';
 import { useWorkflowSettings } from '../hooks/useWorkflowSettings';
 import { openWorkflowSettings } from '../api/workflowSettings';
 import React, { useState, useEffect, useRef } from 'react';
@@ -61,6 +63,7 @@ export type HomeComposerContext = {
 };
 
 interface UniversalInputBarProps {
+  registerBeforeLeave?: (guard: (() => Promise<boolean>) | null) => void;
   onProjectSelect?: (projectId: string) => void;
   onOpenArtifact?: (artifactId: string, projectId?: string | null) => void;
   onRefresh?: () => void;
@@ -88,6 +91,7 @@ interface UniversalInputBarProps {
 }
 
 export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
+  registerBeforeLeave,
   onProjectSelect,
   onOpenArtifact,
   onRefresh,
@@ -103,6 +107,12 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
   const workflows = useWorkflowSettings();
   const sessionModels = useRef<Partial<Record<HomeComposerWorkflow, string>>>({ ...initialContext?.modelIds });
   const [inputVal, setInputVal] = useState(initialInputVal);
+  const [dictationActive, setDictationActive] = useState(false);
+  const dictationActiveRef = useRef(false);
+  const [dictationTarget, setDictationTarget] = useState<HTMLDivElement | null>(null);
+  const [dictationEpoch, setDictationEpoch] = useState(0);
+  const draftRevision = useRef(0);
+  const speechInsertion = useRef<{text: string; revision: number; start: number; end: number} | null>(null);
   const [currentMode, setCurrentMode] = useState<HomeComposerWorkflow>(isPublicBeta() ? 'capture' : initialMode);
   const [catalog, setCatalog] = useState<ProviderEntry[]>([]);
   const [selectedModel, setSelectedModel] = useState<ProviderModelEntry | null>(null);
@@ -131,6 +141,16 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
   useEffect(() => {
     onDraftChange?.(inputVal, currentMode, undefined, draftContext());
   }, [inputVal, currentMode, selectedModel?.id, sourceProjectId, webSearchEnabled, openControl, onDraftChange]);
+
+  useEffect(() => {
+    if (!floatingDictationEnabled()) return;
+    registerBeforeLeave?.(async () => {
+      if (!dictationActiveRef.current) return true;
+      setStatusMsg('Finish or cancel dictation before leaving. Your draft is still here.');
+      return false;
+    });
+    return () => registerBeforeLeave?.(null);
+  }, [registerBeforeLeave]);
 
   const clearSubmittedDraft = () => {
     // Notify before navigation unmounts this view; only clear the submitted basis.
@@ -211,7 +231,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
     if (id) void cancelWorkspaceAnswer(id).catch(() => setStatusMsg('Error: Could not confirm cancellation. Late results will be ignored.'));
   };
   useEffect(() => {
-    const reset = () => { ++answerEpoch.current; const id = activeAnswer.current; activeAnswer.current = null; if (id) void cancelWorkspaceAnswer(id).catch(() => {}); setIsLoading(false); setAnswer(null); setInputVal(''); setCurrentMode('capture'); setSourceProjectId(null); setWebSearchEnabled(false); setOpenControl(null); };
+    const reset = () => { ++answerEpoch.current; const id = activeAnswer.current; activeAnswer.current = null; if (id) void cancelWorkspaceAnswer(id).catch(() => {}); setIsLoading(false); setAnswer(null); setInputVal(''); setCurrentMode('capture'); setSourceProjectId(null); setWebSearchEnabled(false); setOpenControl(null); ++draftRevision.current; speechInsertion.current = null; dictationActiveRef.current = false; setDictationActive(false); setDictationEpoch(value => value + 1); };
     window.addEventListener('sthira:vault-reset', reset);
     return () => { ++answerEpoch.current; if (activeAnswer.current) void cancelWorkspaceAnswer(activeAnswer.current).catch(() => {}); activeAnswer.current = null; window.removeEventListener('sthira:vault-reset', reset); };
   }, []);
@@ -268,7 +288,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
   const handleRoute = async (e?: React.FormEvent, explicitMode?: OperationalMode) => {
     if (e) e.preventDefault();
     const trimmed = inputVal.trim();
-    if (!trimmed || isLoading || isAdaptiveStreaming) return;
+    if (!trimmed || isLoading || isAdaptiveStreaming || dictationActive) return;
 
     const modeToRun = explicitMode || currentMode;
     if (modeToRun !== 'capture' && (workflows.loading || workflows.error || !workflows.settings[modeToRun === 'act' ? 'draft' : modeToRun === 'ask' ? 'chat' : modeToRun].enabled || !selectedModel)) { openWorkflowSettings(); return; }
@@ -426,7 +446,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
       <form onSubmit={handleRoute} className="universal-entry" aria-label="Capture or ask">
         <label htmlFor="home-universal-input" className="sr-only">Your thought or question</label>
         <textarea id="home-universal-input" ref={inputRef} rows={2} value={inputVal} disabled={isLoading || isAdaptiveStreaming}
-          onChange={event => { setInputVal(event.target.value); setAnswer(null); }} onKeyDown={handleKeyDown}
+          onChange={event => { ++draftRevision.current; setInputVal(event.target.value); setAnswer(null); }} onKeyDown={handleKeyDown}
           placeholder={currentMode === 'capture' ? 'Save a thought in your own words…' : currentMode === 'ask' ? 'What would you like to know from your saved pages?' : currentMode === 'research' ? 'What would you like to investigate?' : currentMode === 'plan' ? 'What would you like to achieve?' : 'What would you like to draft?'} aria-describedby="universal-key-hint" />
         <div className="universal-controls">
           <div className="universal-control-group">
@@ -439,9 +459,32 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
                 onClick={() => setOpenControl(openControl === 'sources' ? null : 'sources')}><SlidersHorizontal size={16} aria-hidden="true" /><span>Sources</span><small className="composer-source-scope">{usesSavedPages ? sourceName : 'Your prompt'}</small><small className="composer-web-status">Web {currentMode === 'research' && webSearchEnabled && !isUnsupported ? 'on' : 'off'}</small><ChevronDown size={14} aria-hidden="true" /></button>
             </>}
           </div>
-          {currentMode === 'ask' && isLoading ? <button type="button" className="universal-submit" aria-label="Stop answering" onClick={stopAnswer}><Square size={17} aria-hidden="true" /></button> : <button type="submit" disabled={!ready || isLoading || isAdaptiveStreaming || !inputVal.trim()} aria-label="Submit input" title={currentMode === 'capture' ? 'Save page' : currentMode === 'ask' ? 'Ask saved pages' : `Start ${activeWorkflow.label.toLowerCase()}`} className="universal-submit">{showSubmitSpinner ? <LoaderCircle size={20} className="animate-spin" /> : <ArrowUp size={20} />}</button>}
+          <div className="universal-submit-actions">
+          {floatingDictationEnabled() && <HomeDictation key={dictationEpoch} feedbackTarget={dictationTarget} disabled={isLoading || isAdaptiveStreaming}
+            beforeStart={() => {
+              const input = inputRef.current;
+              if (!input || input.disabled) throw new Error('The draft is unavailable. Your transcript is still here.');
+              speechInsertion.current = {text: input.value, revision: draftRevision.current, start: input.selectionEnd, end: input.selectionEnd};
+              setOpenControl(null);
+            }}
+            onActive={active => { dictationActiveRef.current = active; setDictationActive(active); if (!active) setStatusMsg(value => value?.startsWith('Finish or cancel dictation before leaving.') ? null : value); }}
+            onInsert={text => {
+              const input = inputRef.current, basis = speechInsertion.current;
+              if (!input || input.disabled || !basis) throw new Error('The draft is unavailable. Your transcript is still here.');
+              if (draftRevision.current !== basis.revision || input.value !== basis.text) throw new Error('Your draft changed. Choose a position and use the current cursor before inserting. Both drafts are still here.');
+              const left = basis.text.slice(0, basis.start), right = basis.text.slice(basis.end);
+              const before = left && !/\s$/.test(left) && !/^[\s,.!?;:)}\]]/.test(text) ? ' ' : '';
+              const after = right && !/^\s/.test(right) && !/\s$/.test(text) && !/^[,.!?;:)}\]]/.test(right) ? ' ' : '';
+              const inserted = before + text + after;
+              const next = left + inserted + right;
+              const insertionRevision = ++draftRevision.current; setInputVal(next); setAnswer(null);
+              requestAnimationFrame(() => { if (inputRef.current === input && draftRevision.current === insertionRevision && input.value === next) input.setSelectionRange(basis.start + inserted.length, basis.start + inserted.length); });
+            }}/>}
+          {currentMode === 'ask' && isLoading ? <button type="button" className="universal-submit" aria-label="Stop answering" onClick={stopAnswer}><Square size={17} aria-hidden="true" /></button> : <button type="submit" disabled={!ready || isLoading || isAdaptiveStreaming || dictationActive || !inputVal.trim()} aria-label="Submit input" title={currentMode === 'capture' ? 'Save page' : currentMode === 'ask' ? 'Ask saved pages' : `Start ${activeWorkflow.label.toLowerCase()}`} className="universal-submit">{showSubmitSpinner ? <LoaderCircle size={20} className="animate-spin" /> : <ArrowUp size={20} />}</button>}
+          </div>
         </div>
       </form>
+      {floatingDictationEnabled() && <div className="home-dictation-feedback" ref={setDictationTarget}/>}
       </div>
       <p id="universal-key-hint" className="composer-key-hint">{currentMode === 'capture' ? 'Enter to save' : 'Enter to start'}<span>Shift Enter for a new line</span></p>
       {currentMode !== 'capture' && !ready && <p className="workflow-setup-notice" role="status">{!validSourceScope ? 'The selected source project is unavailable. Choose another scope in Sources.' : currentMode === 'ask' && Array.from(inputVal.trim()).length > 2000 ? 'Ask accepts questions up to 2,000 characters. Your text is still here.' : workflows.loading ? 'Loading workflow settings…' : workflows.error ? 'Workflow settings are unavailable.' : !workflowEnabled ? 'Enable this workflow in Settings to continue.' : 'Choose an available model in Settings to continue.'} {validSourceScope && !(currentMode === 'ask' && Array.from(inputVal.trim()).length > 2000) && <button type="button" onClick={openWorkflowSettings}>Open Settings</button>}</p>}

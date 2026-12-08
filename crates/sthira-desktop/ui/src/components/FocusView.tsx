@@ -151,6 +151,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
   onDismissDocumentRun,
 }) => {
   const pageMediaActive = useRef(false);
+  const [dictationTarget, setDictationTarget] = useState<HTMLDivElement | null>(null);
   const pageMediaRef = useRef<PageMediaToolsHandle>(null);
   const mediaReviewChanged = useCallback((active: boolean) => { pageMediaActive.current=active; }, []);
   const [context, setContext] = useState<ArtifactContext | null>(null);
@@ -1737,7 +1738,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
 
       {/* Main Full-Height Workspace Body */}
       <div className="focus-workspace-body">
-        <div className="focus-document-column">
+        <div className="focus-document-column" ref={setDictationTarget}>
           {/* Generous Full-Height Document Canvas */}
           <div className="focus-document-scroll" data-testid="document-scroll-region" ref={scrollRef} onScroll={event => onScrollPosition?.(event.currentTarget.scrollTop)}>
             <div className="focus-editor-contours" aria-hidden="true" />
@@ -2131,7 +2132,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
               />
             )}
 
-            {context?.artifact?.id && <PageMediaTools ref={pageMediaRef} hideButton key={context.artifact.id} artifactId={context.artifact.id} getEditor={()=>documentEditorRef.current} disabled={isLoadingDocument||isAiStreaming||chatApplying||isSavingConflict} onReviewActive={mediaReviewChanged} isCurrent={()=>isMountedRef.current&&!vaultResetRef.current}/>}
+            {context?.artifact?.id && <PageMediaTools ref={pageMediaRef} floatingTarget={dictationTarget} hideButton key={context.artifact.id} artifactId={context.artifact.id} getEditor={()=>documentEditorRef.current} disabled={isLoadingDocument||isAiStreaming||chatApplying||isSavingConflict} onReviewActive={mediaReviewChanged} isCurrent={()=>isMountedRef.current&&!vaultResetRef.current}/>}
 
             {/* Inline AI Streaming Status Banner */}
             {isAiStreaming && (

@@ -1,10 +1,12 @@
 import { TextSelection } from '@tiptap/pm/state';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Mic } from 'lucide-react';
+import {createPortal} from 'react-dom';
+import {FloatingDictation, type FloatingDictationHandle} from './FloatingDictation';
 import type { DocumentEditorHandle } from './DocumentEditor';
 import { importMedia, mediaMarkdown } from '../api/pageMedia';
 import { SLASH_QUERY_PATTERN } from '../editor/slashQuery';
-import { isPublicBeta } from '../releaseProfile';
+import { isPublicBeta, floatingDictationEnabled } from '../releaseProfile';
 import { VoiceDialog } from './VoiceDialog';
 import '../styles/page-media.css';
 
@@ -15,16 +17,19 @@ export interface PageMediaToolsHandle {
 interface Props {
   artifactId: string;
   hideButton?: boolean;
+  floatingTarget?: Element | null;
   getEditor: () => DocumentEditorHandle | null;
   disabled: boolean;
   onReviewActive: (value: boolean) => void;
   isCurrent: () => boolean;
 }
 
-export const PageMediaTools = forwardRef<PageMediaToolsHandle, Props>(function PageMediaTools({ artifactId, getEditor, disabled, onReviewActive, isCurrent, hideButton }, ref) {
+export const PageMediaTools = forwardRef<PageMediaToolsHandle, Props>(function PageMediaTools({ artifactId, getEditor, disabled, onReviewActive, isCurrent, hideButton, floatingTarget }, ref) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [voice, setVoice] = useState(false);
+  const floating = floatingDictationEnabled();
+  const floatingRef = useRef<FloatingDictationHandle>(null);
   const image = useRef<HTMLInputElement>(null);
   const audio = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
@@ -72,7 +77,7 @@ export const PageMediaTools = forwardRef<PageMediaToolsHandle, Props>(function P
       (kind === 'image' ? image : audio).current?.click();
     } catch (e) { setError(String(e)); }
   };
-  const openDictation = () => { if (isPublicBeta() || disabled || busy || voice) return; try { insertion.current = capture(); setVoice(true); } catch (e) { setError(String(e)); } };
+  const openDictation = () => { if (isPublicBeta() || disabled || busy || voice) return; if (floating) { floatingRef.current?.open(); return; } try { insertion.current = capture(); setVoice(true); } catch (e) { setError(String(e)); } };
   useImperativeHandle(ref, () => ({ openAttachment: begin, openDictation }));
 
   const add = async (bytes: Uint8Array, name: string, expected: 'image' | 'audio') => {
@@ -94,17 +99,20 @@ export const PageMediaTools = forwardRef<PageMediaToolsHandle, Props>(function P
     finally { if (alive.current) setBusy(false); }
   };
 
+  const insertSpeech = (text: string) => {
+    if (!insertion.current) throw new Error('Choose an insertion point first.');
+    if (!insertion.current.text(text)) throw new Error('The transcript could not be inserted. Your text is still open.');
+  };
+  const floatingControl = floating ? <FloatingDictation ref={floatingRef} disabled={disabled || busy} beforeStart={() => { insertion.current = capture(); setError(''); }} onActive={setVoice} onInsert={insertSpeech} onRecording={bytes => add(bytes, 'Voice recording.wav', 'audio')} /> : null;
   return <>
     <input ref={image} type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Choose image attachment" hidden onChange={e => { void selected(e.target.files?.[0], 'image'); e.target.value = ''; }} />
     <input ref={audio} type="file" accept=".wav,.mp3,.ogg,.webm,.m4a,audio/wav,audio/mpeg,audio/ogg,audio/webm,audio/mp4" aria-label="Choose audio attachment" hidden onChange={e => { void selected(e.target.files?.[0], 'audio'); e.target.value = ''; }} />
-    {((!isPublicBeta() && !hideButton) || busy) && <div className="page-media-tools" role="group" aria-label="Page speech input">
-      {!isPublicBeta() && !hideButton && <button type="button" disabled={disabled || busy} onClick={openDictation}><Mic size={16} />Dictate</button>}
+    {((!isPublicBeta() && !hideButton && !floating) || busy) && <div className="page-media-tools" role="group" aria-label="Page speech input">
+      {!isPublicBeta() && !hideButton && !floating && <button type="button" disabled={disabled || busy} onClick={openDictation}><Mic size={16} />Dictate</button>}
       {busy && <span role="status">Adding media…</span>}
     </div>}
     {error && <p role="alert" className="page-media-error">{error}</p>}
-    {voice && <VoiceDialog onClose={() => setVoice(false)} onInsert={text => {
-      if (!insertion.current) throw new Error('Choose an insertion point first.');
-      if (!insertion.current.text(text)) throw new Error('The transcript could not be inserted. Your text is still open.');
-    }} onRecording={bytes => add(bytes, 'Voice recording.wav', 'audio')} />}
+    {floatingControl && (floatingTarget ? createPortal(floatingControl, floatingTarget) : floatingControl)}
+    {voice && !floating && <VoiceDialog onClose={() => setVoice(false)} onInsert={insertSpeech} onRecording={bytes => add(bytes, 'Voice recording.wav', 'audio')} />}
   </>;
 });

@@ -3,6 +3,9 @@ import { useAgentTasks } from '../context/AgentTasksContext';
 import { openAgentTasks, isAgentActive } from '../api/workspaceAgent';
 import { emitItemCreated, useCreatedHighlight } from '../utils/motion';
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { useDialogFocus } from '../hooks/useDialogFocus';
+import '../styles/sidebar-project-create.css';
 import {
   Folder,
   FolderOpen,
@@ -301,6 +304,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectPurpose, setNewProjectPurpose] = useState('');
   const [isSubmittingProject, setIsSubmittingProject] = useState(false);
+  const [projectCreateError, setProjectCreateError] = useState('');
+  const projectCreateDialog = useRef<HTMLDivElement>(null);
+  const projectNameInput = useRef<HTMLInputElement>(null);
+  const closeProjectCreate = () => { if (!isSubmittingProject) setIsCreatingProject(false); };
+  useDialogFocus(isCreatingProject, projectCreateDialog, closeProjectCreate, { initialFocus: projectNameInput });
 
   // Resizable sidebar width with localStorage persistence
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
@@ -464,6 +472,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     if (!newProjectName.trim() || isSubmittingProject) return;
     try {
       setIsSubmittingProject(true);
+      setProjectCreateError('');
       const proj = await createProject(newProjectName.trim(), newProjectPurpose.trim() || undefined);
       emitItemCreated(proj.id);
       markCreated(proj.id);
@@ -474,7 +483,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       await loadTree();
       onOpenProject(proj.id);
     } catch (err) {
-      console.error('Failed to create project', err);
+      setProjectCreateError(err instanceof Error ? err.message : String(err));
     } finally {
       setIsSubmittingProject(false);
     }
@@ -1145,7 +1154,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               <button
                 type="button"
                 data-testid="btn-new-project"
-                onClick={() => setIsCreatingProject(true)}
+                onClick={() => { setProjectCreateError(''); setIsCreatingProject(true); }}
                 title="New Project"
                 className="p-0.5 rounded hover:bg-sthira-surface-muted text-sthira-text-muted hover:text-sthira-text transition-colors cursor-pointer"
               >
@@ -1153,52 +1162,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </button>
             </div>
           </div>
-
-          {isCreatingProject && (
-            <form
-              onSubmit={handleCreateProjectSubmit}
-              data-testid="form-new-project"
-              className="p-3 mb-2 bg-sthira-surface rounded-xl border border-sthira-border shadow-xs space-y-2"
-            >
-              <input
-                type="text"
-                autoFocus
-                required
-                aria-label="Project name"
-                data-testid="input-new-project-name"
-                value={newProjectName}
-                onChange={(e) => setNewProjectName(e.target.value)}
-                placeholder="Project Name..."
-                className="w-full min-h-[40px] px-3 py-2 text-sm font-medium rounded-lg border border-sthira-border bg-sthira-canvas text-sthira-text placeholder:text-sthira-text-subtle outline-none focus:border-sthira-primary"
-              />
-              <input
-                type="text"
-                aria-label="Project purpose"
-                data-testid="input-new-project-purpose"
-                value={newProjectPurpose}
-                onChange={(e) => setNewProjectPurpose(e.target.value)}
-                placeholder="Purpose (optional)..."
-                className="w-full min-h-[40px] px-3 py-2 text-sm rounded-lg border border-sthira-border bg-sthira-canvas text-sthira-text placeholder:text-sthira-text-subtle outline-none focus:border-sthira-primary"
-              />
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setIsCreatingProject(false)}
-                  className="sthira-button-secondary"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingProject || !newProjectName.trim()}
-                  data-testid="btn-submit-new-project"
-                  className="sthira-button-primary"
-                >
-                  {isSubmittingProject ? 'Creating...' : 'Create'}
-                </button>
-              </div>
-            </form>
-          )}
 
           {((sidebarItems?.projects?.length ?? 0) === 0 && (tree?.projects?.length ?? 0) === 0 && !isCreatingProject) ? (
             <div className="px-2 py-2 text-[11px] text-sthira-text-subtle italic">
@@ -1228,19 +1191,19 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                       aria-label={`Open project ${proj.title}`}
                       aria-current={isActiveProj ? 'page' : undefined}
                       onClick={() => onOpenProject(proj.id)}
-                      className={`group flex items-center justify-between px-2 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                      className={`sidebar-project-row group flex items-center justify-between px-2 py-1.5 rounded-lg cursor-pointer transition-colors ${
                         isActiveProj
                           ? 'bg-sthira-surface-muted text-sthira-text font-semibold shadow-2xs border border-sthira-border-strong'
                           : 'text-sthira-text hover:bg-sthira-surface-muted/70 hover:text-sthira-text'
                       }`}
                     >
-                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                      <div className="sidebar-project-content flex items-center gap-1.5 min-w-0 flex-1">
                         <button
                           type="button"
                           onClick={(e) => toggleProjectExpand(proj.id, e)}
                           aria-expanded={isExpanded}
                           aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${proj.title}`}
-                          className="p-0.5 rounded hover:bg-sthira-surface-muted text-sthira-text-muted hover:text-sthira-text transition-colors"
+                          className="sidebar-project-toggle p-0.5 rounded hover:bg-sthira-surface-muted text-sthira-text-muted hover:text-sthira-text transition-colors"
                         >
                           <ChevronRight className="w-3.5 h-3.5 sthira-disclosure-chevron" data-expanded={isExpanded ? 'true' : 'false'} />
                         </button>
@@ -1819,6 +1782,31 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </span>
         </div>
       </div>
+      {isCreatingProject && createPortal(
+        <div className="sidebar-project-create-layer sthira-motion-backdrop">
+          <div className="sidebar-project-create-backdrop" aria-hidden="true" onClick={closeProjectCreate} />
+          <div ref={projectCreateDialog} role="dialog" aria-modal="true" aria-labelledby="sidebar-project-create-title" aria-describedby="sidebar-project-create-description" aria-busy={isSubmittingProject} className="sidebar-project-create-dialog sthira-motion-dialog">
+            <header>
+              <div><h2 id="sidebar-project-create-title">New project</h2><p id="sidebar-project-create-description">Give your work a name and a little context.</p></div>
+              <button type="button" aria-label="Close new project" onClick={closeProjectCreate} disabled={isSubmittingProject}><X size={18} /></button>
+            </header>
+            <form onSubmit={handleCreateProjectSubmit} data-testid="form-new-project">
+              <div className="sidebar-project-create-fields">
+                <label htmlFor="sidebar-project-name">Project name</label>
+                <input ref={projectNameInput} id="sidebar-project-name" required type="text" data-testid="input-new-project-name" value={newProjectName} onChange={e => setNewProjectName(e.target.value)} placeholder="e.g. Field study" disabled={isSubmittingProject} />
+                <label htmlFor="sidebar-project-purpose">Project purpose (optional)</label>
+                <textarea id="sidebar-project-purpose" data-testid="input-new-project-purpose" rows={5} value={newProjectPurpose} onChange={e => setNewProjectPurpose(e.target.value)} placeholder="What are you working toward? Add goals, context or questions." disabled={isSubmittingProject} />
+                {projectCreateError && <p role="alert" className="sidebar-project-create-error">{projectCreateError}</p>}
+              </div>
+              <footer>
+                <button type="button" className="sthira-button-secondary" disabled={isSubmittingProject} onClick={closeProjectCreate}>Cancel</button>
+                <button type="submit" className="sthira-button-primary" data-testid="btn-submit-new-project" disabled={isSubmittingProject || !newProjectName.trim()}>{isSubmittingProject ? 'Creating…' : 'Create project'}</button>
+              </footer>
+            </form>
+          </div>
+        </div>, document.body
+      )}
+
       {/* Add To Project Modal */}
       <AddToProjectModal
         isOpen={!!addToProjectTarget}

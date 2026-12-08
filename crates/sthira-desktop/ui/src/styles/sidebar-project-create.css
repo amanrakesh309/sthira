@@ -1,0 +1,31 @@
+/* Keep project metadata entry outside the narrow navigation rail. */
+.sidebar-project-create-layer { position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;padding:24px;color:var(--sthira-text);font-family:var(--sthira-font-ui); }
+.sidebar-project-create-backdrop { position:absolute;inset:0;background:rgb(0 0 0 / .25); }
+.sidebar-project-create-dialog { position:relative;width:min(520px,100%);max-height:calc(100dvh - 48px);display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--sthira-border-strong);border-radius:16px;background:var(--sthira-surface-raised);box-shadow:var(--sthira-shadow-dialog); }
+.sidebar-project-create-dialog > header { display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:24px 24px 20px;border-bottom:1px solid var(--sthira-border);flex-shrink:0; }
+.sidebar-project-create-dialog h2 { margin:0;font:600 28px/1.25 var(--sthira-font-editorial);letter-spacing:-.025em; }
+.sidebar-project-create-dialog header p { margin:8px 0 0;color:var(--sthira-text-muted);font-size:13px;line-height:1.6; }
+.sidebar-project-create-dialog header > button { display:grid;place-items:center;flex-shrink:0;width:40px;height:40px;border-radius:8px;color:var(--sthira-text-muted); }
+.sidebar-project-create-dialog header > button:hover:not(:disabled) { background:var(--sthira-surface-muted);color:var(--sthira-text); }
+.sidebar-project-create-dialog form { min-height:0;display:flex;flex-direction:column;overflow:hidden; }
+.sidebar-project-create-fields { display:flex;flex-direction:column;gap:8px;padding:24px;overflow-y:auto;min-height:0; }
+.sidebar-project-create-fields label { font-size:13px;font-weight:500; }
+.sidebar-project-create-fields label:not(:first-child) { margin-top:12px; }
+.sidebar-project-create-fields :is(input,textarea) { width:100%;min-width:0;padding:12px;border:1px solid var(--sthira-text-subtle);border-radius:8px;background:var(--sthira-canvas);color:var(--sthira-text);font:400 14px/1.5 var(--sthira-font-ui); }
+.sidebar-project-create-fields textarea { resize:vertical;min-height:132px; }
+.sidebar-project-create-fields :is(input,textarea)::placeholder { color:var(--sthira-text-muted); }
+.sidebar-project-create-dialog footer { display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:16px 24px;border-top:1px solid var(--sthira-border);flex-shrink:0; }
+.sidebar-project-create-dialog footer button { min-height:44px; }
+.sidebar-project-create-dialog :is(button,input,textarea):focus-visible { outline:2px solid var(--sthira-focus);outline-offset:3px; }
+.sidebar-project-create-error { color:var(--sthira-danger);font-size:13px;line-height:1.6;overflow-wrap:anywhere;margin:8px 0 0; }
+.sidebar-project-create-dialog button:disabled { cursor:not-allowed; }
+/* A compact glyph group retains distinct expansion and overview actions. */
+.sidebar-tree .sidebar-project-row { padding-inline:4px; }
+.sidebar-tree .sidebar-project-row .sidebar-project-content { gap:4px; }
+.sidebar-tree .sidebar-project-row .sidebar-project-toggle { width:28px;min-width:28px;min-height:40px;padding:0;flex-shrink:0; }
+@media (max-width:600px), (max-height:600px) {
+  .sidebar-project-create-layer { padding:16px; }
+  .sidebar-project-create-dialog { max-height:calc(100dvh - 32px); }
+  .sidebar-project-create-dialog > header,.sidebar-project-create-fields { padding:20px; }
+  .sidebar-project-create-dialog footer { padding:16px 20px; }
+}

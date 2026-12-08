@@ -298,26 +298,43 @@ English pack. No replacement runtime or separate speech application is required.
 3. Obtain actual microphone participation/permission for a bounded known spoken test.
    Check explicit Start/Stop, recording indicators, resource release and cancellation.
    A fixture transcription is not a microphone quality pass.
-4. After gate 4 approval, reuse reviewed-text insertion for Home/Ask/other eligible
-   inputs. Preserve draft, selection and host identity; no auto-submit. Failures and
-   late results must not insert into a switched/reset document or input.
+4. The owner approved the simpler Home composer flow: mic becomes Stop, actual
+   input-level feedback stays in the composer, and Stop automatically transcribes
+   into the captured draft cursor. Remove Home's ordinary review panel and Insert
+   step; correct words in the main draft. Preserve newer typing and retain stale
+   output for explicit Add at current cursor recovery. Further hosts still require
+   approval. Preserve draft, selection and host identity; never auto-submit. Cancel,
+   reset and teardown must prevent late insertion into another draft or input.
 5. Keep English as the accepted initial language; add other languages only after an
    explicit demand/quality decision. Do not imply untested acceleration or support.
 
 Tests: existing speech/setup/media suites, real Whisper fixture, device-denied/closed/
-cancelled states, native review-before-insert, undo and host draft preservation. Every
-UI-host change also reruns Home mode and editor navigation regressions.
+cancelled states, page review-before-insert and Undo, Home direct insertion and stale
+recovery, actual input-level feedback and host draft preservation. Each UI-host change
+also reruns Home mode and editor navigation regressions. Keep direct-flow checks
+separate from earlier Home-review acceptance.
 
-The existing page speech host now has bounded native Apple-silicon acceptance in a
-fresh isolated QA vault: an owner-approved QA-only English pack download, download
-cancel/retry, real external-microphone Start/Stop, recording Cancel/device release,
-local transcription Stop, retained review/page text on failure, explicit retry,
-reviewed insertion and Undo. Native local-file selection remains usable after managed
-pack removal. The real public-audio runtime fixture is checked separately. No existing
-workflow or application code changed. Recognition errors, OS permission recovery,
-the one-minute cap and other-device/platform/accessibility acceptance remain open;
-see [the speech boundary](features/english-speech.md#verification-boundary). Gate 4 is
-still required before adding Home/Ask insertion or changing the current page workflow.
+The page speech host has bounded native Apple-silicon acceptance in isolated QA:
+real external-microphone Start/Stop, recording Discard/device release, transcription
+Stop, retained review/page text on model failure, explicit retry, insertion and Undo.
+The owner then approved the development-only floating mic flow. It reuses local
+capture and Whisper APIs, automatically transcribes recordings on Stop and provides
+nonmodal inline review. The native retest covers stale-insertion refusal and explicit
+Use current cursor recovery, keyboard focus/Escape, and selected 1100×800/900×768
+light/dark states. Component regressions cover late permission/results, unmount,
+focus, draft retention and fake-clock recording limits. Preserve the separate public
+runtime fixture and earlier pack download/cancel/retry/removal/local-file checks.
+Recognition quality, OS permission recovery, actual recording-limit timing and other
+hardware/platform/accessibility acceptance remain open; see
+[the speech boundary](features/english-speech.md#verification-boundary). Gate 4 remains
+required for additional hosts or further changes beyond the approved page and Home
+flows. The newly approved Home presentation preserves the selected workflow and source
+scope, adds successful transcripts directly at the captured cursor, never submits and
+guards navigation while dictation or recovery is active. Current component checks cover direct insertion, actual sample-level feedback,
+late results and caret safety. Isolated native checks cover the inline toggle, Cancel,
+no-speech retention, navigation guard and direct output retained after navigation.
+Recognition was inaccurate, and additional native recovery/motion/platform acceptance
+remains open. Earlier Home-review results do not certify the revised direct flow.
 
 ## WI5 — Personal presets, skills and workflow packs
 
@@ -534,8 +551,11 @@ vaults and model defaults remain untouched.
 The requested page-host speech and microphone checks are now exercised within the
 bounded WI4 scope above. Keep recognition quality and untested device/permission paths
 visible. Next prepare the concrete saved-personal-preset increment under gate 5, then
-explicit skills/workflow packs, schedules and a fresh review DMG. Home/Ask speech host
-changes remain outside this verification-only increment and require gate 4 approval.
+explicit skills/workflow packs, schedules and a fresh review DMG. The approved floating
+page flow remains behind the development flag. The simpler Home direct-insertion flow
+has bounded component and native checks; recognition, native recovery and
+accessibility acceptance remain open. Further speech hosts or workflow changes
+require gate 4 approval.
 The separately approved development-only Deep Research prototype and matched
 AutoResearchClaw comparison remain queued as their own bounded experiment. Do not
 rewrite ordinary Research, enable schedules, or change owner defaults as a side effect.

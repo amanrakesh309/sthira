@@ -220,8 +220,27 @@ The owner approved an additive development-only Deep Research prototype and a ma
 - Spatial canvas is deferred from visible navigation, Home recents, project contents and walkthroughs. Keep the implementation, saved layouts and backend data for a future product decision; hiding it never deletes knowledge.
 - Personal pages, including project pages, may contain local image/audio attachments. Image and Audio belong in the slash/Insert Block menu; remove their separate toolbar buttons. A successful import replaces the typed slash command at its original position; cancel/failure preserves the draft. Import copies only explicitly selected files into a bounded, content-addressed vault media folder; never retain arbitrary filesystem URLs or mutate the originals. Preserve references through editing, undo, revisions, restart and personal backup/restore. A removed block does not immediately erase its file, because history and Undo may still use it.
 - Read media only by a validated opaque identifier in the current personal vault. Reject unsafe paths, symlinks, corrupted content and unsupported/oversized files. Existing attachment references remain visible on failure. Media has no executable HTML/SVG mode. Shared media upload and automatic cross-device sync are separate work.
-- Microphone capture starts only through an explicit recording action. Show recording/stop state and stop device tracks on cancel, close or failure. Local dictation uses the bundled Whisper runtime and a managed or explicitly chosen local model; do not silently use a cloud service. Keep audio/transcript review separate from page insertion, preserve text on failures and reject late insertion into a different/reset/changed document.
-- Voice is speech input: record → transcribe locally → review → explicitly insert into the intended text input. Read aloud/text-to-speech is removed. Keep capture, transcription and review reusable across input hosts; the host owns insertion, dirty-state and submission rules. Dictation never submits a prompt, runs a workflow or saves transcript text without the relevant explicit action. Native dictation remains development-only until actual runtime, microphone and advertised-platform acceptance. Adding media does not automatically send its bytes to a model or analyze its contents.
+- Microphone capture starts only through an explicit recording action. Show recording/stop state and stop device tracks on cancel, close or failure. Local dictation uses the bundled Whisper runtime and a managed or explicitly chosen local model; do not silently use a cloud service. Keep audio/transcript review separate from saved-page insertion, preserve text on failures and reject late insertion into a different/reset/changed document. Home draft dictation follows its separately approved direct-insertion contract below.
+- The owner approved a development-only floating mic on saved editable personal pages. Opening a page never records. Clicking the mic explicitly starts capture after local speech readiness; Stop (or the bounded recording limit) ends capture and automatically transcribes locally. Show nonmodal review with explicit Insert, Retry and Discard. Stop/Discard cancels current work and late results cannot overwrite review text or a newer/reset page. Preserve the insertion snapshot; if it is stale, retain both drafts and require an explicit Use current cursor choice before a separate Insert. Keep optional file/audio setup secondary and downloads explicit.
+- Voice is speech input. Page hosts use record → transcribe locally → review → explicitly insert; Home uses the separately approved Stop-to-draft flow below. Read aloud/text-to-speech is removed. Reuse local capture and transcription across input hosts; the host owns correction, insertion, dirty-state and submission rules. Dictation never submits a prompt, runs a workflow or saves transcript text without the relevant explicit action. Native dictation remains development-only until actual runtime, microphone and advertised-platform acceptance. Adding media does not automatically send its bytes to a model or analyze its contents.
+
+The owner approved a simpler development-only Home dictation flow. The mic becomes
+Stop while recording, with input-level feedback from actual captured audio. Stop ends
+capture, transcribes locally and adds the words at the captured composer cursor without
+a separate review panel or Insert step. The owner corrects words in the composer.
+Preserve the chosen workflow, model, source scope and existing typed text. If newer
+editing makes that insertion basis stale, retain the recovered transcript and require
+an explicit Add at current cursor recovery; never replace newer work automatically.
+Failures retain audio for Retry dictation or Cancel. Keep setup and downloads explicit.
+Dictation never submits, creates a page or starts an AI workflow. Keep Capture as the
+model-free default; optional speech requires its own local runtime/model. Guard leaving
+Home while dictation or recovery is active, including opening Settings where layout
+edits could remove the composer. Cancel/ignore late work on reset or teardown. The page editor's separate review-and-Insert flow stays unchanged.
+
+Sidebar New Project opens a contained dialog with a name and multiline optional purpose,
+using the existing creation API. Preserve cancelled and failed input, show errors, prevent
+duplicate submissions and open the created project's overview. New Page continues into
+the single rich editor.
 
 ## Personal Home customization
 

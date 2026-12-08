@@ -252,3 +252,32 @@
 .composer-preview p { margin-bottom: 8px; }
 @container home (max-width: 720px) { .composer-sources small { max-width: 17ch; } }
 @container home (max-width: 520px) { .universal-control-group { gap: 4px; } .composer-control { padding-inline: 6px; font-size: 12px; gap: 6px; } .composer-sources small { max-width: 14ch; } }
+
+/* Home dictation uses the same composer, with one mic/Stop control. */
+.universal-submit-actions { display:flex;align-items:center;gap:8px;flex-shrink:0; }
+.home-dictation-control { display:flex;align-items:center;gap:4px; }
+.home-dictation-mic,.home-dictation-cancel { width:40px;height:40px;display:grid;place-items:center;flex-shrink:0;border:1px solid transparent;border-radius:var(--sthira-radius-md);background:transparent;color:var(--sthira-text-muted); }
+.home-dictation-mic:hover:not(:disabled),.home-dictation-cancel:hover { background:var(--sthira-surface-muted);color:var(--sthira-text); }
+.home-dictation-mic.is-active { color:var(--sthira-on-primary);background:var(--sthira-primary); }
+.home-dictation-mic.is-active:hover:not(:disabled) { color:var(--sthira-on-primary);background:var(--sthira-primary-hover); }
+.home-dictation-mic:disabled { cursor:not-allowed; }
+.home-dictation-control :is(button):focus-visible,.home-dictation-feedback-content :is(button,textarea):focus-visible { outline:2px solid var(--sthira-focus);outline-offset:3px; }
+.home-dictation-wave { display:flex;align-items:center;gap:3px;height:28px;width:93px;margin-inline:4px;color:var(--sthira-primary);overflow:hidden; }
+.home-dictation-wave span { display:block;flex:1 1 0;min-width:1px;height:26px;border-radius:2px;background:currentColor;transition:transform var(--sthira-motion-fast) linear; }
+.home-dictation-processing { animation:home-dictation-spin 1s linear infinite; }
+@keyframes home-dictation-spin { to { transform:rotate(360deg); } }
+.home-dictation-feedback:has(.home-dictation-feedback-content:not(:empty)) { border-top:1px solid var(--sthira-border);margin-top:12px;padding-top:12px; }
+.home-dictation-feedback-content { color:var(--sthira-text-muted);font:400 13px/1.6 var(--sthira-font-ui); }
+.home-dictation-feedback-content > p { margin:0 0 8px;overflow-wrap:anywhere; }
+.home-dictation-feedback-content > p[role="alert"] { color:var(--sthira-danger); }
+.home-dictation-recovered { display:block; }
+.home-dictation-recovered textarea { display:block;width:100%;padding:8px 12px;margin-block:4px 8px;border:1px solid var(--sthira-text-subtle);border-radius:8px;background:var(--sthira-canvas);color:var(--sthira-text);font:400 14px/1.5 var(--sthira-font-ui); }
+@container home (max-width:600px) {
+  .universal-controls:has(.home-dictation-wave) { flex-wrap:wrap; }
+  .universal-controls:has(.home-dictation-wave) .universal-submit-actions { margin-left:auto; }
+  .home-dictation-wave { width:61px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .home-dictation-wave span { transition:none;transform:scaleY(.3) !important; }
+  .home-dictation-processing { animation:none; }
+}

@@ -84,21 +84,13 @@ const WorkspaceApp: React.FC = () => {
   const [settingsTabRequest, setSettingsTabRequest] = useState(0);
   const homeComposerDraft = useRef<HomeComposerDraft>({ text: '', mode: 'capture' });
   useEffect(() => {
-    const open = (event: Event) => {
-      setSettingsSection((event as CustomEvent<SettingsSection>).detail || 'workflows');
-      setSettingsTabRequest(request => request + 1);
-      setIsSettingsOpen(true);
-    };
-    window.addEventListener('sthira:open-settings', open);
-    return () => window.removeEventListener('sthira:open-settings', open);
-  }, []);
-  useEffect(() => {
     const onVaultReset = () => {
       homeComposerDraft.current = { text: '', mode: 'capture' };
       setFirstUseOpen(false);
       setTaskCenterOpen(false);setAgentRunToOpen(null);
       navigating.current = false;
       beforeLeaveRef.current = null;
+      homeBeforeLeaveRef.current = null;
       newTabIntent.current = false;
       searchNewTab.current = false;
       projectBrowseById.current = {};
@@ -176,6 +168,7 @@ const WorkspaceApp: React.FC = () => {
   const activeRouteRef = useRef({artifactId:activeArtifactId,view:currentView});
   activeRouteRef.current={artifactId:activeArtifactId,view:currentView};
   const beforeLeaveRef = useRef<(() => Promise<boolean>) | null>(null);
+  const homeBeforeLeaveRef = useRef<(() => Promise<boolean>) | null>(null);
   const navigating = useRef(false);
   const newTabIntent = useRef(false);
   const searchNewTab = useRef(false);
@@ -185,6 +178,10 @@ const WorkspaceApp: React.FC = () => {
   const settingsLeaveRef=useRef<(()=>Promise<boolean>)|null>(null);
   const registerSettingsLeave=useCallback((guard:(()=>Promise<boolean>)|null)=>{settingsLeaveRef.current=guard;},[]);
   const registerBeforeLeave = useCallback((guard: (() => Promise<boolean>) | null) => { beforeLeaveRef.current = guard; }, []);
+  const registerHomeBeforeLeave = useCallback((guard: (() => Promise<boolean>) | null) => {
+    homeBeforeLeaveRef.current = guard;
+    registerBeforeLeave(guard);
+  }, [registerBeforeLeave]);
   const applyTab = (tab: DocumentTab) => {
     setActiveArtifactId(tab.id); setActiveProjectId(tab.projectId); setProjectReturnId(tab.returnProjectId); setCurrentView('focus');
   };
@@ -246,6 +243,22 @@ const WorkspaceApp: React.FC = () => {
     }
     return false;
   });
+  // Home speech owns transient audio/recovery. Settings can replace its Capture block.
+  // Keep this separate from other views' navigation guards so their Settings behavior is unchanged.
+  const openSettings = useCallback(async (section?: SettingsSection) => {
+    if (homeBeforeLeaveRef.current && !(await homeBeforeLeaveRef.current())) return false;
+    if (section) {
+      setSettingsSection(section);
+      setSettingsTabRequest(request => request + 1);
+    }
+    setIsSettingsOpen(true);
+    return true;
+  }, []);
+  useEffect(() => {
+    const open = (event: Event) => { void openSettings((event as CustomEvent<SettingsSection>).detail || 'workflows'); };
+    window.addEventListener('sthira:open-settings', open);
+    return () => window.removeEventListener('sthira:open-settings', open);
+  }, [openSettings]);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   const [isCreateWorkspaceOpen, setIsCreateWorkspaceOpen] = useState(false);
   const [isJoinWorkspaceOpen, setIsJoinWorkspaceOpen] = useState(false);
@@ -664,7 +677,7 @@ const WorkspaceApp: React.FC = () => {
   ): Promise<WebResearchResult | null> => {
     const q = query.trim();
     if (!q) return null;
-    if (workflows.loading || workflows.error || !workflows.settings.research.enabled) { setSettingsSection('workflows'); setIsSettingsOpen(true); return null; }
+    if (workflows.loading || workflows.error || !workflows.settings.research.enabled) { void openSettings('workflows'); return null; }
     modelId ||= workflows.settings.research.model_id;
     if (!workflows.settings.research.templates_enabled) templateId = null;
     if (templateId && templateId !== '__none__') {
@@ -759,7 +772,7 @@ const WorkspaceApp: React.FC = () => {
   ): Promise<string | null> => {
     const g = goal.trim();
     if (!g) return null;
-    if (workflows.loading || workflows.error || !workflows.settings.plan.enabled) { setSettingsSection('workflows'); setIsSettingsOpen(true); return null; }
+    if (workflows.loading || workflows.error || !workflows.settings.plan.enabled) { void openSettings('workflows'); return null; }
     modelId ||= workflows.settings.plan.model_id;
     if (!workflows.settings.plan.templates_enabled) templateId = null;
     if (templateId && templateId !== '__none__') {
@@ -829,9 +842,7 @@ const WorkspaceApp: React.FC = () => {
       setGuideEntry('help');
     } else if (action === 'search') setIsSearchOpen(true);
     else {
-      setSettingsSection(action === 'appearance' ? 'appearance' : 'models');
-      setSettingsTabRequest(request => request + 1);
-      setIsSettingsOpen(true);
+      void openSettings(action === 'appearance' ? 'appearance' : 'models');
     }
   });
   return (
@@ -870,7 +881,7 @@ const WorkspaceApp: React.FC = () => {
         onOpenObjectCollection={handleOpenObjectCollection}
         onOpenCreateObjectType={handleOpenCreateObjectType}
         onOpenObjectTypeManager={handleOpenObjectTypeManager}
-        onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenSettings={() => { void openSettings(); }}
         onOpenAccount={() => setIsAccountOpen(true)}
         onOpenHelp={() => { setHelpArticle(undefined); setGuideEntry('help'); }}
         onOpenTour={() => openPageTour(tourPage)}
@@ -972,7 +983,7 @@ const WorkspaceApp: React.FC = () => {
         {currentView === 'home' && (
           <HomeView
             composerDraftRef={homeComposerDraft}
-            registerBeforeLeave={registerBeforeLeave}
+            registerBeforeLeave={registerHomeBeforeLeave}
             onOpenObjectCollection={handleOpenObjectCollection}
             homeState={homeState}
             loadStatus={homeLoadStatus}
@@ -982,7 +993,7 @@ const WorkspaceApp: React.FC = () => {
             onPromoteLooseCapture={handlePromoteLooseCapture}
             onRefresh={loadState}
             onOpenSearch={() => setIsSearchOpen(true)}
-            onOpenSettings={() => setIsSettingsOpen(true)}
+            onOpenSettings={() => { void openSettings(); }}
             onStartFirstUse={() => setFirstUseOpen(true)}
             onOpenAccount={() => setIsAccountOpen(true)}
             onOpenFlow={(mode, initialPrompt) => {if(isPublicBeta() && mode !== 'capture')return;setActiveFlow({ mode, initialPrompt });}}
@@ -1186,7 +1197,7 @@ const WorkspaceApp: React.FC = () => {
       {!isPublicBeta() && <AgentTaskCenter open={taskCenterOpen} onClose={()=>setTaskCenterOpen(false)} onOpenRun={openAgentRun} onOpenProject={id=>{setTaskCenterOpen(false);handleOpenProject(id);}} onOpenDocument={id=>{setTaskCenterOpen(false);handleOpenArtifact(id);}} />}
       {!isPublicBeta() && <AgentCompletionNotice onOpenRun={openAgentRun} visibleRunId={currentView === 'agent' ? visibleAgentRunId : null} />}
       <FirstUseDialog open={firstUseOpen && !isSettingsOpen && !activeWorkspace}
-        onClose={() => setFirstUseOpen(false)} onOpenSettings={section => {setSettingsSection(section);setSettingsTabRequest(n=>n+1);setIsSettingsOpen(true);}}
+        onClose={() => setFirstUseOpen(false)} onOpenSettings={section => { void openSettings(section); }}
         onOpenProject={handleOpenProject} onOpenArtifact={handleOpenArtifact} onChanged={loadState} registerBeforeLeave={registerBeforeLeave}/>
       {guideEntry && <WorkspaceGuide key={guideEntry === 'tour' ? activePageTour : helpArticle ?? guideEntry}
         onStartFirstUse={!activeWorkspace ? () => {setGuideEntry(null);setHelpArticle(undefined);setFirstUseOpen(true);} : undefined}
@@ -1194,11 +1205,9 @@ const WorkspaceApp: React.FC = () => {
         initialTour={guideEntry === 'tour' ? pageTours[activePageTour] : undefined}
         onClose={() => { setGuideEntry(null); setHelpArticle(undefined); }}
         onOpenSettings={section => {
-          setGuideEntry(null);
-          setHelpArticle(undefined);
-          setSettingsSection(section);
-          setSettingsTabRequest(request => request + 1);
-          setIsSettingsOpen(true);
+          void openSettings(section).then(opened => {
+            if (opened) { setGuideEntry(null); setHelpArticle(undefined); }
+          });
         }} />}
       {/* Global Interactive Modals */}
       <SearchModal
