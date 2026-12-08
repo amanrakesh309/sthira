@@ -1,0 +1,205 @@
+# Agent mistakes and learning
+
+Use these lessons when we design our own agent. They come from Sthira's local-model Research, Plan, guided writing, retrieval and Agent work, including mistakes in our implementation and QA.
+
+The [permanent policies](policies/README.md) define the current product contract. [Known limitations](known-limitations.md) tracks open work. Each observation applies to its tested task and runtime. This file explains causes, implemented fixes and recommendations for our agent. Recommendations here do not grant tools, change defaults or approve future workflows.
+
+## 1. A reachable model server is not a working agent
+
+We encountered separate failures after discovery succeeded: generation endpoint errors, malformed actions, incomplete answers, Research timeouts and unusable synthesis. A model's tool-call metadata did not establish browsing, embeddings or reliable multi-page work.
+
+Test the boundaries separately: connection/discovery, nonempty generation, structured actions, embeddings, search retrieval and the complete requested workflow. A fixed source-free `finish` probe tests response compatibility. It does not test evidence selection, draft quality or review persistence. Record speech-model configuration separately from microphone and transcription execution.
+
+Keep a capability record per connection and task role, with the tested conditions and an unknown state. Do not turn one successful probe into a permanent suitability badge.
+
+References: [capability readiness](features/capability-readiness.md), [Ollama connections](features/ollama-connections.md).
+
+## 2. Provider routing and model identity belong to the host
+
+Saved Ollama addresses included root URLs, `/api`, `/v1` and copied endpoint paths. Incorrect path composition could let discovery work while generation failed. We added one endpoint builder for native operations while preserving saved connection records and the selected model.
+
+For structured tasks, the Ollama adapter sends the schema and requests thinking off. The loopback OpenAI-compatible adapter supplies its supported schema options and bounds the reply. Its compatibility retry handles an explicit unsupported-option HTTP 400 on the same selected connection. Authentication, network and generation failures do not justify switching models.
+
+Resolve the exact provider/model once for the request and retain attribution with the result. Record protocol, runtime, model identifier/digest when available, and effective context settings. A local URL or gateway alias does not independently prove the upstream model's identity or processing location.
+
+References: [connection contract](features/ollama-connections.md), [endpoint builder](../crates/sthira-core/src/llm/endpoints.rs), [structured request regressions](../crates/sthira-core/tests/ollama_structured_requests_test.rs).
+
+## 3. Local inference does not provide web evidence
+
+DuckDuckGo returned challenges, rate limits and intermittent results. Search tests sometimes succeeded while the selected model later failed synthesis. Research also completed through a labelled local fallback after web retrieval failed. Those are different outcomes.
+
+Keep search retrieval, article fetching, quote extraction and synthesis as separate stages. Report the actual failure or zero-result state. Distinguish saved local evidence, cached article bodies, fresh retrieval and unverified model knowledge. Keep source numbers stable through extraction, synthesis and review.
+
+A NASA QA adapter and cached-body diagnostics helped isolate failures. They did not establish that the normally configured search provider worked. A model alias, tool-call capability or another application's browsing feature did not supply Sthira's web grant.
+
+Let the host retrieve permitted evidence and label its origin. Preserve usable sources after a partial failure, but do not label model-only synthesis as successful web research.
+
+References: [Research/Plan contract and deferred checks](features/synthesis-templates.md), [current search limitations](known-limitations.md), [Research engine](../crates/sthira-core/src/engines/research_engine.rs).
+
+## 4. Early pipeline stages can consume the answer's entire budget
+
+Earlier web Research attempts timed out during fetch, extraction and synthesis. An extraction request per source could leave too little time to produce the final report. Facts buried after article navigation or boilerplate also disappeared from small opening excerpts.
+
+The Research engine uses a shared deadline, reserves synthesis time, limits extraction per source and selects bounded relevant passages. It verifies quotes against the complete fetched document. When one source fails or extraction runs out of time, the engine retains usable evidence and reports partial coverage. Synthesis failure remains an error.
+
+Allocate stage budgets under one request deadline. Reserve time for the final answer and persistence. Expose durable progress for actual stages. Do not extend the budget without bound or restart the whole pipeline to conceal a slow stage.
+
+References: [Research implementation](../crates/sthira-core/src/engines/research_engine.rs), [Research regressions](../crates/sthira-core/tests/research_engine_test.rs), [synthesis limits](features/synthesis-templates.md).
+
+## 5. Valid JSON does not establish the requested action
+
+Inkling produced captured action spellings such as `{"name":"search","args":{...}}`, extra model annotations and a terminal action using `name` instead of `type`. These failures interrupted ordinary-language follow-ups even when an explicit tool-and-saved-ID journey succeeded.
+
+The decoder accepts specific observed transport shapes, then applies the ordinary action validation. It rejects conflicting fields, extra grants and unsupported arguments. Broad repair would risk changing the requested operation or hiding provider incompatibility. Document text containing fences or thinking delimiters must remain intact when cleaning an outer response envelope.
+
+Keep transport compatibility small, explicit and covered by regression fixtures. Validate decoded intent, arguments, scope and grants after normalization. Preserve rejected output for diagnosis instead of inventing a successful action.
+
+References: [action decoder](../crates/sthira-core/src/workspace_agent/action_response.rs), [provider response handling](../crates/sthira-core/src/llm/mod.rs), [Research-to-Plan acceptance limits](features/synthesis-templates.md).
+
+## 6. A prompt-only improvement may pass once and fail on the next run
+
+In the skill reliability work, a narrower prompt improved one attempt but did not produce stable proposal behavior. Later attempts still drafted before reading bodies, repeated pending proposals or chose a project-purpose change for a new-page request.
+
+The host now supplies action meanings, current evidence state and phase-specific choices. Required explicit source reads precede ordinary skill page proposals; already-enabled direct Research/Plan tools retain their own context paths. The writer transaction rejects a skill page proposal that bypasses its required reads or cites unread, stale or out-of-scope sources.
+
+Use the prompt to explain intent and use host code to enforce the boundary. Keep the advertised schema consistent with the current phase and permissions. A provider ignoring its schema must not bypass write-side validation.
+
+References: [skill execution contract](features/agent-skills.md), [Agent controller](../crates/sthira-core/src/workspace_agent.rs), [draft validation](../crates/sthira-core/src/workspace_agent/output.rs), [Agent regressions](../crates/sthira-core/tests/workspace_agent_test.rs).
+
+## 7. Composed skills must share evidence and one action budget
+
+Combined skills repeated searches or reads that had already returned the needed evidence. A static instruction to reuse reads did not give the model a useful record of completed work. The run could consume its action budget without answering.
+
+The skill controller tracks complete current reads, unread identities, changed sources, incomplete reads and unavailable pages. It supplies exact citation links for usable reads, narrows recovery choices and reserves a final finish action. A project member list or search excerpt does not count as reading a page body.
+
+Share one evidence ledger across procedures. Include identity, version/hash and completeness, not just a title or visited flag. Reuse current evidence; reread after a source change. Count repeated unchanged results and retain a bounded escape path with honest coverage.
+
+Keep skill coverage local to its frozen definition. Evidence map revision 1's three-page guidance must not leak into Facts vs suggestions, Next-step check or a different historical revision. Selecting more skills must not multiply read or action budgets.
+
+References: [skill definitions and receipts](features/agent-skills.md), [skill regressions](../crates/sthira-core/tests/agent_skills_test.rs), [live comparison harness](../crates/sthira-core/tests/live_agent_skills_test.rs).
+
+## 8. Discovery is not a mandate to read an entire project
+
+Our first sequencing correction risked requiring every discovered member before allowing a draft. That would exhaust a bounded run in a large project. A blanket body-read rule would also change source-free creative drafting.
+
+The corrected controller separates explicit source URLs in the goal from optional discovered members. Cited sources require complete current reads. Optional members can remain unread in an honestly bounded partial review, and source-free drafts keep their existing flow. Controlled regressions cover partial reviews in a 25-page project and source-free fiction after member discovery.
+
+Distinguish required evidence, optional candidates and unusable sources. Enforce source integrity without treating every navigation result as compulsory work. Test a counterexample for each new restriction so a fix for one prompt does not break another valid task.
+
+References: [current sequencing scope](features/agent-skills.md), [partial-review and source-free regressions](../crates/sthira-core/tests/workspace_agent_test.rs).
+
+## 9. Readable content is a separate output contract
+
+Inkling sometimes returned valid action JSON with an entire review after a Markdown heading marker and no paragraph breaks. The result formed an oversized heading. Repeated correction instructions still failed. A small formatting probe could serialize newlines, so the observation did not prove a universal inability to produce Markdown.
+
+We kept the malformed-output validator and added skill-specific plain labelled prose guidance, a concrete finish example and ready-to-copy citation links. We preserved the legacy no-skill request path. We did not repair unsupported claims or add citations on the model's behalf.
+
+Validate both the action envelope and the document representation. Offer a simpler representation when the tested model/runtime struggles. Preserve valid code fences, literal escapes and source text. Keep the original failed response available.
+
+References: [output checks](../crates/sthira-core/src/workspace_agent/output.rs), [skill guidance](features/agent-skills.md), [output regressions](../crates/sthira-core/tests/workspace_agent_test.rs).
+
+## 10. A citation or exact quote does not prove the surrounding claim
+
+Guided-outcome review found requested work described as completed, misleading evidence gaps and a paragraph containing a true selected-source clause that its own excerpts did not support. Numeric and exact-quote checks caught other errors, but they could not establish causality or ownership.
+
+A superseded proposal is not the current decision. A question, hedge or suggestion is not a commitment. A team result does not establish an individual's contribution. Missing owners, dates or measurements must remain unknown.
+
+Keep factual claims, interpretations, questions and suggestions distinct. Check support per factual clause and preserve source authorship. Use quote/number/identity checks as provenance checks, then review semantic support. A syntactically valid citation can still support the wrong fact.
+
+References: [guided outcome evidence contract](features/project-outcomes.md), [outcome validation](../crates/sthira-core/src/project_outcomes.rs), [observed quality limitations](known-limitations.md).
+
+## 11. Research-to-Plan needs an accepted source identity
+
+A Research proposal has no saved artifact ID until the owner accepts it. Historical Inkling journeys succeeded when a follow-up named the tool and supplied the accepted Research page ID. Ordinary-language follow-ups failed before producing a proposal in other attempts. Decoder regressions improved compatibility without establishing general natural-language reliability.
+
+Carry accepted artifact identities and lineage through the workflow. Resolve the exact saved Research page before deriving a Plan. Do not guess an ID from a title or treat an unaccepted packet as a saved source. Test ordinary owner wording as well as explicit protocol wording.
+
+References: [Research-to-Plan contract and open checks](features/synthesis-templates.md), [Agent Research tests](../crates/sthira-core/tests/agent_research_test.rs).
+
+## 12. Templates, presets and skill receipts must freeze the run's basis
+
+Changing a template or default while generation runs must not change the structure attributed to that output. Repeated streamed save callbacks must not create duplicate pages or receipts. A skill follow-up must retain its original procedure text even after a catalog update or removal.
+
+Sthira snapshots the effective template at dispatch, including explicit none/disabled choices, and uses a stable generation key for replay-safe saves. Skill runs keep immutable full-text receipts and an independent expected count. Missing or corrupt receipts refuse dispatch. Preset edits and suggested skill references remain separate from the actual run selection.
+
+Freeze instructions, source basis, selected model/provider, template decision and grants at the appropriate boundary. Recheck live eligibility before an effect. A receipt records what the host supplied; it does not prove model compliance or restore executable permissions from a backup.
+
+References: [template receipts](features/synthesis-templates.md), [skill receipt contract](features/agent-skills.md), [template regressions](../crates/sthira-desktop/tests/synthesis_templates_test.rs), [skill regressions](../crates/sthira-core/tests/agent_skills_test.rs).
+
+## 13. A pending or completed run status is not enough to accept quality
+
+We saw pending proposals for the wrong operation and sourced-looking drafts that had not read source bodies. A run reaching review did not establish that it fulfilled the goal. We also needed the effective document-conversation review state: an edit dismissed through another entry point must stop appearing as pending guidance.
+
+Inspect the actual action family, draft content and pending changes. Verify no publication before review, one application, dismissal without publication, AI attribution, destination membership, draft preservation and reopen behavior. Retain unrelated source content and relationships. External tool calls require their separate owner review and pause; uncertain effects must not trigger automatic retries.
+
+Represent proposal and effect states explicitly. Keep a requested new page distinct from changing a project's saved purpose. Keep membership, reference and derivation lineage distinct. Share effective review state across entry points and make repeated acceptance safe.
+
+The new ordinary skill page checks run when queuing. Generic Create Apply still does not capture and revalidate a separate cited-source basis. Do not transfer the stronger Research/Plan or guided-outcome save guarantees to that path without implementing and testing them.
+
+References: [skill review boundary](features/agent-skills.md), [external tools](features/external-tools.md), [live review harness](../crates/sthira-core/tests/live_agent_skills_test.rs), [known limitations](known-limitations.md).
+
+## 14. Failure, Stop and late completion must preserve the owner's work
+
+Earlier Refine/Derive synthetic-success fallbacks concealed provider failures; the implementation removed them. Plan retry and refinement recovery also had to preserve the selected model/template, original target identity and newer edits made while inference ran.
+
+The application distinguishes connection establishment, first response, inactivity, overall generation and workflow deadlines. Cooperative Stop prevents Sthira from committing cancelled work, with another check inside the writer transaction. If persistence has started, the host reports the real commit outcome. A QA relay or stopped client does not prove when upstream model computation ends.
+
+Bind each request to its document/run generation and basis. Preserve failed input, draft and recoverable output. If the owner edits while work runs, retain their newer draft and offer an explicit reconciliation path. Mark unfinished work interrupted after restart and require an explicit retry. Do not silently regenerate or replace user text.
+
+References: [request lifecycle regressions](../crates/sthira-desktop/tests/request_lifecycle_test.rs), [chained synthesis regressions](../crates/sthira-desktop/tests/chained_synthesis_test.rs), [Plan and Agent task recovery](features/agent-conversations-and-tasks.md), [current recovery limits](known-limitations.md).
+
+## 15. Retrieval relevance is not confidence or current evidence
+
+Dense retrieval returned extra candidates, and keyword matching admitted substring accidents such as `rail` in `trail` and `storing` in `restoring`. A high rank or positive cosine score did not prove relevance. A shortened preview also could not replace the exact cited excerpt.
+
+The development retrieval path uses smaller exact chunks, whole-word keyword eligibility, a conservative score policy calibrated on BGE-M3 and a separate focused preview. It checks scope and source versions after asynchronous work. Changing the chunk/model space requires an explicit rebuild; the derived cache does not become source authority.
+
+Separate navigation previews, evidence excerpts and generated interpretation. Fingerprint source versions, membership and embedding space. Preserve exact text through retrieval. Calibrate score thresholds for the actual embedding model and corpus; do not call them universal confidence values. Keep keyword access usable when embeddings fail.
+
+References: [retrieval contract and remaining false positives](features/semantic-retrieval.md), [real-service retrieval fixture](../crates/sthira-core/tests/live_retrieval_relevance_test.rs), [semantic index regressions](../crates/sthira-core/tests/semantic_index_test.rs).
+
+## 16. Suitability belongs to a task, runtime and tested prompt
+
+Our recorded observations describe different tasks and setups:
+
+- Rapid MLX Qwen completed a three-page review without skills but repeated reads with combined skills on an earlier controller. The later correction's Inkling checks do not count as a Qwen retest.
+- Inkling completed bounded skill and guided-outcome cases while the no-skill Agent comparison and some ordinary-language Research-to-Plan attempts failed their existing guards.
+- MiMo completed guided outcomes in exercised setups but reached the Research synthesis deadline and exhausted a broad Agent action budget in other tasks.
+- Gemma produced rejected missing-evidence and unsupported-number outcome responses, while other bounded answer paths had separate successes.
+
+Evaluate each role with fixed positive, absent-evidence, contradictory, stale-source and recovery cases. Keep exact model/runtime/context identity with the result. The guided Qwen outcome check used an 8K context; restoring a 128K preference afterward did not establish 128K acceptance. A larger context window does not establish answer quality. Repeated matched comparisons matter more than a successful diagnostic prompt. Preserve factual fallback where the workflow explicitly permits it, with its actual label and basis.
+
+References: [model/task observations](known-limitations.md), [capability limits](features/capability-readiness.md), [guided provider checks](features/project-outcomes.md).
+
+## 17. Our QA can be wrong too
+
+We first compared a generated Markdown mirror byte-for-byte with the body. Sthira stores YAML metadata before the body, so that assertion failed even after the model created the correct draft. The corrected check verifies metadata identity/title/type/AI authorship, body parity with the accepted draft, and the whole mirror hash across reopen.
+
+A callback assertion does not prove persistence. An engine reopen does not prove native quit/relaunch. Component tests, controlled HTTP, live inference, native GUI and assistive technology exercise different boundaries. Controlled faults are useful, but do not establish natural-provider reliability or upstream cancellation.
+
+CMake missing from the build environment blocked a workspace check. We supplied an existing CMake executable without changing application code. Record the build environment and concurrent workload; run timing-sensitive checks without unrelated heavy builds and preserve the initial failure.
+
+Build evaluation around observable effects and countercases. A request-shape assertion proves prompt composition, not model compliance. Watch a regression fail before applying its fix, then verify the real effect. Keep initial failures and later retests, identify the exact build and fixture, and inspect the generated prose. Use isolated temporary vaults; refuse retained nonempty targets. Keep owner content, credentials and model stores outside experiments unless the owner authorizes a specific action.
+
+References: [verification policy](policies/verification.md), [mirror format](../crates/sthira-core/src/vault/mod.rs), [live skill harness](../crates/sthira-core/tests/live_agent_skills_test.rs).
+
+## Design checks for our own agent
+
+Before adding a new agent operation, identify:
+
+- the exact requested outcome, target identities and allowed effect;
+- the model/provider and independently configured capabilities;
+- the source packet, completeness/version checks and required versus optional evidence;
+- the phase's allowed actions, total budget and reserved final-answer time;
+- runtime argument, source and permission validation even if the provider ignores its schema;
+- the frozen instructions/template/receipt basis and effective proposal state;
+- review, one-time application, cancellation, failure and newer-draft recovery;
+- the evaluation layer and the counterexample that would expose an overbroad fix.
+
+Keep current open work in [known limitations](known-limitations.md): the no-skill Inkling failure, occasional unnecessary project lookup, generic Create Apply source-basis gap, wider ordinary-language Research/Plan quality, retrieval false positives and native/platform acceptance. The Deep Research prototype and AutoResearchClaw comparison remain queued; this file contains no results for work we have not executed.
+
+## Keeping this file useful
+
+Add a lesson after reproducing a failure or identifying a concrete evaluation mistake. Record the task/setup, observed behavior, cause, corrected invariant, regression or implementation link, and remaining boundary. Distinguish an implemented fix from a recommendation for our future agent. Update the relevant feature contract or policy when a product decision changes, and update known limitations after the corresponding verification.
+
+Keep per-run prompts, traces, screenshots, timing reports and QA databases in ignored temporary evidence. This document should retain the engineering lesson without becoming a copied audit archive or a source of runtime permissions.

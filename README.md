@@ -706,6 +706,7 @@ See [workflow configuration](docs/features/workflow-settings.md) for its feature
 | [Design sources](docs/design/README.md) | Approved visual targets and the design system, separate from running-app screenshots. |
 | [Project overview](docs/design/project-overview.md) / [Connections](docs/design/workspace-connections.md) | Contents browsing and reference semantics. |
 | [Workspace agent](docs/features/workspace-agent.md) / [Conversations and tasks](docs/features/agent-conversations-and-tasks.md) | AE2 goals, document context, follow-ups, background work, review, permissions and recovery. |
+| [Agent mistakes and learning](docs/agents-mistakes-learning.md) | Local-model Research/Plan and Agent failures, fixes, open limits and design lessons for our own agent. |
 | [Agent organization](docs/features/agent-organization.md) | Project context, reviewed membership/reference changes, scope, stale-state checks and undo. |
 | [Migration assistant](docs/features/migration.md) | Local export preparation, import review, supported mappings, provenance and rollback. |
 | [Cross-agent continuity](docs/features/cross-agent-continuity.md) | Saved handoffs, attributed external contributions, source conflicts and returning to Sthira. |
