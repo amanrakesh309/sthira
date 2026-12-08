@@ -354,7 +354,7 @@ change needs a separate demand-led approval and actual native quality acceptance
 
 ## WI5 — Personal presets, skills and workflow packs
 
-### WI5a — Editable personal Agent presets — implemented in development, native authoring checked
+### WI5a — Editable personal Agent presets — implemented in development, bounded native/live checks exercised
 
 The owner-approved personal preset increment reuses the existing library and goal
 form. The six built-ins remain read-only with Duplicate only; personal presets support
@@ -391,9 +391,23 @@ retains existing goal words, model, scope and memory while adding instructions a
 narrowing to Read-only review.
 These actions dispatch no Agent run. Saved revisions, archive state and unique
 built-ins survive full native quit/relaunch. Selected light/dark 900×768 states and
-Tab/Escape are checked. Immutable receipt and current/legacy backup assertions remain
-engine-layer evidence; live-provider preset runs remain unverified. Preserve these
-verification boundaries, existing workflows and owner vaults.
+Tab/Escape are checked.
+
+A separate saved-personal-preset run on Rapid MLX Qwen3.8-27B-4bit-MTP-MLX completed a
+read-only review over three synthetic project sources, with valid citations and
+facts/questions/suggestions separated. Later edits and archival left its original
+preset receipts unchanged across the initial run and follow-ups. Real-provider
+execution is distinct from relay-controlled service-failure and held-late-response
+checks. Stop preserves a cancelled parent; a failed attempt retains its goal and
+receipt, and explicit Send follow-up recovers through the real provider without
+rewriting the failed parent. Native task statuses and receipt data survive full app
+quit/relaunch. Source contents/mirrors, membership, setup and grants remain unchanged.
+The native stale-Start message still exposes an internal error prefix; keep that
+concrete copy issue open rather than changing its refusal workflow.
+
+This bounds one configured model and synthetic case, not broader preset/model quality
+or upstream computation cancellation. Current/legacy backup compatibility remains
+engine-layer evidence. Preserve existing workflow approval gates and owner vaults.
 
 ### WI5b — Explicit skills
 
@@ -590,10 +604,11 @@ vaults and model defaults remain untouched.
 
 The requested page-host speech and microphone checks are now exercised within the
 bounded WI4 scope above. Keep recognition quality and untested device/permission paths
-visible. WI5a native authoring and reopen checks are complete within their isolated
-scope; live-provider preset runs remain unverified. Next prepare the explicit skills
-increment, then workflow packs, schedules and a fresh review DMG under their approval
-gates. The approved floating page flow remains behind the development flag. The simpler Home direct-insertion flow
+visible. WI5a authoring, saved-preset execution and recovery have bounded isolated
+native/live checks; broader prompt/model/platform quality remains open. Next prepare
+WI5b's concrete explicit-skill proposal for owner approval; do not connect skills to
+existing runs before approval. Workflow packs, schedules and a fresh review DMG remain
+separate increments under their approval gates. The approved floating page flow remains behind the development flag. The simpler Home direct-insertion flow
 has bounded component and native checks; recognition, native recovery and
 accessibility acceptance remain open. Further speech hosts or workflow changes
 require gate 4 approval.

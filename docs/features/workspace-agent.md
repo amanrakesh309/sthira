@@ -134,8 +134,29 @@ adding instructions and narrowing to Read-only review; it does not start a run. 
 repeating built-in entries. Selected light/dark states at 900×768 and Tab/Escape were
 checked; those interactions created no Agent runs.
 
-Run-receipt and backup assertions retain their separate engine/SQLite evidence; native
-library authoring does not verify a provider run. Live-provider preset runs remain
-unverified. Keep broader acceptance in [known limitations](../known-limitations.md).
+A separate isolated native check used a saved personal preset with Rapid MLX's
+Qwen3.8-27B-4bit-MTP-MLX in read-only project scope, with web, workspace memory and
+external tools off. It reviewed three synthetic pages, returned valid saved-page
+citations, separated facts from questions and three suggestions, and opened the
+correct cited page. Later preset editing and archival did not rewrite the initial
+run or follow-up receipts: their original preset instructions, model, source scope
+and permissions stayed intact.
+
+Real-provider execution used a loopback QA relay separately from controlled recovery
+checks. Stop after an upstream request began ignored its deliberately held late
+response. A controlled unavailable-service response before upstream dispatch left a
+durable failed goal and receipt. The existing **Send follow-up** action then recovered
+through the real provider, reading and citing the requested saved decision page;
+parent cancelled/failed states were not rewritten. Task-panel terminal states and
+original receipt data survived full native quit/relaunch. Source contents, revisions,
+mirrors and project membership stayed unchanged; no proposals or tool grants were
+created. Navigation retained Home, preset-editor and unsent follow-up drafts within
+their existing session lifetime.
+
+These observations cover one configured model and bounded synthetic case, not other
+presets, prompts, models or platforms. Stop prevents late output from applying; it
+does not guarantee that the upstream model stopped computation. Current/legacy
+backup compatibility retains its separate engine/SQLite evidence. Keep remaining
+limits in [known limitations](../known-limitations.md).
 
 Read-only runs permit saved reads and finish only. Trusted execution rejects all proposal families and external grants, regardless of model output. Follow-ups inherit the saved permission. Finish requires a nonempty summary and handoff; invalid fields receive bounded corrective feedback. Refused starts and follow-ups keep their drafts and display an inline, keyboard-associated error.
