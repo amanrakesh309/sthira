@@ -721,6 +721,7 @@ const WorkspaceApp: React.FC = () => {
       const isFailedSearch = result.search_status === 'web_search_failed' || result.search_status === 'unsupported_model';
       const lastStage = result.stages && result.stages.length > 0 ? result.stages[result.stages.length - 1] : null;
       const lastStageMsg = lastStage?.message?.trim() || null;
+      const recoveredResearch = lastStage?.stage === 'target_changed';
       const isPartialCoverage = Boolean(
         lastStage?.stage === 'partial_search_failure' ||
           lastStageMsg?.toLowerCase().includes('partial search coverage')
@@ -730,7 +731,8 @@ const WorkspaceApp: React.FC = () => {
         prev && prev.artifactId === artifactId
           ? {
               ...prev,
-              status: isFailedSearch || isPartialCoverage ? 'warning' : 'done',
+              status: isFailedSearch || isPartialCoverage || recoveredResearch ? 'warning' : 'done',
+              recoveredResearch,
               mode: result.mode_used,
               search_status: result.search_status,
               external_sources_count: result.external_sources_count,

@@ -18,15 +18,38 @@ const mergeConversation=(previous:Conversation,next:Conversation):Conversation=>
   if(previous.turns.some(turn=>!next.turns.some(item=>item.id===turn.id)))return previous;
   return {...next,turns:next.turns.map(turn=>{const old=previous.turns.find(item=>item.id===turn.id);return old&&((old.reply&&!turn.reply)||(old.error&&!turn.error)||(old.proposal_state!=='pending'&&turn.proposal_state==='pending')||(old.proposal_state==='reverted'&&turn.proposal_state==='applied'))?old:turn;})};
 };
+interface ResearchReceipt {
+  prose: string;
+  json: string;
+  status: 'saved' | 'recovered';
+}
+// Only the versioned receipt belonging to this turn/document is folded away.
+// Ordinary model JSON remains part of the visible reply.
+function researchReceipt(turn: ConversationTurn, artifactId: string): ResearchReceipt | null {
+  if (!turn.reply) return null;
+  for (const match of turn.reply.matchAll(/^```json\s*\n([\s\S]*?)^```[ \t]*$/gm)) {
+    try {
+      const value = JSON.parse(match[1]);
+      if (value?.kind === 'research_generation' && value.version === 1 &&
+          value.generation_key === turn.id && value.artifact_id === artifactId &&
+          (value.status === 'saved' || value.status === 'recovered')) {
+        return { prose: `${turn.reply.slice(0, match.index)}${turn.reply.slice(match.index! + match[0].length)}`.trim(), json: match[1].trim(), status: value.status };
+      }
+    } catch { /* Preserve malformed JSON as ordinary conversation text. */ }
+  }
+  return null;
+}
 interface Props {
   sessionNamespace?: string;
   onOpenArtifact?: (id:string)=>void;
   artifactId: string; initialConversation: Conversation; open: boolean; busy: boolean;
+  /** Parent read started before this version can precede a local model selection. */
+  conversationReadVersion?: number;
   modelId?: string; modelName: string; currentContent: string;
   onClose: () => void; onApplyingChange: (applying: boolean) => void; beforeRequest: () => Promise<boolean>;
   onApplied: (artifact: Artifact, changeSetId: string | null) => void;
 }
-export function DocumentChatPanel({ onOpenArtifact, sessionNamespace, artifactId, initialConversation, open, busy, modelId, modelName, currentContent, onClose, onApplyingChange, beforeRequest, onApplied }: Props) {
+export function DocumentChatPanel({ onOpenArtifact, sessionNamespace, artifactId, initialConversation, conversationReadVersion = 0, open, busy, modelId, modelName, currentContent, onClose, onApplyingChange, beforeRequest, onApplied }: Props) {
   const workflows = useWorkflowSettings();
   const tasks=useAgentTasks();
   const chatEnabled = !workflows.loading && !workflows.error && workflows.settings.chat.enabled;
@@ -51,19 +74,32 @@ export function DocumentChatPanel({ onOpenArtifact, sessionNamespace, artifactId
   const running = useRef(false);
   const mutation = useRef(0);
   const refreshRequest=useRef(0);
+  const chosenModel = useRef<{ model: Pick<Conversation, 'model_id' | 'model_name'>; readVersion: number } | null>(null);
+  const latestParentRead = useRef(conversationReadVersion);
+  latestParentRead.current = conversationReadVersion;
   const input = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   useOverlayExitGhost(open, drawerRef, 'drawer', `document-chat:${artifactId}`);
   const showPending = useDelayedPending(pending, 150);
-  useEffect(() => { setConversation(previous=>mergeConversation(previous,initialConversation)); }, [initialConversation]);
+  useEffect(() => {
+    const choice = chosenModel.current;
+    const next = choice && conversationReadVersion <= choice.readVersion
+      ? { ...initialConversation, ...choice.model } : initialConversation;
+    if (choice && conversationReadVersion > choice.readVersion) chosenModel.current = null;
+    setConversation(previous => mergeConversation(previous, next));
+  }, [initialConversation]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => { if (open) input.current?.focus(); }, [open]);
   useEffect(() => { if (open) end.current?.scrollIntoView?.({ block: 'nearest' }); }, [conversation.turns.length, pending, open]);
   const refresh = async () => {
     const version = mutation.current, request=++refreshRequest.current;
     const next = await getDocumentConversation(artifactId);
-    if (alive.current && next && !running.current && version === mutation.current && request===refreshRequest.current) setConversation(previous=>mergeConversation(previous,next));
+    if (alive.current && next && !running.current && version === mutation.current && request===refreshRequest.current) {
+      // This read began after the acknowledged selection; the store is authoritative.
+      chosenModel.current = null;
+      setConversation(previous => mergeConversation(previous, next));
+    }
   };
   useEffect(() => {
     if (!open) return;
@@ -101,7 +137,10 @@ export function DocumentChatPanel({ onOpenArtifact, sessionNamespace, artifactId
     setChangingModel(true); setError(null);
     try {
       const next = await selectDocumentConversationModel(artifactId, nextId);
-      if (alive.current) setConversation(previous=>mergeConversation(previous,next));
+      if (alive.current) {
+        chosenModel.current = { model: { model_id: next.model_id, model_name: next.model_name }, readVersion: latestParentRead.current };
+        setConversation(previous=>mergeConversation(previous,next));
+      }
     } catch (error) { if (alive.current) setError(String(error)); }
     finally { mutation.current += 1; running.current = false; if (alive.current) setChangingModel(false); }
   };
@@ -123,7 +162,7 @@ export function DocumentChatPanel({ onOpenArtifact, sessionNamespace, artifactId
     finally { mutation.current += 1; running.current = false; if (alive.current) setPending(false); }
   };
   const decide = async (turn: ConversationTurn, apply: boolean) => {
-    if (running.current || busy) return;
+    if (running.current || busy || (apply && researchReceipt(turn, artifactId)?.status === 'recovered')) return;
     running.current = true; mutation.current += 1; setPending(true); setError(null);
     if (apply) onApplyingChange(true);
     try {
@@ -140,6 +179,7 @@ export function DocumentChatPanel({ onOpenArtifact, sessionNamespace, artifactId
     finally { mutation.current += 1; running.current = false; if (alive.current) { setPending(false); onApplyingChange(false); } }
   };
   const stopTask=async()=>{if(!activeTurn?.agent_run_id||running.current)return;running.current=true;setPending(true);setError(null);try{await cancelAgentRun(activeTurn.agent_run_id);const next=await getDocumentConversation(artifactId);if(alive.current&&next)setConversation(previous=>mergeConversation(previous,next));}catch(e){if(alive.current)setError(String(e));}finally{running.current=false;if(alive.current)setPending(false);}};
+  const reviewReceipt = review ? researchReceipt(review, artifactId) : null;
   return <aside ref={drawerRef} id="document-chat" className={`document-chat ${open ? 'sthira-motion-drawer' : ''}`} aria-label="Document conversation" hidden={!open}
     onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); if (review) setReview(null); else onClose(); } }}>
     <header className="document-chat-header"><div><MessageSquare size={17} /><h2>Conversation</h2></div>
@@ -166,16 +206,20 @@ export function DocumentChatPanel({ onOpenArtifact, sessionNamespace, artifactId
       <div className="document-chat-messages" role="log" aria-label="Conversation messages" aria-live="polite">
         {conversation.turns.length === 0 && <div className="document-chat-empty"><h3>Think it through.</h3><p>Ask a follow-up, explore an alternative, or request an edit to this document.</p></div>}
         {conversation.initial_prompt && <details className="document-chat-goal"><summary>Original goal</summary><p>{conversation.initial_prompt}</p></details>}
-        {conversation.turns.map(turn => <article className="document-chat-turn" key={turn.id}>
+        {conversation.turns.map(turn => {
+          const receipt = researchReceipt(turn, artifactId);
+          return <article className="document-chat-turn" key={turn.id}>
           <div className="document-chat-user"><span>You</span><p>{turn.user_text}</p></div>
           <div className="document-chat-assistant"><span className="document-chat-model-attribution">Sthira · {turn.model_name || 'Model not recorded'}{turn.provider_name ? ` · ${turn.provider_name}` : ''}</span>
-            {turn.reply ? <ReactMarkdown remarkPlugins={[remarkGfm]} urlTransform={url=>url.startsWith('sthira://artifact/')?url:defaultUrlTransform(url)} components={{a:({href,children})=>href?.startsWith('sthira://artifact/')?<button type="button" className="document-chat-review-button" onClick={()=>onOpenArtifact?.(href.slice('sthira://artifact/'.length))}>{children}</button>:<a href={href} target="_blank" rel="noreferrer">{children}</a>}}>{turn.reply}</ReactMarkdown> : <p className="document-chat-error">{turn.error || (turn.agent_run_id?'Agent task queued or working. You can keep editing.':'No reply saved yet. If this request was interrupted, you can send it again.')}</p>}
+            {turn.reply ? <ReactMarkdown remarkPlugins={[remarkGfm]} urlTransform={url=>url.startsWith('sthira://artifact/')?url:defaultUrlTransform(url)} components={{a:({href,children})=>href?.startsWith('sthira://artifact/')?<button type="button" className="document-chat-review-button" onClick={()=>onOpenArtifact?.(href.slice('sthira://artifact/'.length))}>{children}</button>:<a href={href} target="_blank" rel="noreferrer">{children}</a>}}>{receipt?.prose ?? turn.reply}</ReactMarkdown> : <p className="document-chat-error">{turn.error || (turn.agent_run_id?'Agent task queued or working. You can keep editing.':'No reply saved yet. If this request was interrupted, you can send it again.')}</p>}
+            {receipt && <details className="document-chat-goal"><summary>Research receipt</summary><pre><code>{receipt.json}</code></pre></details>}
+            {receipt?.status === 'recovered' && <p className="document-chat-basis-note">Your newer document was kept. This recovered draft is available for reference.</p>}
             {turn.proposed_content_md && turn.proposal_state === 'pending' && <button type="button" className="document-chat-review-button" disabled={!!turn.agent_run_id&&!['review','completed'].includes(turn.agent_status||'')} onClick={() => setReview(turn)}>Review suggested edit</button>}
             {turn.agent_run_id&&turn.reply&&normalize(currentContent)!==normalize(turn.basis_content_md)&&<p className="document-chat-basis-note">Your document has changed since this context was captured.</p>}
             {turn.agent_run_id&&<button type="button" className="document-chat-task-link" onClick={()=>window.dispatchEvent(new CustomEvent('sthira:open-agent-run',{detail:turn.agent_run_id}))}>View agent activity</button>}
             {turn.proposed_content_md && turn.proposal_state !== 'pending' && <p className="document-chat-decision">{turn.proposal_state === 'applied' ? 'Edit applied' : turn.proposal_state === 'reverted' ? 'Edit undone' : 'Suggestion dismissed'}</p>}
           </div>
-        </article>)}
+        </article>; })}
         {(showPending||activeTurn) && <p className="document-chat-pending">{activeTurn ? <span className="sthira-agent-active-dot" aria-hidden="true" /> : <Loader2 size={16} className="animate-spin" aria-hidden="true" />}<span role="status">{activeTurn?'Working in the background…':'Saving request…'}</span></p>}
         {activeTurn&&<button type="button" className="document-chat-review-button" disabled={pending} onClick={()=>void stopTask()}>Stop agent task</button>}
         <div ref={end} />
@@ -187,8 +231,8 @@ export function DocumentChatPanel({ onOpenArtifact, sessionNamespace, artifactId
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
         <div><span>{activeTurn ? 'Keep editing; send a follow-up when this task finishes.' : busy ? 'Available when generation finishes.' : 'Enter to send · Shift+Enter for a new line'}</span><button type="submit" className="sthira-button-primary" disabled={!canSend || !draft.trim()} aria-label="Send message"><ArrowUp size={17} /></button></div>
       </form>
-    {review && open && <DocumentEditReview current={currentContent} proposed={review.proposed_content_md || ''} summary={review.reply || ''}
-      stale={normalize(currentContent) !== normalize(review.basis_content_md)} pending={pending} busy={busy} error={error}
+    {review && open && <DocumentEditReview current={currentContent} proposed={review.proposed_content_md || ''} summary={reviewReceipt?.prose ?? review.reply ?? ''}
+      stale={reviewReceipt?.status === 'recovered' || normalize(currentContent) !== normalize(review.basis_content_md)} pending={pending} busy={busy} error={error}
       onClose={() => setReview(null)} onApply={() => void decide(review, true)} onDismiss={() => void decide(review, false)} />}
   </aside>;
 }

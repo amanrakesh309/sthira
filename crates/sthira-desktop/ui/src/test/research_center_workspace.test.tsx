@@ -4,7 +4,7 @@ import {notifyAgentTasksChanged,type AgentTask} from '../api/workspaceAgent';
 vi.mock('../api/planTasks',()=>({startPlanTask:vi.fn()}));
 let savedTasks:AgentTask[]=[];
 vi.mock('../api/workspaceAgent',async original=>({...await original<typeof import('../api/workspaceAgent')>(),listAgentTasks:vi.fn(async()=>savedTasks)}));
-import { editorMarkdown } from './editor-helpers';
+import { editorMarkdown, setEditorMarkdown } from './editor-helpers';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { App } from '../App';
@@ -406,6 +406,35 @@ describe('Phase 20: research & plan stream into the full-width center workspace'
       expect(screen.getByTestId('document-run-banner')).toHaveAttribute('data-run-status', 'warning');
       expect(screen.getByTestId('document-run-message')).toHaveTextContent(challengeMsg);
     });
+  });
+
+  it('keeps a changed Research target as a warning and opens its existing recovered conversation without replacing newer edits', async () => {
+    let resolveRun!: (result: WebResearchResult) => void;
+    let savedConversation: conversation.Conversation = { mode: 'research', initial_prompt: QUERY, turns: [] };
+    const readConversation = vi.spyOn(conversation, 'getDocumentConversation').mockImplementation(async () => savedConversation);
+    vi.mocked(ipc.createResearchPage).mockResolvedValue(RESEARCH_ARTIFACT_ID);
+    vi.mocked(ipc.runResearchIntoPage).mockImplementation(() => new Promise(resolve => { resolveRun = resolve; }));
+    try {
+      await renderApp();
+      await submitFromUniversalInput('research', QUERY);
+      const editor = await screen.findByRole('textbox', { name: 'Document content' });
+      setEditorMarkdown(editor, 'My newer research draft must stay here.');
+      const readsBeforeCompletion = readConversation.mock.calls.length;
+      savedConversation = { ...savedConversation, turns: [{ id: 'recovered-a', user_text: QUERY, reply: 'Recovered result: the evidence supports a smaller trial.', error: null, basis_content_md: 'Old basis', proposed_content_md: 'A recovered research result.', proposal_state: 'pending', change_set_id: null }] };
+      await act(async () => resolveRun({ ...RESEARCH_RESULT, stages: [{ stage: 'target_changed', message: 'Your newer draft was kept; the generated result and receipt are in the conversation.' }] }));
+      await waitFor(() => expect(screen.getByTestId('document-run-banner')).toHaveAttribute('data-run-status', 'warning'));
+      expect(editorMarkdown(editor)).toContain('My newer research draft must stay here.');
+      await waitFor(() => expect(readConversation.mock.calls.length).toBeGreaterThan(readsBeforeCompletion));
+      fireEvent.click(screen.getByRole('button', { name: 'Open recovered research' }));
+      expect(await screen.findByText('Recovered result: the evidence supports a smaller trial.')).toBeVisible();
+      expect(screen.getAllByTestId('document-editor')).toHaveLength(1);
+      expect(editorMarkdown(editor)).toContain('My newer research draft must stay here.');
+      expect(ipc.runResearchIntoPage).toHaveBeenCalledTimes(1);
+      expect(ipc.createResearchPage).toHaveBeenCalledTimes(1);
+      expect(readConversation).toHaveBeenLastCalledWith(RESEARCH_ARTIFACT_ID);
+    } finally {
+      readConversation.mockRestore();
+    }
   });
 
 });

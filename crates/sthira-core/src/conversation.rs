@@ -3,6 +3,271 @@ use crate::{Actor, Artifact, CoreEvent, Engine, EventType, Materiality};
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+/// Dispatch-time identities and the exact generated draft for a direct Research run.
+pub struct ResearchGenerationReceipt<'a> {
+    pub generation_key: &'a str,
+    pub artifact_id: &'a str,
+    pub basis_content_md: &'a str,
+    pub basis_version: i64,
+    pub basis_content_hash: &'a str,
+    pub result: &'a crate::engines::research_engine::WebResearchResult,
+    pub model_id: &'a str,
+    pub model_name: &'a str,
+    pub provider_id: &'a str,
+    pub provider_name: &'a str,
+    pub template_mode: &'a str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResearchGenerationDisposition {
+    Saved,
+    Recovered,
+}
+
+/// Record a direct Research result in its caller's artifact-save transaction.
+///
+/// The receipt preserves every result field losslessly except fetched article bodies:
+/// documents retain their URL, title, publication/fetch time, cache origin and body hash.
+/// Exact generated Markdown, findings (including verified quotes and offsets), sources,
+/// search diagnostics, stages and the frozen template remain available after reopening.
+/// Existing history and the owner's current model preference are never rewritten.
+pub fn record_research_generation_tx(
+    conn: &rusqlite::Connection,
+    receipt: &ResearchGenerationReceipt<'_>,
+    disposition: ResearchGenerationDisposition,
+    now_ms: i64,
+) -> Result<bool, crate::CoreError> {
+    if receipt.generation_key.trim().is_empty() {
+        return Err(crate::CoreError::InvariantViolation(
+            "A Research receipt needs a stable generation key.".into(),
+        ));
+    }
+    let existing_artifact = conn
+        .query_row(
+            "SELECT artifact_id FROM document_conversation_turns WHERE id=?1",
+            [receipt.generation_key],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?;
+    if let Some(existing_artifact) = existing_artifact {
+        if existing_artifact != receipt.artifact_id {
+            return Err(crate::CoreError::InvariantViolation(
+                "This generation key already belongs to another document.".into(),
+            ));
+        }
+        return Ok(false);
+    }
+    let active: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM artifacts WHERE id=?1 AND deleted_at IS NULL)",
+        [receipt.artifact_id],
+        |row| row.get(0),
+    )?;
+    if !active {
+        return Err(crate::CoreError::NotFound(
+            "The Research document is unavailable.".into(),
+        ));
+    }
+
+    let result = receipt.result;
+    let status = match disposition {
+        ResearchGenerationDisposition::Saved => "saved",
+        ResearchGenerationDisposition::Recovered => "recovered",
+    };
+    let documents = result
+        .documents
+        .iter()
+        .map(|document| {
+            serde_json::json!({
+                "url": document.url,
+                "title": document.title,
+                "published_date": document.published_date,
+                "fetched_at": document.fetched_at,
+                "from_cache": document.from_cache,
+                "content_hash": crate::vault::compute_content_hash(&document.content_md),
+            })
+        })
+        .collect::<Vec<_>>();
+    // This explicit DTO avoids copying potentially large fetched pages into permanent
+    // discussion history while retaining the provenance of quotes verified during the run.
+    let metadata = serde_json::json!({
+        "kind": "research_generation",
+        "version": 1,
+        "generation_key": receipt.generation_key,
+        "artifact_id": receipt.artifact_id,
+        "status": status,
+        "basis": {
+            "version": receipt.basis_version,
+            "content_hash": receipt.basis_content_hash,
+        },
+        "model": {
+            "id": receipt.model_id,
+            "name": receipt.model_name,
+            "provider_id": receipt.provider_id,
+            "provider_name": receipt.provider_name,
+        },
+        "template_mode": receipt.template_mode,
+        "research": {
+            "query": result.query,
+            "title": result.title,
+            "search_queries_used": result.search_queries_used,
+            "documents": documents,
+            "findings": result.findings,
+            "synthesized_markdown": result.synthesized_markdown,
+            "mode_used": result.mode_used,
+            "search_status": result.search_status,
+            "external_sources_count": result.external_sources_count,
+            "matching_vault_artifacts": result.matching_vault_artifacts,
+            "stages": result.stages,
+            "sources": result.sources,
+            "template_snapshot": result.template_snapshot,
+            "search_provider": result.search_provider,
+            "search_diagnostics": result.search_diagnostics,
+        },
+    });
+    let mut reply = match disposition {
+        ResearchGenerationDisposition::Saved => "Research saved.\n\n".to_string(),
+        ResearchGenerationDisposition::Recovered => {
+            "Your document changed while Research was running. The generated draft was not applied.\n\n".to_string()
+        }
+    };
+    reply.push_str(&format!(
+        "Model: {} ({}).\nSearch: {} — {}.\n",
+        receipt.model_name,
+        receipt.provider_name,
+        result.search_provider.as_deref().unwrap_or("Local vault"),
+        result.search_status.replace('_', " "),
+    ));
+    if let Some(diagnostics) = &result.search_diagnostics {
+        reply.push_str(&format!(
+            "Queries attempted: {}; skipped: {}.\n",
+            diagnostics.attempted_queries.len(),
+            diagnostics.skipped_query_count,
+        ));
+        for query in &diagnostics.attempted_queries {
+            reply.push_str(&format!("- {query}\n"));
+        }
+        if let Some(error) = &diagnostics.terminal_error {
+            reply.push_str(&format!("Search ended with: {error:?}.\n"));
+        }
+        if let Some(seconds) = diagnostics.retry_after_seconds {
+            reply.push_str(&format!("Provider retry delay: {seconds} seconds.\n"));
+        }
+    }
+    if let Some(template) = &result.template_snapshot {
+        reply.push_str(&format!(
+            "Template: {} (version {}).\n",
+            template.name, template.version
+        ));
+    } else {
+        reply.push_str("Template: none.\n");
+    }
+    if !result.sources.is_empty() {
+        reply.push_str("\nSources:\n");
+        for source in &result.sources {
+            reply.push_str(&format!(
+                "- [Source {}] {} — {}\n",
+                source.index, source.title, source.url
+            ));
+            if let Some(document) = result
+                .documents
+                .iter()
+                .find(|document| document.url == source.url)
+            {
+                reply.push_str(&format!(
+                    "  {}{}\n",
+                    if document.from_cache {
+                        "Retrieved from cache"
+                    } else {
+                        "Fetched from the web"
+                    },
+                    document
+                        .fetched_at
+                        .map(|time| format!(" at {time} (UTC milliseconds)."))
+                        .unwrap_or_else(|| ".".into()),
+                ));
+            }
+        }
+    }
+    if disposition == ResearchGenerationDisposition::Recovered {
+        reply.push_str("\n## Recovered draft\n\n");
+        reply.push_str(&result.synthesized_markdown);
+        reply.push_str("\n\n");
+    } else {
+        reply.push('\n');
+    }
+    reply.push_str("```json\n");
+    reply.push_str(&serde_json::to_string_pretty(&metadata)?);
+    reply.push_str("\n```");
+    conn.execute(
+        "INSERT OR IGNORE INTO document_conversations (artifact_id,mode,initial_prompt) VALUES (?1,'research',?2)",
+        params![receipt.artifact_id, result.query],
+    )?;
+    let (proposed, proposal_state) = match disposition {
+        ResearchGenerationDisposition::Saved => (None, "applied"),
+        ResearchGenerationDisposition::Recovered => {
+            (Some(result.synthesized_markdown.as_str()), "pending")
+        }
+    };
+    conn.execute(
+        "INSERT INTO document_conversation_turns (id,artifact_id,user_text,reply,basis_content_md,proposed_content_md,proposal_state,model_id,model_name,provider_id,provider_name,created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+        params![receipt.generation_key,receipt.artifact_id,result.query,reply,receipt.basis_content_md,proposed,proposal_state,receipt.model_id,receipt.model_name,receipt.provider_id,receipt.provider_name,now_ms],
+    )?;
+    if disposition == ResearchGenerationDisposition::Saved {
+        crate::db::templates_repo::record_generation_run(
+            conn,
+            &crate::db::templates_repo::GenerationRecord {
+                workflow: "research",
+                artifact_id: Some(receipt.artifact_id),
+                snapshot: result.template_snapshot.as_ref(),
+                template_mode: receipt.template_mode,
+                generation_key: receipt.generation_key,
+                model_name: receipt.model_name,
+                provider_name: receipt.provider_name,
+                status: "completed",
+            },
+            now_ms,
+        )?;
+    }
+    Ok(true)
+}
+
+/// A recovered direct Research draft carries a stricter dispatch basis than an
+/// ordinary discussion edit, including title-only version changes. This can only
+/// restrict Apply; dismissing the proposal remains available.
+fn recovered_research_basis(
+    reply: Option<&str>,
+    turn_id: &str,
+    artifact_id: &str,
+) -> Result<Option<(i64, String)>, String> {
+    let Some((_, encoded)) = reply.and_then(|reply| reply.rsplit_once("```json\n")) else {
+        return Ok(None);
+    };
+    let Some(encoded) = encoded.strip_suffix("\n```") else {
+        return Ok(None);
+    };
+    let Ok(receipt) = serde_json::from_str::<serde_json::Value>(encoded) else {
+        return Ok(None);
+    };
+    if receipt["kind"] != "research_generation"
+        || receipt["generation_key"] != turn_id
+        || receipt["artifact_id"] != artifact_id
+        || receipt["status"] != "recovered"
+    {
+        return Ok(None);
+    }
+    let invalid = || {
+        "This recovered Research draft has no valid saved basis. Ask for an updated edit before applying.".to_string()
+    };
+    if receipt["version"] != 1 {
+        return Err(invalid());
+    }
+    let version = receipt["basis"]["version"].as_i64().ok_or_else(invalid)?;
+    let hash = receipt["basis"]["content_hash"]
+        .as_str()
+        .ok_or_else(invalid)?;
+    Ok(Some((version, hash.to_string())))
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Conversation {
     pub mode: String,
@@ -303,7 +568,7 @@ impl Engine {
         let art = self.get_artifact(artifact_id).map_err(|e| e.to_string())?;
         let mut writer = self.db().writer();
         let tx = writer.transaction().map_err(|e| e.to_string())?;
-        let (basis, proposed, state): (String,Option<String>,String) = tx.query_row("SELECT basis_content_md,proposed_content_md,proposal_state FROM document_conversation_turns WHERE id=?1 AND artifact_id=?2",params![turn_id,artifact_id],|r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).map_err(|e| e.to_string())?;
+        let (basis, proposed, state, reply): (String,Option<String>,String,Option<String>) = tx.query_row("SELECT basis_content_md,proposed_content_md,proposal_state,reply FROM document_conversation_turns WHERE id=?1 AND artifact_id=?2",params![turn_id,artifact_id],|r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).map_err(|e| e.to_string())?;
         if state != "pending" {
             return Err("This suggestion has already been reviewed.".into());
         }
@@ -322,7 +587,12 @@ impl Engine {
         crate::workspace_agent::guard_edit_review(&tx, turn_id, artifact_id)
             .map_err(|e| e.to_string())?;
         let (current,version,hash): (String,i64,String) = tx.query_row("SELECT content_md,version,content_hash FROM artifacts WHERE id=?1 AND deleted_at IS NULL",[artifact_id],|r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).map_err(|e| e.to_string())?;
-        if current != basis {
+        let recovered_basis = recovered_research_basis(reply.as_deref(), turn_id, artifact_id)?;
+        if current != basis
+            || recovered_basis.is_some_and(|(basis_version, basis_hash)| {
+                version != basis_version || hash != basis_hash
+            })
+        {
             return Err("The document changed after this suggestion. Ask for an updated edit before applying.".into());
         }
         let content = crate::vault::normalize_content(&proposed);

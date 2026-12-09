@@ -4237,7 +4237,8 @@ pub async fn handle_run_research_into_page_scoped(
     } = options;
     let model_id = crate::workflow_settings::workflow_model(engine, "research", model_id)?;
     use sthira_core::engines::research_engine::{
-        execute_research_with_options, ResearchRunOptions, WebSearchMode,
+        execute_research_with_options, validate_research_sources, ResearchRunOptions,
+        ResearchStage, WebSearchMode,
     };
 
     let template_choice =
@@ -4256,6 +4257,16 @@ pub async fn handle_run_research_into_page_scoped(
         )
         .map_err(|e| e.to_string())?
     };
+    let provider_name = {
+        let reader = engine.db().reader().map_err(|e| e.to_string())?;
+        reader
+            .query_row(
+                "SELECT display_name FROM providers WHERE id=?1",
+                [&resolved.provider_id],
+                |row| row.get::<_, String>(0),
+            )
+            .unwrap_or_else(|_| resolved.provider_id.clone())
+    };
     let run_engine = engine.with_model(resolved.provider);
     let capability = {
         let reader = engine.db().reader().map_err(|e| e.to_string())?;
@@ -4264,8 +4275,8 @@ pub async fn handle_run_research_into_page_scoped(
             .map(|(model, _, _)| model.web_search_capability)
             .unwrap_or(sthira_core::llm::WebSearchCapability::EngineAugmentedOnly)
     };
-    // Verify the target page exists and is active before doing any expensive work.
-    engine
+    // Capture the target before awaiting the model so a later owner edit wins.
+    let target_basis = engine
         .get_artifact(&artifact_id)
         .map_err(|e| e.to_string())?;
 
@@ -4274,7 +4285,9 @@ pub async fn handle_run_research_into_page_scoped(
         .map(WebSearchMode::from_str_lossy)
         .unwrap_or(WebSearchMode::Auto);
 
-    let active_provider = {
+    let active_provider = if mode == WebSearchMode::LocalVaultOnly {
+        None
+    } else {
         let reader = engine.db().reader().map_err(|e| e.to_string())?;
         sthira_core::db::search_repo::get_default_search_provider(&reader)
             .ok()
@@ -4301,59 +4314,106 @@ pub async fn handle_run_research_into_page_scoped(
         let _ = on_progress.send(stage);
     };
 
-    let research_budget =
-        Some(sthira_core::llm::lifecycle::RequestPolicy::standard().workflow_deadline);
-    let result = execute_research_with_options(
-        &run_engine,
-        query.trim(),
-        ResearchRunOptions {
-            mode,
-            search_provider: provider_ref,
-            provider_label: &provider_label,
-            limit_docs: 4,
-            capability: Some(capability),
-            template_id: None,
-            template_snapshot: template_snapshot.as_ref(),
-            exclude_artifact_id: Some(artifact_id.as_str()),
-            scope_project_id: scope_project_id.as_deref(),
-            on_stage: Some(&progress),
-            cancellation: None,
-            budget: research_budget,
-        },
+    let research_deadline =
+        sthira_core::llm::lifecycle::RequestPolicy::standard().workflow_deadline;
+    let research_budget = Some(research_deadline);
+    // Planning, search, fetch and extraction consume this same overall limit.
+    // Keep persistence outside the timeout so an actual commit is reported truthfully.
+    let mut result = tokio::time::timeout(
+        research_deadline,
+        execute_research_with_options(
+            &run_engine,
+            query.trim(),
+            ResearchRunOptions {
+                mode,
+                search_provider: provider_ref,
+                provider_label: &provider_label,
+                limit_docs: 4,
+                capability: Some(capability),
+                template_id: None,
+                template_snapshot: template_snapshot.as_ref(),
+                exclude_artifact_id: Some(artifact_id.as_str()),
+                scope_project_id: scope_project_id.as_deref(),
+                on_stage: Some(&progress),
+                cancellation: None,
+                budget: research_budget,
+            },
+        ),
     )
     .await
+    .map_err(|_| {
+        sthira_core::llm::lifecycle::RequestErrorKind::WorkflowDeadline {
+            limit: research_deadline,
+        }
+        .user_message(
+            "The Research workflow",
+            "Your saved draft and existing receipts",
+        )
+    })?
     .map_err(|e| e.to_string())?;
 
-    handle_save_generated_artifact(
-        engine,
-        artifact_id.clone(),
-        result.synthesized_markdown.clone(),
-        result.title.clone(),
-        None,
-    )?;
-    let provider_name = {
-        let reader = engine.db().reader().map_err(|e| e.to_string())?;
-        reader
-            .query_row(
-                "SELECT display_name FROM providers WHERE id=?1",
-                [&resolved.provider_id],
-                |row| row.get::<_, String>(0),
-            )
-            .unwrap_or_else(|_| resolved.provider_id.clone())
-    };
+    validate_research_sources(&result).map_err(|error| error.to_string())?;
+    if result.synthesized_markdown.trim().is_empty() {
+        return Err("The model returned an empty document; the saved draft was kept.".into());
+    }
+    // Retain the exact intended document in both the save and the durable receipt.
+    if result.synthesized_markdown.starts_with("# ") {
+        result.synthesized_markdown = format!(
+            "# {}{}",
+            result.title,
+            result
+                .synthesized_markdown
+                .find('\n')
+                .map(|at| &result.synthesized_markdown[at..])
+                .unwrap_or("")
+        );
+    }
+    result.synthesized_markdown =
+        sthira_core::vault::normalize_content(&result.synthesized_markdown);
     let generation_key = format!("research:{}:{}", artifact_id, uuid::Uuid::new_v4());
-    let record = sthira_core::db::templates_repo::GenerationRecord {
-        workflow: "research",
-        artifact_id: Some(artifact_id.as_str()),
-        snapshot: result.template_snapshot.as_ref(),
-        template_mode: &template_choice.mode,
+    let receipt = sthira_core::conversation::ResearchGenerationReceipt {
         generation_key: &generation_key,
+        artifact_id: &artifact_id,
+        basis_content_md: &target_basis.content_md,
+        basis_version: target_basis.version,
+        basis_content_hash: &target_basis.content_hash,
+        result: &result,
+        model_id: &resolved.model_id,
         model_name: &resolved.display_name,
+        provider_id: &resolved.provider_id,
         provider_name: &provider_name,
-        status: "completed",
+        template_mode: &template_choice.mode,
     };
-    if let Err(error) = engine.record_generation_run(&record) {
-        eprintln!("[handle_run_research_into_page] Saved research but could not record template history: {error}");
+    let outcome = engine
+        .save_research_generation_if_current(
+            &artifact_id,
+            SaveArtifactRequest {
+                content_md: &result.synthesized_markdown,
+                title: Some(&result.title),
+                actor: Actor::Ai,
+                context_project_id: None,
+                authorship: Some(Authorship::AiGenerated),
+                is_unfinished_draft: Some(false),
+            },
+            target_basis.version,
+            &target_basis.content_hash,
+            &receipt,
+        )
+        .map_err(|error| error.to_string())?;
+    match outcome {
+        Some(outcome) => {
+            if let Some(error) = outcome.mirror_sync_error {
+                eprintln!("[handle_run_research_into_page] Saved research but could not sync its vault mirror: {error}");
+            }
+        }
+        None => {
+            let stage = ResearchStage {
+                stage: "target_changed".into(),
+                message: "The page changed during Research. Your newer draft was kept; the generated result and receipt are available in the document conversation for review.".into(),
+            };
+            progress(stage.clone());
+            result.stages.push(stage);
+        }
     }
 
     Ok(result)

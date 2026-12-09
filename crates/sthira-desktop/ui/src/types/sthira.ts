@@ -776,11 +776,13 @@ export interface DocumentRunState {
   status: 'running' | 'done' | 'error' | 'warning';
   search_status?: string;
   external_sources_count?: number;
+  /** Research was retained in the conversation because the page changed. */
+  recoveredResearch?: boolean;
   /** Latest progress banner text, e.g. `Searching web for "..." via SearXNG...`. */
   message: string;
   /** Live accumulated markdown for token-streamed (`plan`) runs. */
   streamedMarkdown: string;
-  /** Bumped when the artifact body has been rewritten, so the editor reloads. */
+  /** Bumped when generation finishes; refresh the conversation and any saved body. */
   refreshToken: number;
   error?: string | null;
 }
