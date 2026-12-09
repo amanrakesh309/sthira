@@ -20,6 +20,8 @@ Saved Ollama addresses included root URLs, `/api`, `/v1` and copied endpoint pat
 
 For structured tasks, the Ollama adapter sends the schema and requests thinking off. The loopback OpenAI-compatible adapter supplies its supported schema options and bounds the reply. Its compatibility retry handles an explicit unsupported-option HTTP 400 on the same selected connection. Authentication, network and generation failures do not justify switching models.
 
+The Rapid MLX retest needed its actual OpenAI-compatible adapter and existing API authentication. The older live harness assumed Ollama discovery and could not establish that boundary. Generalize the opt-in QA connection, authenticate discovery before inference, and keep credentials in a protected temporary file and an in-memory QA credential store. Do not translate one provider protocol into another and count that as testing the real adapter. Model catalogue context limits and registered connection metadata also differ from the active runtime configuration; record their meanings separately.
+
 Resolve the exact provider/model once for the request and retain attribution with the result. Record protocol, runtime, model identifier/digest when available, and effective context settings. A local URL or gateway alias does not independently prove the upstream model's identity or processing location.
 
 References: [connection contract](features/ollama-connections.md), [endpoint builder](../crates/sthira-core/src/llm/endpoints.rs), [structured request regressions](../crates/sthira-core/tests/ollama_structured_requests_test.rs).
@@ -73,6 +75,8 @@ Combined skills repeated searches or reads that had already returned the needed 
 The skill controller tracks complete current reads, unread identities, changed sources, incomplete reads and unavailable pages. It supplies exact citation links for usable reads, narrows recovery choices and reserves a final finish action. A project member list or search excerpt does not count as reading a page body.
 
 Share one evidence ledger across procedures. Include identity, version/hash and completeness, not just a title or visited flag. Reuse current evidence; reread after a source change. Count repeated unchanged results and retain a bounded escape path with honest coverage.
+
+A later Rapid MLX Next-step check completed only after using all eight actions: four identical project lookups interleaved with three useful page reads, then Finish. The consecutive-repeat counter reset after each new read, so bounded completion did not mean redundant navigation had disappeared. Track unchanged action/result signatures across the run as well as consecutive repeats. An intervening useful read must not erase the knowledge that a project lookup was already answered. A changed source or scope still needs fresh eligibility checks.
 
 Keep skill coverage local to its frozen definition. Evidence map revision 1's three-page guidance must not leak into Facts vs suggestions, Next-step check or a different historical revision. Selecting more skills must not multiply read or action budgets.
 
@@ -136,6 +140,10 @@ Represent proposal and effect states explicitly. Keep a requested new page disti
 
 The new ordinary skill page checks run when queuing. Generic Create Apply still does not capture and revalidate a separate cited-source basis. Do not transfer the stronger Research/Plan or guided-outcome save guarantees to that path without implementing and testing them.
 
+A Rapid MLX combined project-discovery run returned the supplied output-shape example as its final answer, read no page bodies and cited nothing. The host still marked it completed; the external evaluation rejected it. This remains an output-guard gap. Completion needs a task-specific result, not merely valid labelled prose. Treat examples as structure, detect copied placeholders, and distinguish a requested evidence review from a model-free metadata listing or source-free writing task.
+
+Inspect the handoff as well as the main summary. In a Rapid MLX Evidence map check, the body correctly left owner and launch date unknown, but the handoff asserted that those missing values blocked launch. Only the unconfigured sender was a recorded blocker. Advice also asked to reconfirm a supersession already recorded. A three-suggestion limit is a ceiling, not a quota: do not fill it with redundant confirmation work or present inferred prerequisites as saved decisions.
+
 References: [skill review boundary](features/agent-skills.md), [external tools](features/external-tools.md), [live review harness](../crates/sthira-core/tests/live_agent_skills_test.rs), [known limitations](known-limitations.md).
 
 ## 14. Failure, Stop and late completion must preserve the owner's work
@@ -162,7 +170,7 @@ References: [retrieval contract and remaining false positives](features/semantic
 
 Our recorded observations describe different tasks and setups:
 
-- Rapid MLX Qwen completed a three-page review without skills but repeated reads with combined skills on an earlier controller. The later correction's Inkling checks do not count as a Qwen retest.
+- Rapid MLX Qwen completed an earlier three-page review without skills but repeated reads with combined skills. A fresh original-goal/source replay now completed both arms in four actions, while a separate matrix still failed two combined read-only cases, including an accepted placeholder with no body reads. This is provider/engine evidence; the earlier preset/native session was not recreated.
 - Inkling completed bounded skill and guided-outcome cases while the no-skill Agent comparison and some ordinary-language Research-to-Plan attempts failed their existing guards.
 - MiMo completed guided outcomes in exercised setups but reached the Research synthesis deadline and exhausted a broad Agent action budget in other tasks.
 - Gemma produced rejected missing-evidence and unsupported-number outcome responses, while other bounded answer paths had separate successes.
@@ -182,6 +190,8 @@ CMake missing from the build environment blocked a workspace check. We supplied 
 Native speech QA exposed another fixture mistake: a console assignment to the capture method did not persist into later captures. A stopped or silent fixture then produced a no-speech result that could have been mistaken for a product retry failure. Binding the controlled MediaStream through a stable navigator override made repeated real-model captures reproducible. Verify fixture activity and native-call integrity before interpreting the result; retain the failed setup attempts.
 
 Fast local inference also finished between observing Stop transcription and activating it. A rapid second activation of the same control reached the processing window without holding an IPC response. Verify unchanged drafts and same-audio Retry separately from the decoder's CPU cancellation timing. Controlled public audio in a native window proves a different boundary from physical microphone participation or OS permission recovery.
+
+Freeze evaluation input bytes before launch, and put later review notes in sidecars. Adding harmless metadata to an active fixture still changes its recorded digest. Keep the exact launch copy and distinguish reused historical input from fresh execution evidence.
 
 Build evaluation around observable effects and countercases. A request-shape assertion proves prompt composition, not model compliance. Watch a regression fail before applying its fix, then verify the real effect. Keep initial failures and later retests, identify the exact build and fixture, and inspect the generated prose. Use isolated temporary vaults; refuse retained nonempty targets. Keep owner content, credentials and model stores outside experiments unless the owner authorizes a specific action.
 

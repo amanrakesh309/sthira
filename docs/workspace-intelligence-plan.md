@@ -455,11 +455,18 @@ preset setup, run context/dispatch, follow-up inheritance and receipt presentati
 Implementation used temporary fixtures and isolated native/Rapid MLX QA, with
 source-preservation, cancellation, failure/recovery, receipt and legacy-path checks.
 Native hidden-reference saves and disabled execution preserved suggestions, drafts and
-receipt bytes. A narrow cited review and in-flight source refresh succeeded; the same
-three-page goal failed twice with skills while its no-skill baseline completed. A valid
-generated-page review with skills, exact 125% native zoom and VoiceOver remain open.
-Prioritize the [documented quality gaps](known-limitations.md) before widening the
-experiment. Any broader schema/dispatch change still requires workflow approval.
+receipt bytes. Earlier narrow cited review and in-flight source refresh checks passed,
+while the original three-page combined goal failed. A later direct Rapid MLX nine-case
+engine comparison passed seven completion/review cases, including the three individual
+skills and page-proposal Apply/Dismiss with exact draft/receipt preservation. Both
+combined read-only comparisons failed: repeated rejected incomplete finishes in one,
+and an accepted prompt-example placeholder without body reads in the other. Redundant
+navigation and unsupported handoff prerequisites also remain. This is mixed output
+acceptance, not a workflow-quality sign-off. A separate original-goal/source replay
+completed with and without combined skills in four actions each; it did not recreate
+the earlier preset/native setup or close the broader failures. Native generated-page review, exact 125%
+native zoom and VoiceOver stay open. Prioritize the [documented quality gaps](known-limitations.md)
+before widening the experiment. Any broader schema/dispatch change still requires workflow approval.
 Personal skill authoring, packs and schedules remain separate later increments.
 
 ### WI5c — Pack catalogue and reviewed installation
