@@ -179,6 +179,10 @@ A callback assertion does not prove persistence. An engine reopen does not prove
 
 CMake missing from the build environment blocked a workspace check. We supplied an existing CMake executable without changing application code. Record the build environment and concurrent workload; run timing-sensitive checks without unrelated heavy builds and preserve the initial failure.
 
+Native speech QA exposed another fixture mistake: a console assignment to the capture method did not persist into later captures. A stopped or silent fixture then produced a no-speech result that could have been mistaken for a product retry failure. Binding the controlled MediaStream through a stable navigator override made repeated real-model captures reproducible. Verify fixture activity and native-call integrity before interpreting the result; retain the failed setup attempts.
+
+Fast local inference also finished between observing Stop transcription and activating it. A rapid second activation of the same control reached the processing window without holding an IPC response. Verify unchanged drafts and same-audio Retry separately from the decoder's CPU cancellation timing. Controlled public audio in a native window proves a different boundary from physical microphone participation or OS permission recovery.
+
 Build evaluation around observable effects and countercases. A request-shape assertion proves prompt composition, not model compliance. Watch a regression fail before applying its fix, then verify the real effect. Keep initial failures and later retests, identify the exact build and fixture, and inspect the generated prose. Use isolated temporary vaults; refuse retained nonempty targets. Keep owner content, credentials and model stores outside experiments unless the owner authorizes a specific action.
 
 References: [verification policy](policies/verification.md), [mirror format](../crates/sthira-core/src/vault/mod.rs), [live skill harness](../crates/sthira-core/tests/live_agent_skills_test.rs).

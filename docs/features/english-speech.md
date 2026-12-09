@@ -150,8 +150,8 @@ cursor without replacing the original text or submitting it. Recording had alrea
 ended when that spoken result was inspected; manual Stop was exercised separately.
 This establishes one bounded English capture/inference/insertion journey, not general
 verbatim accuracy. Hindi/mixed-language recognition remains outside the current
-English-only configuration. Native Home stale-result recovery,
-model-failure retry, transcription Stop and reduced-motion execution remain separate
+English-only configuration. At that stage, native Home stale-result recovery,
+model-failure retry, transcription Stop and reduced-motion execution remained separate
 from component or source coverage. Earlier page and Home-review results are not
 direct-flow evidence.
 
@@ -170,13 +170,31 @@ retry transcript was not owner-confirmed and is not recognition-quality evidence
 The secondary Audio file & speech setup… tools opened without capture, hid the direct
 mic while open and restored focus to it on Discard.
 
-The attempted native Stop-transcription check was too late because inference had
-already finished; it remains unverified. Native stale/newer-edit recovery, selected-text
-behavior, 125% scaling, VoiceOver, OS permission revocation/recovery and other hardware
-were not executed for this direct-page check. Deterministic rich-editor tests cover
-newer-edit/selection guards and late cancellation separately. Earlier reviewed-page
-results are historical evidence, not acceptance of this direct path. This establishes
-one bounded English microphone journey, not general verbatim accuracy.
+Earlier native attempts reached Stop transcription after inference had finished.
+A subsequent fresh isolated native Apple-silicon run exercised both direct page and
+Home hosts at 1000×800 in light theme with a controlled public-speech MediaStream,
+unchanged renderer PCM preparation and real local base.en inference. The capture
+fixture replaced the device input only; it introduced no IPC response delay and left
+native invocation unchanged. This is native GUI and real-model evidence, separate
+from physical-microphone or OS-permission acceptance.
+
+Rapid activation of the same mic control stopped recording and then transcription
+within the processing window. Both hosts retained the exact original draft, showed
+Transcription stopped and offered Retry. Retry used the retained audio without another
+capture and inserted recognized speech only then. Typing during recording refused
+stale automatic insertion, kept the newer draft and exposed an editable recovered
+transcript. Add at current cursor inserted it explicitly. Selecting words before
+recording preserved those words and inserted after the selection, before the following
+text. Page Undo removed only the speech insertion, including after recovery and Retry.
+Home never submitted a page. Final page content was saved in the isolated QA vault.
+These checks establish the observed Stop/recovery effects, not the decoder's exact
+CPU termination time or general recognition accuracy.
+
+Initial fixture failures and attempts that missed the processing window remain with
+the temporary evidence. Deterministic component and native speech regressions are
+separate layers. 125% scaling, VoiceOver, OS permission revocation/recovery and other
+hardware were not exercised by this run. Home model-failure retry, reduced-motion
+execution and native textarea Undo also retain their separate acceptance gaps.
 
 All test data, speech models and temporary evidence stay outside owner vaults. The
 owner approved page and Home speech flows; provider defaults, other host integrations

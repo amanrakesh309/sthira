@@ -353,12 +353,17 @@ only speech and Redo restored it. Recording Cancel preserved the page, active Ho
 navigation was guarded, and a missing copied QA model retained the page for Retry.
 Restoring it retried the same audio without recording again; that ambient retry output
 has no accuracy claim. Secondary tools opened without capture and Discard returned
-focus to the mic. Native transcription Stop was attempted after inference had already
-finished, so it remains unverified, alongside native stale/newer-edit recovery,
-selected-text behavior, scaling, VoiceOver, OS permission recovery and other hardware.
-Deterministic editor checks cover newer-edit/selection guards and late cancellation
-separately. Earlier reviewed-page evidence does not certify this direct path or general
-recognition quality.
+focus to the mic. Earlier Stop-transcription attempts missed the processing window.
+A subsequent fresh isolated native run at 1000×800 in light theme verified page and
+Home transcription Stop with unchanged drafts and successful same-audio Retry,
+newer-edit refusal with explicit cursor recovery, and selected-word preservation.
+Page speech-only Undo passed after recovery, selection and Retry; Home submitted no
+page. This run used controlled public audio with real PCM preparation and local Whisper,
+unchanged native invocation and no held response. Physical microphone permission
+recovery, exact decoder CPU termination, recognition quality, scaling, VoiceOver and
+other hardware remain separate. Home model-failure retry, reduced motion and native
+textarea Undo also remain open. Component and native speech regressions are separate
+from these observed GUI effects.
 
 ### WI4a — Multilingual speech selection — deferred by owner
 
@@ -458,6 +463,8 @@ experiment. Any broader schema/dispatch change still requires workflow approval.
 Personal skill authoring, packs and schedules remain separate later increments.
 
 ### WI5c — Pack catalogue and reviewed installation
+
+The [two-pack proposal](features/workflow-packs-proposal.md) defines Research project and Weekly project review for owner approval; implementation remains unapproved.
 
 Use stable pack/component IDs and versions. Preview exactly what will be added or
 reused, required/optional dependencies, local-only usefulness, sources/permissions,
