@@ -2759,7 +2759,7 @@ async fn skill_progress_keeps_evidence_map_coverage_local_to_its_selected_defini
 }
 
 #[tokio::test]
-async fn skill_finish_context_supplies_current_citation_and_plain_prose_example() {
+async fn skill_finish_context_supplies_current_citation_and_preserves_the_actual_answer() {
     let tmp = tempfile::tempdir().unwrap();
     let e = open(tmp.path()).with_agent_skills(true);
     let page = e
@@ -2800,11 +2800,7 @@ async fn skill_finish_context_supplies_current_citation_and_plain_prose_example(
         context["skill_progress"]["complete_current_pages"][0]["citation_markdown"],
         format!("[Cedar decision](sthira://artifact/{})", page.id)
     );
-    assert_eq!(context["finish_requirements"]["example"]["type"], "finish");
-    assert!(context["finish_requirements"]["example"]["summary"]
-        .as_str()
-        .unwrap()
-        .starts_with("Facts:"));
+
     assert!(!requests[1]["messages"][0]["content"]
         .as_str()
         .unwrap()
@@ -3263,4 +3259,89 @@ async fn skill_source_free_creative_draft_does_not_require_discovered_project_bo
         e.get_artifact(&page.id).unwrap().content_md,
         "An owner page unrelated to the requested fiction."
     );
+}
+
+#[tokio::test]
+async fn rejected_first_skill_finish_keeps_unperformed_discovery_available() {
+    for selected_project in [true, false] {
+        let tmp = tempfile::tempdir().unwrap();
+        let engine = open(tmp.path()).with_agent_skills(true);
+        let project = engine.create_project("Cedar recovery", None).unwrap();
+        let page = engine
+            .create_artifact(
+                ArtifactType::Note,
+                Authorship::User,
+                Some("Cedar decision"),
+                "The one-week trial is recorded; no launch has occurred.",
+                None,
+            )
+            .unwrap();
+        engine
+            .attach_artifact(&project.id, &page.id, "user_explicit", None)
+            .unwrap();
+        let discovery = if selected_project {
+            json!({"type":"read_project", "project_id":project.id})
+        } else {
+            json!({"type":"search", "query":"Cedar"})
+        };
+        let placeholder = "Facts: A source-backed answer with the exact citation_markdown from the read ledger. Open questions: Unknowns and missing evidence. Suggestions: Up to three advisory steps with reasons and dependencies.";
+        let answer = format!("Facts: The saved decision records a one-week trial; no launch has occurred. [Cedar decision](sthira://artifact/{}) Open questions: The launch date is not recorded. Suggestions: Confirm readiness before proposing a date.", page.id);
+        let (url, server) = fixture(vec![
+            json!({"type":"finish", "summary":placeholder, "handoff":"Review the sources."}),
+            discovery,
+            json!({"type":"read_page", "artifact_id":page.id}),
+            json!({"type":"finish", "summary":answer, "handoff":"Review the cited decision."}),
+        ])
+        .await;
+        configure(&engine, &url);
+        let selections = engine
+            .list_agent_skills()
+            .unwrap()
+            .into_iter()
+            .map(|skill| sthira_core::agent_skills::AgentSkillSelection {
+                id: skill.id,
+                expected_revision: skill.revision,
+                expected_content_digest: skill.content_digest,
+            })
+            .collect::<Vec<_>>();
+        let mut request_goal = goal(if selected_project {
+            Some(&project.id)
+        } else {
+            None
+        });
+        request_goal.goal =
+            "Review saved project pages and explain the current decision with citations.".into();
+        let queued = engine
+            .create_agent_run_with_skills(request_goal, false, &[], None, &selections)
+            .unwrap();
+        let receipt = engine.agent_run_skill_receipt(&queued.id).unwrap();
+        let result = engine
+            .execute_agent_run(&queued.id, &CancellationToken::new())
+            .await
+            .unwrap();
+        let requests = server.await.unwrap();
+        let recovery_actions = wire_actions(&requests[1]);
+        assert!(
+            recovery_actions.contains(&if selected_project {
+                "read_project"
+            } else {
+                "search"
+            }),
+            "Rejected completion must leave unperformed discovery available: {recovery_actions:?}"
+        );
+        assert!(wire_actions(&requests[2]).contains(&"read_page"));
+        assert_eq!(result.status, "completed");
+        assert!(result.steps[0].result.get("error").is_some());
+        assert!(
+            matches!(&result.steps[0].action, AgentAction::Finish { summary, .. } if summary == placeholder)
+        );
+        assert_eq!(result.steps.len(), 4);
+        assert_eq!(result.summary.as_deref(), Some(answer.as_str()));
+        assert_eq!(engine.agent_run_skill_receipt(&queued.id).unwrap(), receipt);
+        assert_eq!(
+            engine.get_artifact(&page.id).unwrap().content_hash,
+            page.content_hash
+        );
+        assert_eq!(count(&engine, "artifacts"), 1);
+    }
 }

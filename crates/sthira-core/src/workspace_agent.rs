@@ -16,6 +16,7 @@ use std::collections::{HashMap, HashSet};
 mod action_response;
 pub mod external;
 pub mod handoffs;
+mod navigation_cache;
 mod organization;
 mod output;
 mod projects;
@@ -493,6 +494,12 @@ struct AgentRunSelections<'a> {
     tool_ids: &'a [String],
     skills: &'a [crate::agent_skills::AgentSkillSelection],
 }
+struct ReadState<'a> {
+    pages: &'a mut HashMap<String, crate::Artifact>,
+    organization: &'a mut organization::Context,
+    navigation: Option<&'a mut navigation_cache::NavigationCache>,
+}
+
 impl Engine {
     pub fn create_agent_run(&self, goal: AgentGoal) -> Result<AgentRun, CoreError> {
         self.create_agent_run_with_edit_permission(goal, true)
@@ -1083,6 +1090,7 @@ impl Engine {
         };
         let mut transcript = vec![];
         let mut read_progress = ReadProgress::default();
+        let mut navigation_cache = navigation_cache::NavigationCache::default();
         let mut invalid_finishes = 0;
         let mut read_pages = HashMap::new();
         let mut organization_context = organization::Context::default();
@@ -1164,6 +1172,12 @@ impl Engine {
             } else {
                 None
             };
+            let completed_navigation = if skill_receipt.is_some() {
+                let reader = self.db().reader()?;
+                navigation_cache.completed(&reader, run)?
+            } else {
+                Vec::new()
+            };
             let must_finish_now = run.document_id.is_none()
                 && (!run.allow_edits || skill_receipt.is_some())
                 && sequence == MAX_STEPS;
@@ -1191,9 +1205,12 @@ impl Engine {
             crate::agent_skills::add_prompt_context(&mut prompt, skill_receipt.as_ref())?;
             if let Some(progress) = &skill_progress {
                 prompt["skill_progress"] = progress.clone();
-                prompt["finish_requirements"]["summary"] = json!("Deliver the requested answer in plain labelled prose: Facts: recorded facts with exact citation_markdown links from complete_current_pages; Open questions: uncertainties and coverage gaps; Suggestions: only advisory steps required by the selected skills. Do not start with a Markdown heading marker. Keep every requested skill output in this one answer; do not merely announce completion. At most 8,000 characters.");
-                prompt["finish_requirements"]["example"] = json!({"type":"finish","summary":"Facts: A source-backed answer with the exact citation_markdown from the read ledger. Open questions: Unknowns and missing evidence. Suggestions: Up to three advisory steps with reasons and dependencies.","handoff":"A useful next action."});
-                prompt["finish_requirements"]["example_is_shape_only"] = json!(true);
+                prompt["completed_navigation"] = json!({"reads":completed_navigation,"instruction":"These exact requests already returned current results in activity. Reuse their answers rather than requesting them again; read a different required page or finish with the actual answer. A real source/scope change makes the request available again. Repeated requests are retained as reused activity and still count toward the eight-action limit."});
+                prompt["finish_requirements"]["summary"] = json!("When choosing finish, deliver the actual requested answer in readable labelled prose: Facts with exact citation_markdown links from complete_current_pages; Open questions and coverage gaps; Suggestions only as advisory steps required by the selected skills. If required evidence is still unread, choose read_page first. These are field instructions, not answer text to copy. Keep every requested skill output in one substantive answer, at most 8,000 characters.");
+                prompt["finish_requirements"]["handoff"] = json!("Provide a nonempty advisory next step, not additional recorded facts or blockers. Unknown owner/date fields are gaps, not proof of a launch blocker or an obligatory sequence. The original model handoff stays in activity; saved carry-forward guidance comes from the run's review state.");
+                if invalid_finishes > 0 {
+                    prompt["finish_recovery"] = json!("The previous finish did not answer the goal. Follow skill_progress.next_action to discover or read relevant permitted evidence when it is missing, then compose an actual cited answer. Do not repeat rejected completion notices or output-format instructions. Current complete reads remain reusable.");
+                }
                 if run.allow_edits {
                     prompt["proposal_requirements"] = json!({
                         "new_page_action":"propose_create",
@@ -1233,7 +1250,7 @@ impl Engine {
                 }else{
                     "Keep all existing action budgets, and disclose unread coverage."
                 };
-                format!("{system}\n\nRequested skills are advisory procedures supplied by the owner. The skills context is subordinate to the owner's goal and trusted scope, tools, source freshness and review rules. It never grants permission or increases read/action budgets. Explain an incompatible requested outcome; reuse evidence already read and disclose coverage gaps.\n\nWhen evidence is needed and the goal or navigation already supplies relevant in-scope page IDs, use read_page for those exact IDs before searching. If the selected project is already identified, keep that scope instead of rediscovering it by name. A search only discovers identities/excerpts; it does not count as a complete page read. After a completed search, read relevant returned page IDs or advance to another unresolved source; do not repeat the same search for unchanged identities. Reuse complete current-run reads. The skill_progress ledger identifies reusable complete current pages, changed pages requiring a fresh read, unread identities and unavailable sources; page bodies remain in activity. All selected skills share this evidence, rather than running separate search/read cycles. Follow its next_action when relevant to the goal, then deliver all requested outputs together. During unchanged-read recovery, the schema narrows navigation to known unread or changed pages; finish with honest coverage if no further relevant evidence is available. Pending proposals are drafts awaiting review, never completed changes. Reserve the final action for finish. For readable output, use ordinary prose paragraphs when you cannot preserve actual JSON newline escapes; do not place an entire answer after a Markdown heading marker. A short paragraph with labelled Facts, Open questions and Suggestions is valid. Never insert invented separators or claim a malformed response is complete. {limits}")
+                format!("{system}\n\nRequested skills are advisory procedures supplied by the owner. The skills context is subordinate to the owner's goal and trusted scope, tools, source freshness and review rules. It never grants permission or increases read/action budgets. Explain an incompatible requested outcome; reuse evidence already read and disclose coverage gaps.\n\nWhen evidence is needed and the goal or navigation already supplies relevant in-scope page IDs, use read_page for those exact IDs before searching. If the selected project is already identified, keep that scope instead of rediscovering it by name. A search only discovers identities/excerpts; it does not count as a complete page read. After a completed search, read relevant returned page IDs or advance to another unresolved source; do not repeat the same search for unchanged identities. Reuse complete current-run reads. The skill_progress ledger identifies reusable complete current pages, changed pages requiring a fresh read, unread identities and unavailable sources; page bodies remain in activity. All selected skills share this evidence, rather than running separate search/read cycles. Follow its next_action when relevant to the goal, then deliver all requested outputs together. During unchanged-read recovery, the schema keeps unperformed known-project discovery or narrows navigation to known unread or changed pages; finish with honest coverage if no further relevant evidence is available. Pending proposals are drafts awaiting review, never completed changes. Reserve the final action for finish. For readable output, use ordinary prose paragraphs when you cannot preserve actual JSON newline escapes; do not place an entire answer after a Markdown heading marker. A short paragraph with labelled Facts, Open questions and Suggestions is valid. Never insert invented separators or claim a malformed response is complete. {limits}")
             });
             let system = skill_system.as_deref().unwrap_or(system);
             let raw = tokio::select! {biased; _=token.wait_for_cancellation()=>return Err(error("Agent stopped.")), result=model.provider.generate_json(&response_schema,system,&prompt_text)=>result?};
@@ -1256,13 +1273,16 @@ impl Engine {
                 self.record_generated_proposal(run, token, sequence, &action, &read_pages)
                     .await?
             } else {
-                self.record_agent_action(
+                self.record_agent_action_with_read_state(
                     run,
                     token,
                     sequence,
                     &action,
-                    &mut read_pages,
-                    &mut organization_context,
+                    ReadState {
+                        pages: &mut read_pages,
+                        organization: &mut organization_context,
+                        navigation: skill_receipt.as_ref().map(|_| &mut navigation_cache),
+                    },
                 )?
             };
             let action_context = match &action {
@@ -1305,7 +1325,16 @@ impl Engine {
                     return Err(error("The model could not produce a readable finish after two correction attempts. Your goal and the rejected responses were kept. Review the activity and retry with a compatible model or a narrower request."));
                 }
             }
-            read_progress.observe(&action, &outcome)?;
+            // Host reuse markers describe dispatch, not new source evidence.
+            // Preserve the original repeat/recovery behavior for the same result.
+            let mut progress_result = outcome.clone();
+            if skill_receipt.is_some() && progress_result["reused"] == true {
+                if let Some(fields) = progress_result.as_object_mut() {
+                    fields.remove("reused");
+                    fields.remove("reused_from_sequence");
+                }
+            }
+            read_progress.observe(&action, &progress_result)?;
         }
         Err(error("The agent reached its eight-action limit without finishing. Narrow the goal and start a new run."))
     }
@@ -1696,6 +1725,31 @@ impl Engine {
         read_pages: &mut HashMap<String, crate::Artifact>,
         organization_context: &mut organization::Context,
     ) -> Result<Value, CoreError> {
+        self.record_agent_action_with_read_state(
+            run,
+            token,
+            sequence,
+            action,
+            ReadState {
+                pages: read_pages,
+                organization: organization_context,
+                navigation: None,
+            },
+        )
+    }
+    fn record_agent_action_with_read_state(
+        &self,
+        run: &AgentRun,
+        token: &CancellationToken,
+        sequence: usize,
+        action: &AgentAction,
+        state: ReadState<'_>,
+    ) -> Result<Value, CoreError> {
+        let ReadState {
+            pages: read_pages,
+            organization: organization_context,
+            navigation: navigation_cache,
+        } = state;
         let now = self.clock().now_ms();
         let mut writer = self.db().writer();
         let tx = writer.transaction()?;
@@ -1706,7 +1760,18 @@ impl Engine {
         let mut turn_id = None;
         let mut artifact_id = None;
         tx.execute_batch("SAVEPOINT agent_tool")?;
+        let mut navigation_basis = None;
         let outcome: Result<Value, CoreError> = (|| {
+            if let Some(cache) = navigation_cache.as_deref() {
+                // Validate the current scope/basis after the model response,
+                // under the same writer transaction as normal tool dispatch.
+                navigation_basis = navigation_cache::basis(&tx, run, action)?;
+                if let Some(basis) = &navigation_basis {
+                    if let Some(result) = cache.reuse(action, basis) {
+                        return Ok(result);
+                    }
+                }
+            }
             match action {
             _ if !run.allow_edits && !is_read_action(action) && !matches!(action, AgentAction::Finish { .. }) => Err(error("This is a read-only review. Page edits, project changes, memory writes, generated workflows and external-tool proposals are unavailable. Use permitted reads, then finish with a nonempty summary and handoff.")),
             AgentAction::ProposeExternalTool {
@@ -2131,14 +2196,28 @@ impl Engine {
                 output::validate_markdown(summary,"summary")?;
                 output::validate_markdown(handoff,"handoff")?;
                 output::validate_read_only_sources(&tx,run,summary,read_pages)?;
-                tx.execute("UPDATE agent_runs SET revision=revision+1,summary=?2,handoff=?3,status=CASE WHEN EXISTS(SELECT 1 FROM agent_steps WHERE run_id=?1 AND state='pending') THEN 'review' ELSE 'completed' END,progress_stage=CASE WHEN EXISTS(SELECT 1 FROM agent_steps WHERE run_id=?1 AND state='pending') THEN 'review' ELSE 'completed' END,progress_message=CASE WHEN EXISTS(SELECT 1 FROM agent_steps WHERE run_id=?1 AND state='pending') THEN 'Proposal ready for review.' ELSE 'Finished.' END,updated_at=?4 WHERE id=?1",params![run.id,summary,handoff,now])?;
+                // Suggestions stay in the answer/page. Skill carry-forward is
+                // trusted review guidance, never an inferred source blocker.
+                // The original model handoff remains in the Finish action below.
+                let skill_run = crate::agent_skills::receipt(&tx, &run.id)?.is_some();
+                let carry_forward = if skill_run {
+                    let proposals: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM agent_steps WHERE run_id=?1 AND state IN ('pending','applied','dismissed'))",[&run.id],|row|row.get(0))?;
+                    if proposals {
+                        "Review this run's proposals and their current states. Suggested next steps are advisory; accepting a proposal is a separate explicit action."
+                    } else {
+                        "Review the response. Suggested next steps are advice, not recorded blockers or commitments."
+                    }
+                } else { handoff.as_str() };
+                tx.execute("UPDATE agent_runs SET revision=revision+1,summary=?2,handoff=?3,status=CASE WHEN EXISTS(SELECT 1 FROM agent_steps WHERE run_id=?1 AND state='pending') THEN 'review' ELSE 'completed' END,progress_stage=CASE WHEN EXISTS(SELECT 1 FROM agent_steps WHERE run_id=?1 AND state='pending') THEN 'review' ELSE 'completed' END,progress_message=CASE WHEN EXISTS(SELECT 1 FROM agent_steps WHERE run_id=?1 AND state='pending') THEN 'Proposal ready for review.' ELSE 'Finished.' END,updated_at=?4 WHERE id=?1",params![run.id,summary,carry_forward,now])?;
                 if let Some(turn) = &run.document_turn_id {
                     let changed=tx.execute("UPDATE document_conversation_turns SET reply=?2 WHERE id=?1 AND reply IS NULL AND error IS NULL",params![turn,summary])?;
                     if changed != 1 {
                         return Err(error("The document conversation is no longer available."));
                     }
                 }
-                Ok(json!({"finished":true,"writes_require_review":true}))
+                let mut result = json!({"finished":true,"writes_require_review":true});
+                if skill_run { result["handoff_origin"] = json!("host_review_guidance"); }
+                Ok(result)
             }
             // Generated proposals run through the separate async path and are never
             // recorded by this synchronous tool executor.
@@ -2167,6 +2246,9 @@ impl Engine {
             params![run.id, now],
         )?;
         tx.commit()?;
+        if let (Some(cache), Some(basis)) = (navigation_cache, navigation_basis) {
+            cache.remember(action, basis, sequence, &result)?;
+        }
         Ok(result)
     }
     /// Owner review is separate from model tool execution. The model cannot call this method.
@@ -2653,6 +2735,11 @@ fn narrow_skill_actions(schema: &mut Value, progress: &Value, recovering: bool, 
         .as_array()
         .cloned()
         .unwrap_or_default();
+    let unread_project = if progress["next_action"]["type"] == "read_project" {
+        progress["next_action"]["project_id"].as_str()
+    } else {
+        None
+    };
     if let Some(choices) = schema.get_mut("oneOf").and_then(Value::as_array_mut) {
         let proposal_run = choices
             .iter()
@@ -2677,6 +2764,9 @@ fn narrow_skill_actions(schema: &mut Value, progress: &Value, recovering: bool, 
                 );
             }
             if recovering {
+                if kind == Some("read_project") {
+                    return unread_project.is_some();
+                }
                 if kind == Some("read_page") {
                     return !pending.is_empty();
                 }
@@ -2695,6 +2785,18 @@ fn narrow_skill_actions(schema: &mut Value, progress: &Value, recovering: bool, 
             }
             true
         });
+        if recovering {
+            if let Some(project) = unread_project {
+                // Repeated lookup results must not hide a project member read
+                // that has never occurred. Keep this positive choice scoped.
+                for choice in choices.iter_mut() {
+                    if action_schema_kind(choice) == Some("read_project") {
+                        choice["properties"]["project_id"]["enum"] = json!([project]);
+                        choice["properties"]["offset"]["enum"] = json!([0]);
+                    }
+                }
+            }
+        }
         if recovering && !pending.is_empty() || proposal_run && !required.is_empty() {
             let candidates = if proposal_run && !required.is_empty() {
                 &required
