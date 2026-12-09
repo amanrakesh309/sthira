@@ -259,6 +259,11 @@ Connection: close
     assert_eq!(packet["template"]["id"], template.id);
     assert_eq!(packet["template"]["version"], 1);
     assert_eq!(packet["web_used"], false);
+    assert!(packet.get("search_diagnostics").is_none());
+    assert!(
+        packet.get("search_queries_used").is_none(),
+        "local research must not invent attempted web queries"
+    );
     assert_eq!(packet["model_name"], "Fixture model");
     assert_eq!(
         packet["sources"][0]["url"],
@@ -1135,6 +1140,8 @@ async fn agent_research_loopback_partial_retrieval_and_provenance() {
     )
     .unwrap();
 
+    let search_queries = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let observed_queries = Arc::clone(&search_queries);
     let origin_clone = origin.clone();
     let search_task = tokio::spawn(async move {
         loop {
@@ -1142,6 +1149,7 @@ async fn agent_research_loopback_partial_retrieval_and_provenance() {
                 break;
             };
             let origin_req = origin_clone.clone();
+            let observed_queries = Arc::clone(&observed_queries);
             tokio::spawn(async move {
                 let mut buf = [0u8; 4096];
                 let n = socket.read(&mut buf).await.unwrap_or(0);
@@ -1152,6 +1160,15 @@ async fn agent_research_loopback_partial_retrieval_and_provenance() {
                     .and_then(|line| line.split_whitespace().nth(1))
                     .unwrap_or("/");
                 let (status, ctype, body) = if path.starts_with("/search") {
+                    let requested_url =
+                        reqwest::Url::parse(&format!("{origin_req}{path}")).unwrap();
+                    let query = requested_url
+                        .query_pairs()
+                        .find(|(name, _)| name == "q")
+                        .unwrap()
+                        .1
+                        .into_owned();
+                    observed_queries.lock().unwrap().push(query);
                     let body = json!({
                         "results": [
                             {"title": "Cached source", "url": format!("{origin_req}/cached.html"), "content": "Cached snippet"},
@@ -1205,7 +1222,8 @@ async fn agent_research_loopback_partial_retrieval_and_provenance() {
                     json!({"findings": [{"statement": "Cached notes record lantern designs.", "exact_quote": "Cached field notes record regional lantern designs."}]}).to_string()
                 }
             } else if req_text.contains("\"queries\"") {
-                json!({"queries": ["tradition"]}).to_string()
+                json!({"queries": ["tradition","tradition festivals","regional tradition"]})
+                    .to_string()
             } else if req_text.contains("Summarize the user's research goal") {
                 json!({"title": "Tradition Partial Retrieval Study"}).to_string()
             } else {
@@ -1258,6 +1276,33 @@ async fn agent_research_loopback_partial_retrieval_and_provenance() {
     assert_eq!(packet["web_used"], true);
     assert_eq!(packet["external_sources_count"], 2);
     assert_eq!(packet["search_status"], "web_search_success");
+    let expected_queries = json!(["tradition", "tradition festivals", "regional tradition"]);
+    assert_eq!(
+        *search_queries.lock().unwrap(),
+        vec!["tradition", "tradition festivals", "regional tradition"]
+    );
+    assert_eq!(packet["search_queries_used"], expected_queries);
+    assert_eq!(
+        packet["search_diagnostics"]["attempted_queries"],
+        expected_queries
+    );
+    assert_eq!(packet["search_diagnostics"]["skipped_query_count"], 0);
+    assert_eq!(packet["search_diagnostics"]["terminal_error"], Value::Null);
+    let retained = engine.agent_run(&run.id).unwrap();
+    let retained_step = retained
+        .steps
+        .iter()
+        .find(|candidate| candidate.id == step.id)
+        .unwrap();
+    assert_eq!(
+        retained_step.result["packet"]["search_queries_used"],
+        expected_queries
+    );
+    assert_eq!(
+        retained_step.result["packet"]["search_diagnostics"],
+        packet["search_diagnostics"]
+    );
+
     let warnings = packet["warnings"].as_array().unwrap();
     assert!(
         warnings.iter().any(|w| w

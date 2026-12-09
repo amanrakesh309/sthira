@@ -25,7 +25,7 @@ fn migration_adds_skill_receipt_and_expected_count_without_changing_existing_sou
         reader
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        36
+        37
     );
 }
 

@@ -63,7 +63,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     title: 'Heading 1',
     description: 'High-level section title',
     category: 'formatting',
-    icon: <Heading1 className="w-4 h-4 text-[#282C25] dark:text-[#EDEAE2]" />,
+    icon: <Heading1 className="w-4 h-4 text-sthira-text" />,
     keywords: ['h1', 'heading', 'title', 'large'],
     template: '# ',
   },
@@ -72,7 +72,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     title: 'Heading 2',
     description: 'Medium subsection title',
     category: 'formatting',
-    icon: <Heading2 className="w-4 h-4 text-[#282C25] dark:text-[#EDEAE2]" />,
+    icon: <Heading2 className="w-4 h-4 text-sthira-text" />,
     keywords: ['h2', 'heading', 'subtitle', 'medium'],
     template: '## ',
   },
@@ -81,7 +81,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     title: 'Heading 3',
     description: 'Small topic heading',
     category: 'formatting',
-    icon: <Heading3 className="w-4 h-4 text-[#282C25] dark:text-[#EDEAE2]" />,
+    icon: <Heading3 className="w-4 h-4 text-sthira-text" />,
     keywords: ['h3', 'heading', 'subtopic', 'small'],
     template: '### ',
   },
@@ -99,7 +99,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     title: 'Bullet List',
     description: 'Simple bulleted list point',
     category: 'formatting',
-    icon: <List className="w-4 h-4 text-[#282C25] dark:text-[#EDEAE2]" />,
+    icon: <List className="w-4 h-4 text-sthira-text" />,
     keywords: ['bullet', 'list', 'point', 'unordered'],
     template: '- ',
   },
@@ -108,7 +108,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     title: 'Comparison Table',
     description: 'Structured Markdown table template',
     category: 'formatting',
-    icon: <Table className="w-4 h-4 text-[#282C25] dark:text-[#EDEAE2]" />,
+    icon: <Table className="w-4 h-4 text-sthira-text" />,
     keywords: ['table', 'matrix', 'comparison', 'grid', 'columns'],
     template: '| Criteria | Option A | Option B |\n| :--- | :--- | :--- |\n| Performance | High | Medium |\n| Complexity | Low | High |\n',
   },
@@ -117,7 +117,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     title: 'Code Block',
     description: 'Code snippet with syntax highlight',
     category: 'formatting',
-    icon: <Code className="w-4 h-4 text-[#282C25] dark:text-[#EDEAE2]" />,
+    icon: <Code className="w-4 h-4 text-sthira-text" />,
     keywords: ['code', 'snippet', 'syntax', 'programming'],
     template: '```rust\n// Implementation\n```\n',
   },
@@ -381,11 +381,11 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
       style={{ top: placement.top, left: placement.left }}
       className="sthira-slash-menu"
     >
-      <div className="px-3 py-2 border-b border-[#ECE9E0] dark:border-[#2C2E27] bg-[#FAF8F3] dark:bg-[#161714] flex items-center justify-between">
-        <span className="text-[10px] font-bold text-[#6E6D66] dark:text-[#9E9C93] uppercase tracking-wider">
+      <div className="px-3 py-2 border-b border-sthira-border bg-sthira-canvas flex items-center justify-between">
+        <span className="text-[10px] font-bold text-sthira-text-muted uppercase tracking-wider">
           Insert Block or Run Command
         </span>
-        <span className="text-[10px] text-[#A09D94] dark:text-[#6E6D66] font-mono">
+        <span className="text-[10px] text-sthira-text-muted font-mono">
           esc to close
         </span>
       </div>
@@ -399,7 +399,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
 
           return (
             <div key={cat} className="space-y-0.5">
-              <div className="px-2 py-1 text-[10px] font-bold text-[#8C8A82] dark:text-[#6E6D66] uppercase tracking-wider">
+              <div className="px-2 py-1 text-[10px] font-bold text-sthira-text-muted uppercase tracking-wider">
                 {categoryLabels[cat]}
               </div>
               {catCommands.map((item) => {
@@ -419,13 +419,13 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
                     onMouseEnter={() => setSelectedIndex(globalIndex)}
                     className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-center gap-2.5 transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-[#282C25] dark:bg-[#2A2D24] text-white dark:text-[#EDEAE2]'
-                        : 'text-[#1E201C] dark:text-[#EDEAE2] hover:bg-[#EFECE4] dark:hover:bg-[#252820]'
+                        ? 'bg-sthira-primary text-sthira-on-primary'
+                        : 'text-sthira-text hover:bg-sthira-surface-muted'
                     }`}
                   >
                     <div
                       className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${
-                        isSelected ? 'bg-white/20 text-white' : 'bg-[#EFECE4] dark:bg-[#252820] text-[#1E201C] dark:text-[#EDEAE2]'
+                        isSelected ? 'bg-transparent text-sthira-on-primary' : 'bg-sthira-surface-muted text-sthira-text'
                       }`}
                     >
                       {item.icon}
@@ -436,7 +436,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
                         {item.isAiAction && (
                           <span
                             className={`text-[9px] px-1 py-0.2 rounded font-normal ${
-                              isSelected ? 'bg-white/30 text-white' : 'bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300'
+                              isSelected ? 'bg-transparent text-sthira-on-primary' : 'bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300'
                             }`}
                           >
                             AI
@@ -445,7 +445,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
                       </div>
                       <div
                         className={`sthira-slash-description text-[10px] truncate ${
-                          isSelected ? 'text-zinc-300' : 'text-[#6E6D66] dark:text-[#9E9C93]'
+                          isSelected ? 'text-sthira-on-primary' : 'text-sthira-text-muted'
                         }`}
                       >
                         {item.description}

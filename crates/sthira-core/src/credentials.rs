@@ -459,6 +459,7 @@ impl Engine {
         &self,
         entry: &SearchProviderEntry,
     ) -> Result<(), CoreError> {
+        crate::search::validate_search_provider_configuration(entry)?;
         self.migrate_credentials()?;
         let mut writer = self.db().writer();
         let tx = writer.transaction_with_behavior(TransactionBehavior::Immediate)?;

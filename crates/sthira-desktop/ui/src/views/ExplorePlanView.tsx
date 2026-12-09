@@ -589,19 +589,19 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
   return (
     <div
       data-testid="explore-plan-view"
-      className="earth-workspace flex-1 min-h-screen bg-[var(--sthira-canvas)] text-[var(--sthira-text)] flex flex-col transition-colors overflow-y-auto"
+      className="earth-workspace flex-1 min-h-screen bg-sthira-canvas text-sthira-text flex flex-col transition-colors overflow-y-auto"
     >
       <div className="max-w-6xl w-full mx-auto px-6 py-8 flex flex-col space-y-6">
         {/* Header & Breadcrumbs */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[var(--sthira-border)] pb-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-sthira-border pb-6">
           <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[var(--sthira-text-muted)] uppercase tracking-wider">
+            <div className="flex items-center gap-2 text-xs font-semibold text-sthira-text-muted uppercase tracking-wider">
               {onBack ? (
                 <button
                   type="button"
                   data-testid="explore-plan-back"
                   onClick={onBack}
-                  className="hover:text-[var(--sthira-text)] transition-colors cursor-pointer"
+                  className="hover:text-sthira-text transition-colors cursor-pointer"
                 >
                   Workspace
                 </button>
@@ -609,10 +609,10 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                 <span>Workspace</span>
               )}
               <span>/</span>
-              <span className="text-[var(--sthira-text)]">Explore &amp; Plan</span>
+              <span className="text-sthira-text">Explore &amp; Plan</span>
             </div>
             <div className="context-info-heading">
-              <h1 className="text-2xl sm:text-3xl font-bold font-editorial tracking-tight text-[var(--sthira-text)]">Explore &amp; Plan</h1>
+              <h1 className="text-2xl sm:text-3xl font-bold font-editorial tracking-tight text-sthira-text">Explore &amp; Plan</h1>
               <ContextInfo title="Explore and Plan">Use Research for questions, Plan for next steps, and Trackers for recurring research. Digests collect the results of tracker runs.</ContextInfo>
             </div>
           </div>
@@ -620,7 +620,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
 
         {/* Top Segmented Tabs: Warm Stone Pill Bar */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 select-none">
-          <div className="p-1 rounded-2xl bg-[var(--sthira-surface-muted)] border border-[var(--sthira-border)] inline-flex items-center gap-1">
+          <div className="p-1 rounded-2xl bg-sthira-surface-muted border border-sthira-border inline-flex items-center gap-1">
             {TABS.map((tab) => {
               const isActive = activeTab === tab.id;
               const isDisabled = Boolean(tab.disabled);
@@ -637,10 +637,10 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                   }}
                   className={`sthira-segmented-tab flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap ${
                     isDisabled
-                      ? 'opacity-40 cursor-not-allowed text-[var(--sthira-text-muted)] select-none'
+                      ? 'opacity-40 cursor-not-allowed text-sthira-text-muted select-none'
                       : isActive
-                      ? 'bg-[var(--sthira-primary)] text-white shadow-2xs cursor-pointer'
-                      : 'text-[var(--sthira-text-muted)] hover:text-[var(--sthira-text)] hover:bg-white/60 dark:hover:bg-[#252820] cursor-pointer'
+                      ? 'bg-sthira-primary text-sthira-on-primary shadow-2xs cursor-pointer'
+                      : 'text-sthira-text-muted hover:text-sthira-text hover:bg-sthira-surface/60 cursor-pointer'
                   }`}
                 >
                   <span>
@@ -651,8 +651,8 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                       data-testid={tab.countTestId}
                       className={`text-xs px-1.5 py-0.2 rounded-full font-mono ${
                         isActive
-                          ? 'bg-white/20 text-white'
-                          : 'bg-[#E5E1D6] dark:bg-[#282B23] text-[#7A7870] dark:text-[#B5B2A8]'
+                          ? 'bg-sthira-on-primary/10 text-sthira-on-primary'
+                          : 'bg-sthira-surface-muted text-sthira-text-muted'
                       }`}
                     >
                       {tab.count}
@@ -670,12 +670,12 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
             {/* Input Card */}
             <div
               data-testid="research-input-card"
-              className="rounded-2xl bg-[var(--sthira-surface)] border border-[var(--sthira-border)] p-6 shadow-2xs space-y-4"
+              className="rounded-2xl bg-sthira-surface border border-sthira-border p-6 shadow-2xs space-y-4"
             >
               <div className="space-y-1">
                 <label
                   htmlFor="research-query-textarea"
-                  className="text-xs font-bold uppercase tracking-wider text-[var(--sthira-text-muted)]"
+                  className="text-xs font-bold uppercase tracking-wider text-sthira-text-muted"
                 >
                   Autonomous Research Inquiry
                 </label>
@@ -693,7 +693,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                     }
                   }}
                   placeholder={researchReady ? "What would you like to research?" : "Enable Research and select a model in Settings."}
-                  className={`w-full bg-[var(--sthira-canvas)]/50 border border-[var(--sthira-border)] rounded-xl p-3.5 text-sm text-[var(--sthira-text)] placeholder:text-[var(--sthira-text-muted)] outline-none focus:border-[var(--sthira-primary)] transition-colors resize-none ${!researchReady ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  className={`w-full bg-sthira-canvas/50 border border-sthira-border rounded-xl p-3.5 text-sm text-sthira-text placeholder:text-sthira-text-muted outline-none focus:border-sthira-primary transition-colors resize-none ${!researchReady ? 'opacity-50 cursor-not-allowed' : ''}`}
                 />
               </div>
 
@@ -704,7 +704,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                   <div className="flex items-center gap-1.5">
                     <div
                       data-testid="toggle-web-search"
-                      className={`flex items-center gap-1 bg-[var(--sthira-canvas)] p-1 rounded-xl border border-[var(--sthira-border)] ${
+                      className={`flex items-center gap-1 bg-sthira-canvas p-1 rounded-xl border border-sthira-border ${
                         isResearchUnsupported ? 'opacity-50 cursor-not-allowed' : ''
                       }`}
                       title={
@@ -713,7 +713,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                           : undefined
                       }
                     >
-                      <span className="text-[11px] font-semibold text-[var(--sthira-text-muted)] px-1.5 flex items-center gap-1">
+                      <span className="text-[11px] font-semibold text-sthira-text-muted px-1.5 flex items-center gap-1">
                         <Globe className="w-3 h-3" />
                         <span>Web Search:</span>
                       </span>
@@ -726,8 +726,8 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                           isResearchUnsupported ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
                         } ${
                           webSearchMode === 'auto'
-                            ? 'bg-[var(--sthira-primary)] text-white hover:bg-[var(--sthira-primary-hover)] font-semibold shadow-2xs'
-                            : 'text-[var(--sthira-text-muted)] hover:text-[var(--sthira-text)]'
+                            ? 'bg-sthira-primary text-sthira-on-primary hover:bg-sthira-primary-hover font-semibold shadow-2xs'
+                            : 'text-sthira-text-muted hover:text-sthira-text'
                         }`}
                       >
                         Auto
@@ -741,8 +741,8 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                           isResearchUnsupported ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
                         } ${
                           webSearchMode === 'always_search'
-                            ? 'bg-[var(--sthira-primary)] text-white hover:bg-[var(--sthira-primary-hover)] font-semibold shadow-2xs'
-                            : 'text-[var(--sthira-text-muted)] hover:text-[var(--sthira-text)]'
+                            ? 'bg-sthira-primary text-sthira-on-primary hover:bg-sthira-primary-hover font-semibold shadow-2xs'
+                            : 'text-sthira-text-muted hover:text-sthira-text'
                         }`}
                       >
                         Enabled
@@ -756,8 +756,8 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                           isResearchUnsupported ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
                         } ${
                           webSearchMode === 'local_vault_only'
-                            ? 'bg-[var(--sthira-primary)] text-white hover:bg-[var(--sthira-primary-hover)] font-semibold shadow-2xs'
-                            : 'text-[var(--sthira-text-muted)] hover:text-[var(--sthira-text)]'
+                            ? 'bg-sthira-primary text-sthira-on-primary hover:bg-sthira-primary-hover font-semibold shadow-2xs'
+                            : 'text-sthira-text-muted hover:text-sthira-text'
                         }`}
                       >
                         Local Vault Only
@@ -769,7 +769,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                       <span
                         data-testid="web-search-engine-augmented-hint"
                         title="Sthira will automatically query SearXNG/Brave and inject scraped web pages into this model's prompt."
-                        className="inline-flex items-center text-[var(--sthira-text-muted)] hover:text-[var(--sthira-text)] cursor-help p-1"
+                        className="inline-flex items-center text-sthira-text-muted hover:text-sthira-text cursor-help p-1"
                       >
                         <Info className="w-3.5 h-3.5" />
                       </span>
@@ -789,7 +789,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
 
                   {/* Model Selector */}
                   <div className="flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-[var(--sthira-text-muted)]" />
+                    <Sparkles className="w-3.5 h-3.5 text-sthira-text-muted" />
                     <ModelSelector
                       dataTestId="select-research-model"
                       models={models}
@@ -803,7 +803,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                     data-testid="select-research-project"
                     value={selectedResearchProject || ''}
                     onChange={(e) => setSelectedResearchProject(e.target.value || null)}
-                    className="px-2.5 py-1.5 bg-[var(--sthira-canvas)] border border-[var(--sthira-border)] rounded-xl text-xs text-[var(--sthira-text)] outline-none cursor-pointer"
+                    className="px-2.5 py-1.5 bg-sthira-canvas border border-sthira-border rounded-xl text-xs text-sthira-text outline-none cursor-pointer"
                   >
                     <option value="">No Project (Standalone)</option>
                     {projects.map((p) => (
@@ -821,7 +821,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                       value={selectedResearchTemplate}
                       disabled={!researchReady || !workflows.settings.research.templates_enabled}
                       onChange={(e) => setSelectedResearchTemplate(e.target.value)}
-                      className="max-w-[220px] px-2.5 py-1.5 bg-[var(--sthira-canvas)] border border-[var(--sthira-border)] rounded-xl text-xs text-[var(--sthira-text)] outline-none cursor-pointer"
+                      className="max-w-[220px] px-2.5 py-1.5 bg-sthira-canvas border border-sthira-border rounded-xl text-xs text-sthira-text outline-none cursor-pointer"
                       title="Choose a Research template, inherit the workflow default, or use no template"
                     >
                       <option value={INHERIT_DEFAULT}>
@@ -840,7 +840,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                       type="button"
                       data-testid="btn-manage-research-templates"
                       onClick={() => openTemplateManager('research')}
-                      className="text-[11px] text-[var(--sthira-text-muted)] hover:text-[var(--sthira-primary)] underline decoration-dotted whitespace-nowrap"
+                      className="text-[11px] text-sthira-text-muted hover:text-sthira-primary underline decoration-dotted whitespace-nowrap"
                     >
                       Manage
                     </button>
@@ -853,7 +853,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                   data-testid="btn-start-research"
                   disabled={!researchReady || !models.some(model => model.id === selectedResearchModel) || !researchQuery.trim() || isSubmittingResearch}
                   onClick={handleSubmitResearch}
-                  className="px-5 py-2 bg-[var(--sthira-primary)] text-white hover:bg-[var(--sthira-primary-hover)] rounded-xl text-xs font-semibold hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer flex items-center gap-2 shadow-2xs"
+                  className="px-5 py-2 bg-sthira-primary text-sthira-on-primary hover:bg-sthira-primary-hover rounded-xl text-xs font-semibold hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer flex items-center gap-2 shadow-2xs"
                 >
                   {isSubmittingResearch ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -869,9 +869,9 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
             {!researchReady && (
               <div
                 data-testid="research-unavailable-banner"
-                className="workflow-setup-notice p-4 rounded-xl border border-[var(--sthira-border)] bg-[var(--sthira-surface-muted)] flex items-center justify-between gap-4"
+                className="workflow-setup-notice p-4 rounded-xl border border-sthira-border bg-sthira-surface-muted flex items-center justify-between gap-4"
               >
-                <p className="text-xs text-[var(--sthira-text-muted)]">
+                <p className="text-xs text-sthira-text-muted">
                   Enable this workflow and select a model in Settings.
                   <HelpTopicButton article="troubleshooting" label="Setup help" />
                 </p>
@@ -887,10 +887,10 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
             )}
             {/* Recent Research Section */}
             <div data-testid="recent-research-section" className="space-y-4">
-              <div className="flex items-center justify-between border-b border-[#E8E5DC]/60 dark:border-[#2C2E27]/60 pb-2">
-                <h2 className="text-sm font-bold text-[var(--sthira-text)] flex items-center gap-2">
+              <div className="flex items-center justify-between border-b border-sthira-border/60 pb-2">
+                <h2 className="text-sm font-bold text-sthira-text flex items-center gap-2">
                   <span>Recent Research</span>
-                  <span className="text-xs text-[#8C8A81] font-normal">
+                  <span className="text-xs text-sthira-text-muted font-normal">
                     (last {recentResearch.length})
                   </span>
                 </h2>
@@ -901,7 +901,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                     setActiveTab('digests');
                     setDigestTypeFilter('research');
                   }}
-                  className="text-xs font-semibold text-[var(--sthira-text)] hover:underline flex items-center gap-1 cursor-pointer"
+                  className="text-xs font-semibold text-sthira-text hover:underline flex items-center gap-1 cursor-pointer"
                 >
                   <span>View all research notes →</span>
                 </button>
@@ -916,27 +916,27 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                     <div
                       key={item.id}
                       data-testid={`recent-research-item-${item.id}`}
-                      className="group p-4 bg-[var(--sthira-surface)] border border-[var(--sthira-border)] rounded-xl shadow-2xs flex flex-col justify-between space-y-3"
+                      className="group p-4 bg-sthira-surface border border-sthira-border rounded-xl shadow-2xs flex flex-col justify-between space-y-3"
                     >
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-[#E8EEF5] dark:bg-[#1F2633] text-[#2B4C6F] dark:text-[#A2C2E8]">
                             🔍 Research
                           </span>
-                          <span className="text-xs text-[var(--sthira-text-muted)]">
+                          <span className="text-xs text-sthira-text-muted">
                             {formatRelativeTime(item.updated_at || item.created_at)}
                           </span>
                         </div>
-                        <h3 className="text-xs font-bold text-[var(--sthira-text)] line-clamp-2">
-                          {onOpenArtifact ? <button type="button" aria-label={`Open ${item.title}`} className="text-left text-[var(--sthira-primary)] hover:underline" onClick={() => onOpenArtifact(item.id, item.project_id)}>{item.title}</button> : item.title}
+                        <h3 className="text-xs font-bold text-sthira-text line-clamp-2">
+                          {onOpenArtifact ? <button type="button" aria-label={`Open ${item.title}`} className="text-left text-sthira-primary hover:underline" onClick={() => onOpenArtifact(item.id, item.project_id)}>{item.title}</button> : item.title}
                         </h3>
                         {item.snippet && (
-                          <p className="text-[11px] text-[var(--sthira-text-muted)] line-clamp-2">
+                          <p className="text-[11px] text-sthira-text-muted line-clamp-2">
                             {item.snippet}
                           </p>
                         )}
                       </div>
-                      <div className="flex items-center justify-between text-[11px] text-[#7A7870] pt-1 border-t border-[var(--sthira-border)]/50">
+                      <div className="flex items-center justify-between text-[11px] text-sthira-text-muted pt-1 border-t border-sthira-border/50">
                         <span className="flex items-center gap-1 truncate max-w-[140px]">
                           <Folder className="w-3 h-3 flex-shrink-0" />
                           <span>{item.project_name || 'Standalone'}</span>
@@ -946,7 +946,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                   ))}
                 </div>
               ) : (
-                <div className="p-8 text-center rounded-xl bg-[var(--sthira-surface)]/40 border border-dashed border-[var(--sthira-border)] text-xs text-[var(--sthira-text-muted)]">
+                <div className="p-8 text-center rounded-xl bg-sthira-surface/40 border border-dashed border-sthira-border text-xs text-sthira-text-muted">
                   No research notes recorded yet. Enter a topic above to conduct your first
                   investigation.
                 </div>
@@ -961,12 +961,12 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
             {/* Input Card */}
             <div
               data-testid="plan-input-card"
-              className="rounded-2xl bg-[var(--sthira-surface)] border border-[var(--sthira-border)] p-6 shadow-2xs space-y-4"
+              className="rounded-2xl bg-sthira-surface border border-sthira-border p-6 shadow-2xs space-y-4"
             >
               <div className="space-y-1">
                 <label
                   htmlFor="plan-goal-textarea"
-                  className="text-xs font-bold uppercase tracking-wider text-[var(--sthira-text-muted)]"
+                  className="text-xs font-bold uppercase tracking-wider text-sthira-text-muted"
                 >
                   Milestone &amp; Architecture Planning
                 </label>
@@ -984,7 +984,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                     }
                   }}
                   placeholder={planReady ? "What project, feature, or milestone set are we planning?" : "Enable Plan and select a model in Settings."}
-                  className={`w-full bg-[var(--sthira-canvas)]/50 border border-[var(--sthira-border)] rounded-xl p-3.5 text-sm text-[var(--sthira-text)] placeholder:text-[var(--sthira-text-muted)] outline-none focus:border-[var(--sthira-primary)] transition-colors resize-none ${!planReady ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  className={`w-full bg-sthira-canvas/50 border border-sthira-border rounded-xl p-3.5 text-sm text-sthira-text placeholder:text-sthira-text-muted outline-none focus:border-sthira-primary transition-colors resize-none ${!planReady ? 'opacity-50 cursor-not-allowed' : ''}`}
                 />
               </div>
 
@@ -993,7 +993,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                 <div className="flex flex-wrap items-center gap-2.5">
                   {/* Model Selector */}
                   <div className="flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-[var(--sthira-text-muted)]" />
+                    <Sparkles className="w-3.5 h-3.5 text-sthira-text-muted" />
                     <ModelSelector
                       dataTestId="select-plan-model"
                       models={models}
@@ -1007,7 +1007,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                     data-testid="select-plan-project"
                     value={selectedPlanProject || ''}
                     onChange={(e) => setSelectedPlanProject(e.target.value || null)}
-                    className="px-2.5 py-1.5 bg-[var(--sthira-canvas)] border border-[var(--sthira-border)] rounded-xl text-xs text-[var(--sthira-text)] outline-none cursor-pointer"
+                    className="px-2.5 py-1.5 bg-sthira-canvas border border-sthira-border rounded-xl text-xs text-sthira-text outline-none cursor-pointer"
                   >
                     <option value="">No Project (Standalone)</option>
                     {projects.map((p) => (
@@ -1025,7 +1025,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                       value={selectedPlanTemplate}
                       disabled={!planReady || !workflows.settings.plan.templates_enabled}
                       onChange={(e) => setSelectedPlanTemplate(e.target.value)}
-                      className="max-w-[220px] px-2.5 py-1.5 bg-[var(--sthira-canvas)] border border-[var(--sthira-border)] rounded-xl text-xs text-[var(--sthira-text)] outline-none cursor-pointer"
+                      className="max-w-[220px] px-2.5 py-1.5 bg-sthira-canvas border border-sthira-border rounded-xl text-xs text-sthira-text outline-none cursor-pointer"
                       title="Choose a Plan template, inherit the workflow default, or use no template"
                     >
                       <option value={INHERIT_DEFAULT}>
@@ -1044,7 +1044,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                       type="button"
                       data-testid="btn-manage-plan-templates"
                       onClick={() => openTemplateManager('plan')}
-                      className="text-[11px] text-[var(--sthira-text-muted)] hover:text-[var(--sthira-primary)] underline decoration-dotted whitespace-nowrap"
+                      className="text-[11px] text-sthira-text-muted hover:text-sthira-primary underline decoration-dotted whitespace-nowrap"
                     >
                       Manage
                     </button>
@@ -1057,7 +1057,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                   data-testid="btn-start-plan"
                   disabled={!planReady || !models.some(model => model.id === selectedPlanModel) || !planGoal.trim() || isSubmittingPlan}
                   onClick={handleSubmitPlan}
-                  className="px-5 py-2 bg-[var(--sthira-primary)] text-white hover:bg-[var(--sthira-primary-hover)] rounded-xl text-xs font-semibold hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer flex items-center gap-2 shadow-2xs"
+                  className="px-5 py-2 bg-sthira-primary text-sthira-on-primary hover:bg-sthira-primary-hover rounded-xl text-xs font-semibold hover:opacity-90 disabled:opacity-40 transition-opacity cursor-pointer flex items-center gap-2 shadow-2xs"
                 >
                   {isSubmittingPlan ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1073,9 +1073,9 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
             {!planReady && (
               <div
                 data-testid="plan-unavailable-banner"
-                className="workflow-setup-notice p-4 rounded-xl border border-[var(--sthira-border)] bg-[var(--sthira-surface-muted)] flex items-center justify-between gap-4"
+                className="workflow-setup-notice p-4 rounded-xl border border-sthira-border bg-sthira-surface-muted flex items-center justify-between gap-4"
               >
-                <p className="text-xs text-[var(--sthira-text-muted)]">
+                <p className="text-xs text-sthira-text-muted">
                   Enable this workflow and select a model in Settings.
                   <HelpTopicButton article="troubleshooting" label="Setup help" />
                 </p>
@@ -1091,10 +1091,10 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
             )}
             {/* Recent Plans Section */}
             <div data-testid="recent-plans-section" className="space-y-4">
-              <div className="flex items-center justify-between border-b border-[#E8E5DC]/60 dark:border-[#2C2E27]/60 pb-2">
-                <h2 className="text-sm font-bold text-[var(--sthira-text)] flex items-center gap-2">
+              <div className="flex items-center justify-between border-b border-sthira-border/60 pb-2">
+                <h2 className="text-sm font-bold text-sthira-text flex items-center gap-2">
                   <span>Recent Plans</span>
-                  <span className="text-xs text-[#8C8A81] font-normal">
+                  <span className="text-xs text-sthira-text-muted font-normal">
                     (last {recentPlans.length})
                   </span>
                 </h2>
@@ -1105,7 +1105,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                     setActiveTab('digests');
                     setDigestTypeFilter('plan');
                   }}
-                  className="text-xs font-semibold text-[var(--sthira-text)] hover:underline flex items-center gap-1 cursor-pointer"
+                  className="text-xs font-semibold text-sthira-text hover:underline flex items-center gap-1 cursor-pointer"
                 >
                   <span>View all plans →</span>
                 </button>
@@ -1120,27 +1120,27 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                     <div
                       key={item.id}
                       data-testid={`recent-plan-item-${item.id}`}
-                      className="group p-4 bg-[var(--sthira-surface)] border border-[var(--sthira-border)] rounded-xl shadow-2xs flex flex-col justify-between space-y-3"
+                      className="group p-4 bg-sthira-surface border border-sthira-border rounded-xl shadow-2xs flex flex-col justify-between space-y-3"
                     >
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-[#F2ECE1] dark:bg-[#2A261D] text-[#875F1A] dark:text-[#E8C582]">
                             📋 Plan
                           </span>
-                          <span className="text-xs text-[var(--sthira-text-muted)]">
+                          <span className="text-xs text-sthira-text-muted">
                             {formatRelativeTime(item.updated_at || item.created_at)}
                           </span>
                         </div>
-                        <h3 className="text-xs font-bold text-[var(--sthira-text)] line-clamp-2">
-                          {onOpenArtifact ? <button type="button" aria-label={`Open ${item.title}`} className="text-left text-[var(--sthira-primary)] hover:underline" onClick={() => onOpenArtifact(item.id, item.project_id)}>{item.title}</button> : item.title}
+                        <h3 className="text-xs font-bold text-sthira-text line-clamp-2">
+                          {onOpenArtifact ? <button type="button" aria-label={`Open ${item.title}`} className="text-left text-sthira-primary hover:underline" onClick={() => onOpenArtifact(item.id, item.project_id)}>{item.title}</button> : item.title}
                         </h3>
                         {item.snippet && (
-                          <p className="text-[11px] text-[var(--sthira-text-muted)] line-clamp-2">
+                          <p className="text-[11px] text-sthira-text-muted line-clamp-2">
                             {item.snippet}
                           </p>
                         )}
                       </div>
-                      <div className="flex items-center justify-between text-[11px] text-[#7A7870] pt-1 border-t border-[var(--sthira-border)]/50">
+                      <div className="flex items-center justify-between text-[11px] text-sthira-text-muted pt-1 border-t border-sthira-border/50">
                         <span className="flex items-center gap-1 truncate max-w-[140px]">
                           <Folder className="w-3 h-3 flex-shrink-0" />
                           <span>{item.project_name || 'Standalone'}</span>
@@ -1150,7 +1150,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                   ))}
                 </div>
               ) : (
-                <div className="p-8 text-center rounded-xl bg-[var(--sthira-surface)]/40 border border-dashed border-[var(--sthira-border)] text-xs text-[var(--sthira-text-muted)]">
+                <div className="p-8 text-center rounded-xl bg-sthira-surface/40 border border-dashed border-sthira-border text-xs text-sthira-text-muted">
                   No project plans synthesized yet. Enter a goal above to draft milestones.
                 </div>
               )}
@@ -1164,16 +1164,16 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
             {/* Action Bar */}
             <div className="flex items-center justify-between gap-4">
               <div>
-                <h2 className="text-sm font-bold text-[var(--sthira-text)] flex items-center gap-2">
+                <h2 className="text-sm font-bold text-sthira-text flex items-center gap-2">
                   <span>Active Background Trackers</span>
-                  <span className="text-xs text-[#8C8A81] font-normal">({topics.length} total)</span>
+                  <span className="text-xs text-sthira-text-muted font-normal">({topics.length} total)</span>
                 </h2>
               </div>
               <button
                 type="button"
                 data-testid="btn-new-tracker"
                 onClick={() => setIsNewTrackerOpen(true)}
-                className="px-3.5 py-2 bg-[var(--sthira-primary)] text-white hover:bg-[var(--sthira-primary-hover)] rounded-xl text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer flex items-center gap-1.5 shadow-2xs"
+                className="px-3.5 py-2 bg-sthira-primary text-sthira-on-primary hover:bg-sthira-primary-hover rounded-xl text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer flex items-center gap-1.5 shadow-2xs"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>+ New Tracker</span>
@@ -1184,10 +1184,10 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
             {isNewTrackerOpen && (
               <div
                 data-testid="modal-new-tracker"
-                className="rounded-2xl bg-[var(--sthira-surface)] border-2 border-[var(--sthira-primary)] p-6 shadow-md space-y-4 sthira-motion-dialog"
+                className="rounded-2xl bg-sthira-surface border-2 border-sthira-primary p-6 shadow-md space-y-4 sthira-motion-dialog"
               >
-                <div className="flex items-center justify-between border-b border-[var(--sthira-border)] pb-3">
-                  <h3 className="text-sm font-bold text-[var(--sthira-text)] flex items-center gap-2">
+                <div className="flex items-center justify-between border-b border-sthira-border pb-3">
+                  <h3 className="text-sm font-bold text-sthira-text flex items-center gap-2">
                     <Clock className="w-4 h-4" />
                     <span>Configure Recurring Tracker</span>
                   </h3>
@@ -1195,7 +1195,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                     type="button"
                     data-testid="btn-cancel-scheduled-topic"
                     onClick={() => setIsNewTrackerOpen(false)}
-                    className="p-1 rounded-lg hover:bg-[var(--sthira-surface-muted)] text-[var(--sthira-text-muted)] cursor-pointer"
+                    className="p-1 rounded-lg hover:bg-sthira-surface-muted text-sthira-text-muted cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1204,7 +1204,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                 <form onSubmit={handleSaveNewTracker} className="space-y-4">
                   {/* Topic Type Selector */}
                   <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-[#7A7870] uppercase">
+                    <label className="text-[11px] font-bold text-sthira-text-muted uppercase">
                       Tracker Type
                     </label>
                     <div className="flex items-center gap-2">
@@ -1214,8 +1214,8 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                         onClick={() => setNewTrackerType('research')}
                         className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
                           newTrackerType === 'research'
-                            ? 'bg-[var(--sthira-primary)] text-white hover:bg-[var(--sthira-primary-hover)]'
-                            : 'bg-[var(--sthira-canvas)] border border-[var(--sthira-border)] text-[#6E6D66]'
+                            ? 'bg-sthira-primary text-sthira-on-primary hover:bg-sthira-primary-hover'
+                            : 'bg-sthira-canvas border border-sthira-border text-sthira-text-muted'
                         }`}
                       >
                         🔍 Research Investigation
@@ -1226,8 +1226,8 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                         onClick={() => setNewTrackerType('plan')}
                         className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
                           newTrackerType === 'plan'
-                            ? 'bg-[var(--sthira-primary)] text-white hover:bg-[var(--sthira-primary-hover)]'
-                            : 'bg-[var(--sthira-canvas)] border border-[var(--sthira-border)] text-[#6E6D66]'
+                            ? 'bg-sthira-primary text-sthira-on-primary hover:bg-sthira-primary-hover'
+                            : 'bg-sthira-canvas border border-sthira-border text-sthira-text-muted'
                         }`}
                       >
                         📋 Plan Review
@@ -1237,7 +1237,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
 
                   {/* Title */}
                   <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-[#7A7870] uppercase">
+                    <label className="text-[11px] font-bold text-sthira-text-muted uppercase">
                       Tracker Title
                     </label>
                     <input
@@ -1246,13 +1246,13 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                       value={newTrackerTitle}
                       onChange={(e) => setNewTrackerTitle(e.target.value)}
                       placeholder="e.g. SSD NVMe Streaming Benchmarks"
-                      className="w-full px-3 py-2 bg-[var(--sthira-canvas)] border border-[var(--sthira-border)] rounded-xl text-xs text-[var(--sthira-text)] outline-none"
+                      className="w-full px-3 py-2 bg-sthira-canvas border border-sthira-border rounded-xl text-xs text-sthira-text outline-none"
                     />
                   </div>
 
                   {/* Prompt / Objective */}
                   <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-[#7A7870] uppercase">
+                    <label className="text-[11px] font-bold text-sthira-text-muted uppercase">
                       Inquiry / Objective Prompt
                     </label>
                     <textarea
@@ -1261,14 +1261,14 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                       value={newTrackerPrompt}
                       onChange={(e) => setNewTrackerPrompt(e.target.value)}
                       placeholder="Inquiry query executed during each automated run..."
-                      className="w-full px-3 py-2 bg-[var(--sthira-canvas)] border border-[var(--sthira-border)] rounded-xl text-xs text-[var(--sthira-text)] outline-none resize-none"
+                      className="w-full px-3 py-2 bg-sthira-canvas border border-sthira-border rounded-xl text-xs text-sthira-text outline-none resize-none"
                     />
                   </div>
 
                   {/* Cadence & Frequency */}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-[#7A7870] uppercase">
+                      <label className="text-[11px] font-bold text-sthira-text-muted uppercase">
                         Cadence
                       </label>
                       <select
@@ -1277,7 +1277,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                         onChange={(e) =>
                           setNewTrackerCadence(e.target.value as ScheduledTopicCadence)
                         }
-                        className="w-full px-2.5 py-1.5 bg-[var(--sthira-canvas)] border border-[var(--sthira-border)] rounded-xl text-xs text-[var(--sthira-text)] outline-none cursor-pointer"
+                        className="w-full px-2.5 py-1.5 bg-sthira-canvas border border-sthira-border rounded-xl text-xs text-sthira-text outline-none cursor-pointer"
                       >
                         <option value="daily">Daily (Autonomous)</option>
                         <option value="weekly">Weekly</option>
@@ -1287,7 +1287,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
 
                     {newTrackerCadence !== 'manual' && (
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-[#7A7870] uppercase">
+                        <label className="text-[11px] font-bold text-sthira-text-muted uppercase">
                           Run at (UTC)
                         </label>
                         <input
@@ -1295,21 +1295,21 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                           data-testid="input-topic-time"
                           value={newTrackerTime}
                           onChange={(e) => setNewTrackerTime(e.target.value)}
-                          className="w-full px-2.5 py-1.5 bg-[var(--sthira-canvas)] border border-[var(--sthira-border)] rounded-xl text-xs text-[var(--sthira-text)] outline-none cursor-pointer"
+                          className="w-full px-2.5 py-1.5 bg-sthira-canvas border border-sthira-border rounded-xl text-xs text-sthira-text outline-none cursor-pointer"
                         />
                       </div>
                     )}
 
                     {newTrackerCadence === 'weekly' && (
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-[#7A7870] uppercase">
+                        <label className="text-[11px] font-bold text-sthira-text-muted uppercase">
                           Weekday
                         </label>
                         <select
                           data-testid="select-topic-weekday"
                           value={newTrackerWeekday}
                           onChange={(e) => setNewTrackerWeekday(parseInt(e.target.value, 10))}
-                          className="w-full px-2.5 py-1.5 bg-[var(--sthira-canvas)] border border-[var(--sthira-border)] rounded-xl text-xs text-[var(--sthira-text)] outline-none cursor-pointer"
+                          className="w-full px-2.5 py-1.5 bg-sthira-canvas border border-sthira-border rounded-xl text-xs text-sthira-text outline-none cursor-pointer"
                         >
                           {WEEKDAY_NAMES.map((name, idx) => (
                             <option key={name} value={idx}>
@@ -1321,14 +1321,14 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                     )}
 
                     <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-[#7A7870] uppercase">
+                      <label className="text-[11px] font-bold text-sthira-text-muted uppercase">
                         Attach to Project
                       </label>
                       <select
                         data-testid="select-topic-project"
                         value={newTrackerProject}
                         onChange={(e) => setNewTrackerProject(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-[var(--sthira-canvas)] border border-[var(--sthira-border)] rounded-xl text-xs text-[var(--sthira-text)] outline-none cursor-pointer"
+                        className="w-full px-2.5 py-1.5 bg-sthira-canvas border border-sthira-border rounded-xl text-xs text-sthira-text outline-none cursor-pointer"
                       >
                         <option value="">Standalone (Workspace)</option>
                         {projects.map((p) => (
@@ -1345,7 +1345,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsNewTrackerOpen(false)}
-                      className="px-4 py-1.5 rounded-xl text-xs text-[#6E6D66] hover:bg-[var(--sthira-surface-muted)] cursor-pointer"
+                      className="px-4 py-1.5 rounded-xl text-xs text-sthira-text-muted hover:bg-sthira-surface-muted cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -1353,7 +1353,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                       type="submit"
                       data-testid="btn-save-scheduled-topic"
                       disabled={!newTrackerTitle.trim() || !newTrackerPrompt.trim() || isSavingTracker}
-                      className="px-4 py-1.5 bg-[var(--sthira-primary)] text-white hover:bg-[var(--sthira-primary-hover)] rounded-xl text-xs font-semibold hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                      className="px-4 py-1.5 bg-sthira-primary text-sthira-on-primary hover:bg-sthira-primary-hover rounded-xl text-xs font-semibold hover:opacity-90 disabled:opacity-40 cursor-pointer"
                     >
                       {isSavingTracker ? 'Saving...' : 'Save Tracker'}
                     </button>
@@ -1365,8 +1365,8 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
             {/* Trackers Sections (with backward-compatibility testids) */}
             <div data-testid="scheduled-section-research" className="space-y-3">
               <div className="flex items-center gap-2">
-                <Search className="w-4 h-4 text-[#7A7870]" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--sthira-text-muted)]">
+                <Search className="w-4 h-4 text-sthira-text-muted" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-sthira-text-muted">
                   Research Trackers
                 </h3>
               </div>
@@ -1388,7 +1388,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                     />
                   ))}
                 {topics.filter((t) => t.topic_type === 'research').length === 0 && (
-                  <div className="col-span-full p-6 text-center rounded-xl bg-[var(--sthira-surface)]/40 border border-dashed border-[var(--sthira-border)] text-xs text-[var(--sthira-text-muted)]">
+                  <div className="col-span-full p-6 text-center rounded-xl bg-sthira-surface/40 border border-dashed border-sthira-border text-xs text-sthira-text-muted">
                     No research trackers configured. Click &ldquo;+ New Tracker&rdquo; to set up an
                     autonomous query.
                   </div>
@@ -1398,8 +1398,8 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
 
             <div data-testid="scheduled-section-plan" className="space-y-3 pt-4">
               <div className="flex items-center gap-2">
-                <ClipboardList className="w-4 h-4 text-[#7A7870]" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--sthira-text-muted)]">
+                <ClipboardList className="w-4 h-4 text-sthira-text-muted" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-sthira-text-muted">
                   Plan Review Trackers
                 </h3>
               </div>
@@ -1418,7 +1418,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                     />
                   ))}
                 {topics.filter((t) => t.topic_type === 'plan').length === 0 && (
-                  <div className="col-span-full p-6 text-center rounded-xl bg-[var(--sthira-surface)]/40 border border-dashed border-[var(--sthira-border)] text-xs text-[var(--sthira-text-muted)]">
+                  <div className="col-span-full p-6 text-center rounded-xl bg-sthira-surface/40 border border-dashed border-sthira-border text-xs text-sthira-text-muted">
                     No plan review trackers configured.
                   </div>
                 )}
@@ -1434,20 +1434,20 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               {/* Search filter */}
               <div className="relative flex-1 max-w-md">
-                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--sthira-text-muted)]" />
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-sthira-text-muted" />
                 <input
                   type="text"
                   data-testid="input-search-digests"
                   value={digestSearch}
                   onChange={(e) => setDigestSearch(e.target.value)}
                   placeholder="Filter past research & plan notes..."
-                  className="w-full pl-9 pr-8 py-2 bg-[var(--sthira-surface)] border border-[var(--sthira-border)] rounded-xl text-xs text-[var(--sthira-text)] placeholder:text-[var(--sthira-text-muted)] outline-none focus:border-[var(--sthira-primary)] transition-colors shadow-2xs"
+                  className="w-full pl-9 pr-8 py-2 bg-sthira-surface border border-sthira-border rounded-xl text-xs text-sthira-text placeholder:text-sthira-text-muted outline-none focus:border-sthira-primary transition-colors shadow-2xs"
                 />
                 {digestSearch && (
                   <button
                     type="button"
                     onClick={() => setDigestSearch('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--sthira-text-muted)] hover:text-[var(--sthira-text)]"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-sthira-text-muted hover:text-sthira-text"
                   >
                     Clear
                   </button>
@@ -1456,7 +1456,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
 
               {/* Type Filter Pills */}
               <div className="flex items-center gap-1.5 overflow-x-auto select-none">
-                <span className="text-[11px] font-semibold text-[var(--sthira-text-muted)] mr-1 flex items-center gap-1">
+                <span className="text-[11px] font-semibold text-sthira-text-muted mr-1 flex items-center gap-1">
                   <Filter className="w-3 h-3" />
                   <span>Type:</span>
                 </span>
@@ -1466,8 +1466,8 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                   onClick={() => setDigestTypeFilter('all')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     digestTypeFilter === 'all'
-                      ? 'bg-[var(--sthira-primary)] text-white hover:bg-[var(--sthira-primary-hover)] shadow-2xs'
-                      : 'bg-[var(--sthira-surface)]/70 text-[#6E6D66] border border-[var(--sthira-border)]'
+                      ? 'bg-sthira-primary text-sthira-on-primary hover:bg-sthira-primary-hover shadow-2xs'
+                      : 'bg-sthira-surface/70 text-sthira-text-muted border border-sthira-border'
                   }`}
                 >
                   All ({allDigests.length})
@@ -1478,8 +1478,8 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                   onClick={() => setDigestTypeFilter('research')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     digestTypeFilter === 'research'
-                      ? 'bg-[var(--sthira-primary)] text-white hover:bg-[var(--sthira-primary-hover)] shadow-2xs'
-                      : 'bg-[var(--sthira-surface)]/70 text-[#6E6D66] border border-[var(--sthira-border)]'
+                      ? 'bg-sthira-primary text-sthira-on-primary hover:bg-sthira-primary-hover shadow-2xs'
+                      : 'bg-sthira-surface/70 text-sthira-text-muted border border-sthira-border'
                   }`}
                 >
                   🔍 Research ({allDigests.filter((d) => d.artifact_type === 'research').length})
@@ -1490,8 +1490,8 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                   onClick={() => setDigestTypeFilter('plan')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     digestTypeFilter === 'plan'
-                      ? 'bg-[var(--sthira-primary)] text-white hover:bg-[var(--sthira-primary-hover)] shadow-2xs'
-                      : 'bg-[var(--sthira-surface)]/70 text-[#6E6D66] border border-[var(--sthira-border)]'
+                      ? 'bg-sthira-primary text-sthira-on-primary hover:bg-sthira-primary-hover shadow-2xs'
+                      : 'bg-sthira-surface/70 text-sthira-text-muted border border-sthira-border'
                   }`}
                 >
                   📋 Plan ({allDigests.filter((d) => d.artifact_type === 'plan').length})
@@ -1502,11 +1502,11 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
             {/* Filterable Table */}
             <div
               data-testid="digests-table"
-              className="rounded-2xl bg-[var(--sthira-surface)] border border-[var(--sthira-border)] shadow-2xs overflow-hidden"
+              className="rounded-2xl bg-sthira-surface border border-sthira-border shadow-2xs overflow-hidden"
             >
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[var(--sthira-border)] bg-[var(--sthira-canvas)]/60 text-[11px] font-bold text-[var(--sthira-text-muted)] uppercase">
+                  <tr className="border-b border-sthira-border bg-sthira-canvas/60 text-[11px] font-bold text-sthira-text-muted uppercase">
                     <th className="py-3 px-4">Title</th>
                     <th className="py-3 px-3 w-28">Type</th>
                     <th className="py-3 px-3 w-36">Project</th>
@@ -1519,15 +1519,15 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                     <tr
                       key={item.id}
                       data-testid={`digest-row-${item.id}`}
-                      className="group hover:bg-[var(--sthira-canvas)] transition-colors cursor-pointer"
+                      className="group hover:bg-sthira-canvas transition-colors cursor-pointer"
                     >
                       {/* Title */}
                       <td className="py-3.5 px-4">
-                        <div className="font-semibold text-[var(--sthira-text)] group-hover:underline flex items-center gap-2">
+                        <div className="font-semibold text-sthira-text group-hover:underline flex items-center gap-2">
                           <span>{item.title}</span>
                         </div>
                         {item.snippet && (
-                          <div className="text-[11px] text-[var(--sthira-text-muted)] line-clamp-1 mt-0.5">
+                          <div className="text-[11px] text-sthira-text-muted line-clamp-1 mt-0.5">
                             {item.snippet}
                           </div>
                         )}
@@ -1553,19 +1553,19 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                       </td>
 
                       {/* Project Chip */}
-                      <td className="py-3.5 px-3 text-[var(--sthira-text-muted)]">
+                      <td className="py-3.5 px-3 text-sthira-text-muted">
                         {item.project_name ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md bg-[var(--sthira-surface-muted)] text-[var(--sthira-text)] truncate max-w-[130px]">
+                          <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md bg-sthira-surface-muted text-sthira-text truncate max-w-[130px]">
                             <Folder className="w-3 h-3 flex-shrink-0" />
                             <span className="truncate">{item.project_name}</span>
                           </span>
                         ) : (
-                          <span className="text-[11px] text-[var(--sthira-text-muted)]">Standalone</span>
+                          <span className="text-[11px] text-sthira-text-muted">Standalone</span>
                         )}
                       </td>
 
                       {/* Date Generated */}
-                      <td className="py-3.5 px-3 text-[var(--sthira-text-muted)]">
+                      <td className="py-3.5 px-3 text-sthira-text-muted">
                         {formatDate(item.created_at || item.updated_at)}
                       </td>
 
@@ -1591,7 +1591,7 @@ export const ExplorePlanView: React.FC<ExplorePlanViewProps> = ({
                     <tr>
                       <td
                         colSpan={5}
-                        className="py-12 text-center text-xs text-[var(--sthira-text-muted)]"
+                        className="py-12 text-center text-xs text-sthira-text-muted"
                       >
                         No generated research or plan notes found matching your criteria.
                       </td>
@@ -1627,7 +1627,7 @@ const TrackerCard: React.FC<TrackerCardProps> = ({
   return (
     <div
       data-testid={`topic-card-${topic.id}`}
-      className="p-5 rounded-2xl bg-[var(--sthira-surface)] border border-[var(--sthira-border)] shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between space-y-4"
+      className="p-5 rounded-2xl bg-sthira-surface border border-sthira-border shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between space-y-4"
     >
       <div className="space-y-2.5">
         {/* Top Badges */}
@@ -1635,7 +1635,7 @@ const TrackerCard: React.FC<TrackerCardProps> = ({
           <div className="flex items-center gap-1.5 flex-wrap">
             <span
               data-testid={`cadence-badge-${topic.id}`}
-              className="text-xs font-semibold px-2 py-0.5 rounded-md uppercase font-mono bg-[var(--sthira-surface-muted)] text-[var(--sthira-text-muted)]"
+              className="text-xs font-semibold px-2 py-0.5 rounded-md uppercase font-mono bg-sthira-surface-muted text-sthira-text-muted"
             >
               {topic.cadence}
             </span>
@@ -1652,7 +1652,7 @@ const TrackerCard: React.FC<TrackerCardProps> = ({
           </div>
           <span
             data-testid={`schedule-label-${topic.id}`}
-            className="text-xs text-[var(--sthira-text-muted)] font-mono"
+            className="text-xs text-sthira-text-muted font-mono"
           >
             {topic.schedule_label || topic.cadence}
           </span>
@@ -1660,16 +1660,16 @@ const TrackerCard: React.FC<TrackerCardProps> = ({
 
         {/* Title & Prompt */}
         <div>
-          <h4 className="text-sm font-bold text-[var(--sthira-text)]">
+          <h4 className="text-sm font-bold text-sthira-text">
             {topic.title}
           </h4>
-          <p className="text-[11px] text-[var(--sthira-text-muted)] line-clamp-2 mt-1">
+          <p className="text-[11px] text-sthira-text-muted line-clamp-2 mt-1">
             {topic.prompt_query}
           </p>
         </div>
 
         {/* Meta / Links */}
-        <div className="space-y-1 text-[11px] text-[var(--sthira-text-muted)] pt-1 border-t border-[var(--sthira-border)]/50">
+        <div className="space-y-1 text-[11px] text-sthira-text-muted pt-1 border-t border-sthira-border/50">
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1">
               <Folder className="w-3 h-3 flex-shrink-0" />
@@ -1679,15 +1679,15 @@ const TrackerCard: React.FC<TrackerCardProps> = ({
               {topic.next_run_at ? `Next in ${formatUntil(topic.next_run_at)}` : ''}
             </span>
           </div>
-          <div className="text-xs text-[var(--sthira-text-muted)]">
+          <div className="text-xs text-sthira-text-muted">
             Last run: {formatRelativeTime(topic.last_run_at)}
           </div>
         </div>
 
         {/* Previous Runs (if any) */}
         {topic.runs && topic.runs.length > 0 && (
-          <div className="pt-2 border-t border-[var(--sthira-border)]/50 space-y-1">
-            <span className="text-xs font-bold text-[var(--sthira-text-muted)] uppercase">
+          <div className="pt-2 border-t border-sthira-border/50 space-y-1">
+            <span className="text-xs font-bold text-sthira-text-muted uppercase">
               Latest Digest:
             </span>
             {topic.runs.slice(0, 1).map((run) => (
@@ -1696,7 +1696,7 @@ const TrackerCard: React.FC<TrackerCardProps> = ({
                 type="button"
                 data-testid={`digest-link-${run.artifact_id}`}
                 onClick={() => onOpenArtifact?.(run.artifact_id, topic.project_id)}
-                className="w-full text-left text-[11px] font-medium text-[var(--sthira-text)] hover:underline flex items-center justify-between gap-1 p-1.5 rounded-lg bg-[var(--sthira-canvas)] border border-[var(--sthira-border)] cursor-pointer"
+                className="w-full text-left text-[11px] font-medium text-sthira-text hover:underline flex items-center justify-between gap-1 p-1.5 rounded-lg bg-sthira-canvas border border-sthira-border cursor-pointer"
               >
                 <span className="truncate">{run.artifact_title}</span>
                 <ChevronRight className="w-3 h-3 flex-shrink-0" />
@@ -1707,13 +1707,13 @@ const TrackerCard: React.FC<TrackerCardProps> = ({
       </div>
 
       {/* Action Buttons Row */}
-      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--sthira-border)]">
+      <div className="flex items-center justify-between gap-2 pt-2 border-t border-sthira-border">
         <button
           type="button"
           data-testid={`btn-run-now-${topic.id}`}
           disabled={isRunning}
           onClick={onRun}
-          className="px-2.5 py-1.5 rounded-xl bg-[var(--sthira-primary)] text-white hover:bg-[var(--sthira-primary-hover)] text-[11px] font-semibold hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer flex items-center gap-1 shadow-2xs"
+          className="px-2.5 py-1.5 rounded-xl bg-sthira-primary text-sthira-on-primary hover:bg-sthira-primary-hover text-[11px] font-semibold hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer flex items-center gap-1 shadow-2xs"
         >
           {isRunning ? (
             <Loader2 className="w-3 h-3 animate-spin" />
@@ -1728,7 +1728,7 @@ const TrackerCard: React.FC<TrackerCardProps> = ({
             type="button"
             data-testid={`btn-toggle-active-${topic.id}`}
             onClick={onToggle}
-            className="p-1.5 rounded-xl bg-[var(--sthira-surface-muted)] hover:bg-[#E5E1D6] dark:hover:bg-[#2C3027] text-[var(--sthira-text-muted)] transition-colors cursor-pointer text-xs"
+            className="p-1.5 rounded-xl bg-sthira-surface-muted hover:bg-sthira-surface-muted text-sthira-text-muted transition-colors cursor-pointer text-xs"
             title={topic.is_active ? 'Pause Tracker' : 'Resume Tracker'}
           >
             {topic.is_active ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -1737,7 +1737,7 @@ const TrackerCard: React.FC<TrackerCardProps> = ({
             type="button"
             data-testid={`btn-delete-tracker-${topic.id}`}
             onClick={onDelete}
-            className="p-1.5 rounded-xl bg-[var(--sthira-surface-muted)] hover:bg-[#FBEBEB] dark:hover:bg-[#3D1E1E] text-[var(--sthira-text-muted)] hover:text-[#C53030] dark:hover:text-[#F87171] transition-colors cursor-pointer text-xs"
+            className="p-1.5 rounded-xl bg-sthira-surface-muted hover:bg-[#FBEBEB] dark:hover:bg-[#3D1E1E] text-sthira-text-muted hover:text-[#C53030] dark:hover:text-[#F87171] transition-colors cursor-pointer text-xs"
             title="Delete Tracker"
           >
             <Trash2 className="w-3.5 h-3.5" />

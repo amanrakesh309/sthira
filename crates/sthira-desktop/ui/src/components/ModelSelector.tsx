@@ -24,18 +24,18 @@ export function getWebSearchBadgeConfig(capability?: WebSearchCapability) {
     case 'unsupported':
       return {
         label: '🚫 Offline Only',
-        bg: 'bg-stone-100 dark:bg-stone-800',
-        text: 'text-stone-500 dark:text-stone-400',
-        border: 'border-stone-200 dark:border-stone-700',
+        bg: 'bg-sthira-surface-muted',
+        text: 'text-sthira-text-muted',
+        border: 'border-sthira-border',
         tooltip: 'Search not allowed or supported for this model.',
       };
     case 'engine_augmented_only':
     default:
       return {
         label: '📄 Web Context Injected',
-        bg: 'bg-[#F4F1EA] dark:bg-[#2C2E27]',
-        text: 'text-[#7D7A70] dark:text-[#A8A59B]',
-        border: 'border-[#E2DED4] dark:border-[#3D4036]',
+        bg: 'bg-sthira-surface-muted',
+        text: 'text-sthira-text-muted',
+        border: 'border-sthira-border-strong',
         tooltip: 'Sthira will automatically query SearXNG/Brave and inject scraped web pages into this model\'s prompt.',
       };
   }
@@ -190,7 +190,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
   const getProviderIcon = (providerId?: string) => {
     if (!providerId) return <Cpu className="w-3.5 h-3.5" />;
     const p = providerId.toLowerCase();
-    if (p.includes('ollama')) return <Cpu className="w-3.5 h-3.5 text-stone-600 dark:text-stone-300" />;
+    if (p.includes('ollama')) return <Cpu className="w-3.5 h-3.5 text-sthira-text-muted" />;
     if (p.includes('anthropic') || p.includes('claude'))
       return <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />;
     return <Cloud className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />;
@@ -213,15 +213,15 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
         maxHeight: placement.maxHeight,
         zIndex: 80,
       }}
-      className={`sthira-motion-popover ${variant === 'quiet' ? 'sthira-model-menu-quiet' : ''} overflow-y-auto rounded-xl bg-white dark:bg-[#1E201C] border border-[#E2DED4] dark:border-[#3D4036] shadow-xl p-1.5 space-y-1`}
+      className={`sthira-motion-popover ${variant === 'quiet' ? 'sthira-model-menu-quiet' : ''} overflow-y-auto rounded-xl bg-sthira-surface border border-sthira-border-strong shadow-xl p-1.5 space-y-1`}
     >
-      <div className="px-2 py-1 text-[10px] font-semibold text-[#8C8A82] dark:text-[#A8A59B] uppercase tracking-wider flex items-center justify-between border-b border-[#EFECE4] dark:border-[#2C2E27] pb-1.5 mb-1">
+      <div className="px-2 py-1 text-[10px] font-semibold text-sthira-text-muted uppercase tracking-wider flex items-center justify-between border-b border-sthira-border pb-1.5 mb-1">
         <span>Available Models</span>
         <span>{allModels.length} ready</span>
       </div>
 
       {allModels.length === 0 ? (
-        <div className="p-3 text-center text-xs text-[#8C8A82] dark:text-[#A8A59B]">
+        <div className="p-3 text-center text-xs text-sthira-text-muted">
           No models available
         </div>
       ) : (
@@ -239,8 +239,8 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
               }}
               className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between transition-colors cursor-pointer ${
                 isSelected
-                  ? 'bg-[#282C25] dark:bg-[#383B32] text-white'
-                  : 'hover:bg-[#EFECE4] dark:hover:bg-[#252820] text-[#1E201C] dark:text-[#EDEAE2]'
+                  ? 'bg-sthira-primary text-sthira-on-primary [&_svg]:text-current'
+                  : 'hover:bg-sthira-surface-muted text-sthira-text'
               }`}
             >
               <div className="min-w-0 pr-2">
@@ -250,7 +250,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
                 </div>
                 <div
                   className={`text-[10px] font-mono truncate pl-5 ${
-                    isSelected ? 'text-stone-300' : 'text-[#8C8A82] dark:text-[#A8A59B]'
+                    isSelected ? 'text-sthira-on-primary' : 'text-sthira-text-muted'
                   }`}
                 >
                   {m.model_identifier}
@@ -259,9 +259,9 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
               <div className="flex items-center gap-1.5 shrink-0">
                 {variant !== 'quiet' && <WebSearchCapabilityBadge
                   capability={m.web_search_capability}
-                  className={isSelected ? '!bg-white/10 !border-white/20 !text-white' : ''}
+                  className={isSelected ? '!bg-transparent !border-current !text-sthira-on-primary' : ''}
                 />}
-                {isSelected && <Check className="w-3.5 h-3.5 text-white ml-0.5 shrink-0" />}
+                {isSelected && <Check className="w-3.5 h-3.5 text-sthira-on-primary ml-0.5 shrink-0" />}
               </div>
             </button>
           );
@@ -269,14 +269,14 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
       )}
 
       {onOpenSettings && (
-        <div className="pt-1.5 border-t border-[#EFECE4] dark:border-[#2C2E27] mt-1">
+        <div className="pt-1.5 border-t border-sthira-border mt-1">
           <button
             type="button"
             onClick={() => {
               setIsOpen(false);
               onOpenSettings();
             }}
-            className="w-full text-left px-2.5 py-1.5 text-[11px] font-medium text-[#5C5F58] dark:text-[#B0ADA4] hover:text-black dark:hover:text-white hover:bg-[#F2EFE8] dark:hover:bg-[#252820] rounded-lg transition-colors cursor-pointer flex items-center justify-between"
+            className="w-full text-left px-2.5 py-1.5 text-[11px] font-medium text-sthira-text-muted hover:text-sthira-text hover:bg-sthira-surface-muted rounded-lg transition-colors cursor-pointer flex items-center justify-between"
           >
             <span>Manage Providers & Models</span>
             <span>⚙️</span>
@@ -297,7 +297,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
         aria-expanded={isOpen}
         onClick={() => setIsOpen((prev) => !prev)}
         data-testid={dataTestId || 'model-selector-chip'}
-        className={`${variant === 'quiet' ? 'sthira-model-trigger-quiet' : ''} flex items-center gap-1.5 rounded-lg border border-[#E2DED4] dark:border-[#3D4036] bg-[#FAF8F5] dark:bg-[#1C1E19] text-[#282C25] dark:text-[#EDEAE2] hover:bg-[#F2EFE8] dark:hover:bg-[#252820] transition-colors cursor-pointer ${
+        className={`${variant === 'quiet' ? 'sthira-model-trigger-quiet' : ''} flex items-center gap-1.5 rounded-lg border border-sthira-border-strong bg-sthira-surface-raised text-sthira-text hover:bg-sthira-surface-muted transition-colors cursor-pointer ${
           size === 'sm' ? 'px-2 py-1 text-xs' : 'px-2.5 py-1.5 text-xs'
         } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
       >
@@ -312,7 +312,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
           />
         )}
         <ChevronDown
-          className={`w-3.5 h-3.5 text-[#8C8A82] transition-transform duration-150 shrink-0 ${
+          className={`w-3.5 h-3.5 text-sthira-text-muted transition-transform duration-150 shrink-0 ${
             isOpen ? 'rotate-180' : ''
           }`}
         />

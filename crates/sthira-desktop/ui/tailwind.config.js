@@ -1,4 +1,10 @@
 /** @type {import('tailwindcss').Config} */
+// Palette tokens store complete CSS colors. Tailwind cannot infer an alpha
+// channel for a var() containing a hex color, so compose opacity explicitly.
+const semanticColor = (name) => ({ opacityValue }) => opacityValue === undefined
+  ? `var(--sthira-${name})`
+  : `color-mix(in srgb, var(--sthira-${name}) calc(${opacityValue} * 100%), transparent)`;
+
 export default {
   darkMode: 'class',
   content: [
@@ -8,26 +14,27 @@ export default {
   theme: {
     extend: {
       colors: {
+        // Legacy neutral aliases share the active semantic palette.
         stone: {
-          app: "#F5F3EC",
-          "app-dark": "#121310",
-          card: "#FFFFFF",
-          "card-dark": "#1C1D19",
-          border: "#E8E5DC",
-          "border-dark": "#2C2E27",
-          divider: "#ECE9E0",
-          "divider-dark": "#252721",
-          pill: "#EFECE4",
-          "pill-dark": "#22241F",
-          "pill-hover": "#E5E1D6",
-          "pill-hover-dark": "#2C2F28",
-          "pill-text": "#3A3B36",
-          "pill-text-dark": "#D4D1C7",
-          dark: "#282C25",
-          primary: "#1E201C",
-          "primary-dark": "#EDEAE2",
-          muted: "#6E6D66",
-          "muted-dark": "#9E9C93",
+          "app": semanticColor("app"),
+          "app-dark": semanticColor("app"),
+          "card": semanticColor("surface"),
+          "card-dark": semanticColor("surface"),
+          "border": semanticColor("border"),
+          "border-dark": semanticColor("border"),
+          "divider": semanticColor("border"),
+          "divider-dark": semanticColor("border"),
+          "pill": semanticColor("surface-muted"),
+          "pill-dark": semanticColor("surface-muted"),
+          "pill-hover": semanticColor("surface-raised"),
+          "pill-hover-dark": semanticColor("surface-raised"),
+          "pill-text": semanticColor("text"),
+          "pill-text-dark": semanticColor("text"),
+          "dark": semanticColor("primary"),
+          "primary": semanticColor("text"),
+          "primary-dark": semanticColor("text"),
+          "muted": semanticColor("text-muted"),
+          "muted-dark": semanticColor("text-muted"),
         },
         epistemic: {
           sage: "#E3EBE3",
@@ -50,25 +57,26 @@ export default {
           "amber-border-dark": "#4D4023",
         },
         sthira: {
-          app: "var(--sthira-app)",
-          canvas: "var(--sthira-canvas)",
-          surface: "var(--sthira-surface)",
-          "surface-raised": "var(--sthira-surface-raised)",
-          "surface-muted": "var(--sthira-surface-muted)",
-          text: "var(--sthira-text)",
-          "text-muted": "var(--sthira-text-muted)",
-          "text-subtle": "var(--sthira-text-subtle)",
-          border: "var(--sthira-border)",
-          "border-strong": "var(--sthira-border-strong)",
-          primary: "var(--sthira-primary)",
-          "primary-hover": "var(--sthira-primary-hover)",
-          "on-primary": "var(--sthira-on-primary)",
-          "primary-tint": "var(--sthira-primary-tint)",
-          accent: "var(--sthira-accent)",
-          "warning-bg": "var(--sthira-warning-bg)",
-          "warning-text": "var(--sthira-warning-text)",
-          danger: "var(--sthira-danger)",
-          focus: "var(--sthira-focus)",
+          app: semanticColor("app"),
+          canvas: semanticColor("canvas"),
+          surface: semanticColor("surface"),
+          "surface-raised": semanticColor("surface-raised"),
+          "surface-muted": semanticColor("surface-muted"),
+          text: semanticColor("text"),
+          "text-muted": semanticColor("text-muted"),
+          "text-subtle": semanticColor("text-subtle"),
+          border: semanticColor("border"),
+          "border-strong": semanticColor("border-strong"),
+          primary: semanticColor("primary"),
+          "primary-hover": semanticColor("primary-hover"),
+          "on-primary": semanticColor("on-primary"),
+          "primary-tint": semanticColor("primary-tint"),
+          accent: semanticColor("accent"),
+          "warning-bg": semanticColor("warning-bg"),
+          "warning-text": semanticColor("warning-text"),
+          warning: semanticColor("warning-text"),
+          danger: semanticColor("danger"),
+          focus: semanticColor("focus"),
         }
       },
       fontFamily: {

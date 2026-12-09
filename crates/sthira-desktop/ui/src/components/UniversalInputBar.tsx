@@ -521,20 +521,20 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
 
       {/* Interactive Action Preview Card for Plan & Research Modes */}
       {structuredPreview && (
-        <div className="sthira-motion-popover mt-4 pt-4 border-t border-[#ECE9E0] dark:border-[#2C2E27] bg-[#FAF8F3] dark:bg-[#161714] p-6 rounded-b-2xl space-y-4">
+        <div className="sthira-motion-popover mt-4 pt-4 border-t border-sthira-border bg-sthira-canvas p-6 rounded-b-2xl space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded bg-[#282C25] dark:bg-[#383B32] text-white text-[10px] font-bold uppercase tracking-wider">
+              <span className="px-2 py-0.5 rounded bg-sthira-primary text-sthira-on-primary text-[10px] font-bold uppercase tracking-wider">
                 {structuredPreview.mode} Mode
               </span>
-              <span className="text-xs font-semibold text-[#1E201C] dark:text-[#EDEAE2]">
+              <span className="text-xs font-semibold text-sthira-text">
                 {structuredPreview.summary}
               </span>
             </div>
             <button
               type="button"
               onClick={() => setStructuredPreview(null)}
-              className="text-[#6E6D66] dark:text-[#9E9C93] hover:text-[#1E201C] dark:hover:text-[#EDEAE2] p-1 rounded-lg hover:bg-[#EFECE4] dark:hover:bg-[#22241F] transition-colors"
+              className="text-sthira-text-muted hover:text-sthira-text p-1 rounded-lg hover:bg-sthira-surface-muted transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -543,14 +543,14 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
           {/* Identified Phases */}
           {structuredPreview.identified_phases.length > 0 && (
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#6E6D66] dark:text-[#9E9C93] mb-1.5 flex items-center gap-1">
-                <Layers className="w-3.5 h-3.5 text-[#282C25] dark:text-[#EDEAE2]" />
+              <div className="text-[11px] font-bold uppercase tracking-wider text-sthira-text-muted mb-1.5 flex items-center gap-1">
+                <Layers className="w-3.5 h-3.5 text-sthira-text" />
                 Deconstructed Phases &amp; Milestones
               </div>
-              <ul className="space-y-1 bg-[#FFFFFF] dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-xl p-3 text-xs text-[#1E201C] dark:text-[#EDEAE2]">
+              <ul className="space-y-1 bg-sthira-surface border border-sthira-border rounded-xl p-3 text-xs text-sthira-text">
                 {structuredPreview.identified_phases.map((phase, idx) => (
                   <li key={idx} className="flex items-start gap-2">
-                    <span className="w-4 h-4 rounded-full bg-[#EFECE4] text-[#282C25] font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                    <span className="w-4 h-4 rounded-full bg-sthira-surface-muted text-sthira-text font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
                       {idx + 1}
                     </span>
                     <span>{phase}</span>
@@ -563,14 +563,14 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
           {/* Open Questions */}
           {structuredPreview.open_questions.length > 0 && (
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#6E6D66] mb-1.5 flex items-center gap-1">
-                <HelpCircle className="w-3.5 h-3.5 text-[#282C25]" />
+              <div className="text-[11px] font-bold uppercase tracking-wider text-sthira-text-muted mb-1.5 flex items-center gap-1">
+                <HelpCircle className="w-3.5 h-3.5 text-sthira-text" />
                 Unresolved Invariants &amp; Open Questions
               </div>
-              <ul className="space-y-1 bg-[#FFFFFF] border border-[#E8E5DC] rounded-xl p-3 text-xs text-[#6E6D66]">
+              <ul className="space-y-1 bg-sthira-surface border border-sthira-border rounded-xl p-3 text-xs text-sthira-text-muted">
                 {structuredPreview.open_questions.map((q, idx) => (
                   <li key={idx} className="flex items-start gap-1.5">
-                    <span className="text-[#1E201C] font-semibold">•</span>
+                    <span className="text-sthira-text font-semibold">•</span>
                     <span>{q}</span>
                   </li>
                 ))}
@@ -585,7 +585,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
               type="button"
               onClick={handleCreateProjectAction}
               disabled={isLoading}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#282C25] text-white text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer shadow-xs disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-sthira-primary text-sthira-on-primary text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer shadow-xs disabled:opacity-50"
             >
               <FolderPlus className="w-3.5 h-3.5" />
               <span>Create as Project</span>
@@ -597,7 +597,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
                 type="button"
                 onClick={() => setIsAddPageDropdownOpen((prev) => !prev)}
                 disabled={isLoading}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#EFECE4] hover:bg-[#E5E1D6] text-[#1E201C] text-xs font-medium border border-[#E8E5DC] transition-colors cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-sthira-surface-muted hover:bg-sthira-surface-muted text-sthira-text text-xs font-medium border border-sthira-border transition-colors cursor-pointer disabled:opacity-50"
               >
                 <FileText className="w-3.5 h-3.5" />
                 <span>
@@ -606,19 +606,19 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
                     ? `(${projects.find((p) => p.id === selectedProjectId)?.name})`
                     : ''}
                 </span>
-                <ChevronDown className="w-3 h-3 text-[#6E6D66]" />
+                <ChevronDown className="w-3 h-3 text-sthira-text-muted" />
               </button>
 
               {isAddPageDropdownOpen && (
-                <div className="sthira-motion-popover sthira-popover absolute left-0 bottom-full mb-1.5 w-60 bg-[#FFFFFF] border border-[#E8E5DC] rounded-xl shadow-xl z-50 p-2 space-y-1" data-placement="top">
-                  <div className="text-[10px] font-bold text-[#8C8A82] uppercase tracking-wider px-2 py-0.5">
+                <div className="sthira-motion-popover sthira-popover absolute left-0 bottom-full mb-1.5 w-60 bg-sthira-surface border border-sthira-border rounded-xl shadow-xl z-50 p-2 space-y-1" data-placement="top">
+                  <div className="text-[10px] font-bold text-sthira-text-muted uppercase tracking-wider px-2 py-0.5">
                     Select Target Project
                   </div>
                   {projects.length === 0 ? (
                     <button
                       type="button"
                       onClick={() => handleAddPageAction('default-active-proj')}
-                      className="w-full text-left px-2 py-1.5 rounded-lg text-xs hover:bg-[#EFECE4] text-[#1E201C]"
+                      className="w-full text-left px-2 py-1.5 rounded-lg text-xs hover:bg-sthira-surface-muted text-sthira-text"
                     >
                       Default Active Workspace
                     </button>
@@ -631,7 +631,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
                           setSelectedProjectId(p.id);
                           handleAddPageAction(p.id);
                         }}
-                        className="w-full text-left px-2 py-1.5 rounded-lg text-xs hover:bg-[#EFECE4] text-[#1E201C] flex items-center justify-between"
+                        className="w-full text-left px-2 py-1.5 rounded-lg text-xs hover:bg-sthira-surface-muted text-sthira-text flex items-center justify-between"
                       >
                         <span className="truncate">{p.name}</span>
                         {selectedProjectId === p.id && <Check className="w-3 h-3 shrink-0" />}
@@ -647,7 +647,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
               type="button"
               onClick={handleSaveStandaloneAction}
               disabled={isLoading}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#EFECE4] hover:bg-[#E5E1D6] text-[#3A3B36] text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-sthira-surface-muted hover:bg-sthira-surface-muted text-sthira-text text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
             >
               <Bookmark className="w-3.5 h-3.5" />
               <span>Save Standalone Note</span>
@@ -658,18 +658,18 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
 
       {/* Legacy/Act Standard Plan Display */}
       {activePlan && (
-        <div className="sthira-motion-popover mt-4 pt-4 border-t border-[#ECE9E0] bg-[#FAF8F3] p-6 rounded-b-2xl">
+        <div className="sthira-motion-popover mt-4 pt-4 border-t border-sthira-border bg-sthira-canvas p-6 rounded-b-2xl">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#6E6D66] flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#282C25]" />
+            <span className="text-xs font-semibold uppercase tracking-wider text-sthira-text-muted flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-sthira-text" />
               Intent: {activePlan.intent_type.replace('_', ' ')}
             </span>
-            <span className="text-xs text-[#6E6D66]">
+            <span className="text-xs text-sthira-text-muted">
               Confidence: {Math.round(activePlan.confidence * 100)}%
             </span>
           </div>
 
-          <div className="text-sm text-[#1E201C] mb-3 leading-relaxed">
+          <div className="text-sm text-sthira-text mb-3 leading-relaxed">
             {activePlan.payload?.answer || 'Synthesized plan ready.'}
           </div>
 
@@ -680,7 +680,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
                 setActivePlan(null);
                 clearSubmittedDraft();
               }}
-              className="px-3 py-1.5 rounded-lg bg-[#282C25] text-white text-xs font-medium hover:opacity-90 transition-opacity"
+              className="px-3 py-1.5 rounded-lg bg-sthira-primary text-sthira-on-primary text-xs font-medium hover:opacity-90 transition-opacity"
             >
               Done
             </button>
@@ -690,20 +690,20 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
 
       {/* Live Live response Preview */}
       {hasStreamOutput && (
-        <div className="sthira-motion-popover mt-4 pt-4 border-t border-[#ECE9E0] bg-[#FAF8F3] p-6 rounded-b-2xl space-y-4">
+        <div className="sthira-motion-popover mt-4 pt-4 border-t border-sthira-border bg-sthira-canvas p-6 rounded-b-2xl space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded bg-[#282C25] text-white text-[10px] font-bold uppercase tracking-wider">
+              <span className="px-2 py-0.5 rounded bg-sthira-primary text-sthira-on-primary text-[10px] font-bold uppercase tracking-wider">
                 Live response
               </span>
-              <span className="text-xs font-semibold text-[#1E201C]">
+              <span className="text-xs font-semibold text-sthira-text">
                 {currentMode.toUpperCase()} STREAM
               </span>
             </div>
             <button
               type="button"
               onClick={resetStream}
-              className="text-[#6E6D66] hover:text-[#1E201C] p-1 rounded-lg hover:bg-[#EFECE4] transition-colors cursor-pointer"
+              className="text-sthira-text-muted hover:text-sthira-text p-1 rounded-lg hover:bg-sthira-surface-muted transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>

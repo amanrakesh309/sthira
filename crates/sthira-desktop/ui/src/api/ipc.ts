@@ -1642,6 +1642,22 @@ export async function getSearchProviders(): Promise<SearchProviderEntry[]> {
   return mockSearchProviders.map(({api_key,...provider})=>({...provider,has_api_key:!!api_key}));
 }
 
+export type SearchProviderPresetId = 'keenable' | 'ollama-search';
+
+export async function addSearchProviderPreset(presetId: SearchProviderPresetId): Promise<SearchProviderEntry> {
+  if (isTauri) return await invoke<SearchProviderEntry>('cmd_add_search_provider_preset', { presetId });
+  const existing = mockSearchProviders.find(provider => provider.id === presetId);
+  if (existing) {
+    const { api_key, ...safe } = existing;
+    return { ...safe, has_api_key: !!api_key };
+  }
+  const preset: SearchProviderEntry = presetId === 'keenable'
+    ? { id: 'keenable', display_name: 'Keenable', provider_type: 'keenable_public', endpoint_url: 'https://api.keenable.ai/v1/search/public', is_enabled: false, is_default: false }
+    : { id: 'ollama-search', display_name: 'Ollama Search', provider_type: 'ollama_search', endpoint_url: 'https://ollama.com/api/web_search', is_enabled: false, is_default: false };
+  mockSearchProviders.push(preset);
+  return { ...preset, has_api_key: false };
+}
+
 export async function saveSearchProvider(
   entry: SearchProviderEntry
 ): Promise<void> {

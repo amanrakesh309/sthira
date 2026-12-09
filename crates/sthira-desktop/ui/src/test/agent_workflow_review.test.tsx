@@ -40,3 +40,18 @@ it('describes Refine restore without conflating it with page creation',async()=>
   expect(screen.getByRole('dialog')).toHaveTextContent('Undo refuses to overwrite later work');expect(screen.getByRole('region',{name:'Current document'})).toHaveTextContent('Saved original prose');
   await user.click(screen.getByRole('button',{name:'Apply refinement'}));expect(apply).toHaveBeenCalledOnce();
 });
+
+it('shows recorded search diagnostics without inventing receipt data for historical runs', async () => {
+  const packet = { title: 'Reviewed research', content_md: 'Review evidence before saving.', sources: [], search_provider: 'Keenable', web_grant: true,
+    search_diagnostics: { attempted_queries: ['First query', 'Second query'], skipped_query_count: 1, terminal_error: 'RateLimited', retry_after_seconds: 120 } };
+  const view = render(<AgentWorkflowReview {...props} onApply={vi.fn()} step={step({ type: 'propose_research', query: 'Review evidence', use_web: true, template_id: null }, { packet })} />);
+  const user = userEvent.setup();
+  await user.click(screen.getByText('Search request details'));
+  expect(screen.getByText('2 search requests attempted · 1 query skipped.')).toBeVisible();
+  expect(screen.getByText('Search stopped: rate limited.')).toBeVisible();
+  expect(screen.getByText('First query')).toBeVisible();
+  expect(screen.getByText('Second query')).toBeVisible();
+  expect(screen.getByText('Provider retry guidance: wait 120 seconds before trying again.')).toBeVisible();
+  view.rerender(<AgentWorkflowReview {...props} onApply={vi.fn()} step={step({ type: 'propose_research', query: 'Old research', use_web: false, template_id: null }, { packet: { content_md: 'Historical prose.', sources: [] } })} />);
+  expect(screen.queryByText('Search request details')).not.toBeInTheDocument();
+});

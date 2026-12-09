@@ -51,7 +51,7 @@ const cadenceBadgeClass = (cadence: ScheduledTopicCadence): string => {
     case 'weekly':
       return 'bg-[#E7EEF7] text-[#2B4C6F] border-[#C9D8EA]';
     default:
-      return 'bg-[#F1EFE9] text-[#6E6D66] border-[#E0DCD3]';
+      return 'bg-sthira-surface-muted text-sthira-text-muted border-sthira-border-strong';
   }
 };
 
@@ -241,11 +241,11 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
       <form
         onSubmit={handleCreate}
         data-testid="scheduled-topic-create-card"
-        className="space-y-2.5 p-3 rounded-xl bg-[#FAF8F3] dark:bg-[#161714] border border-[#E8E5DC] dark:border-[#2C2E27]"
+        className="space-y-2.5 p-3 rounded-xl bg-sthira-canvas border border-sthira-border"
       >
         <div className="flex items-center gap-1.5">
-          <Plus className="w-3.5 h-3.5 text-[#7A7870] dark:text-[#9E9C93]" />
-          <span className="font-semibold text-xs text-[#282C25] dark:text-[#EDEAE2]">
+          <Plus className="w-3.5 h-3.5 text-sthira-text-muted" />
+          <span className="font-semibold text-xs text-sthira-text">
             New Scheduled {topicType === 'plan' ? 'Review' : 'Research'} Topic
           </span>
         </div>
@@ -256,7 +256,7 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder={topicType === 'plan' ? 'e.g. Weekly Architecture Review' : 'e.g. SSD Streaming & NVMe'}
-          className="w-full px-2.5 py-1.5 rounded-lg border border-[#E8E5DC] dark:border-[#2C2E27] bg-white dark:bg-[#141512] text-xs text-[#1E201C] dark:text-[#EDEAE2] placeholder-[#A09D94] dark:placeholder-[#6E6D66] outline-none focus:border-[#7A7870] dark:focus:border-[#9E9C93] transition-colors"
+          className="w-full px-2.5 py-1.5 rounded-lg border border-sthira-border bg-sthira-surface text-xs text-sthira-text placeholder-sthira-text-subtle outline-none focus:border-[#7A7870] dark:focus:border-[#9E9C93] transition-colors"
         />
 
         <textarea
@@ -269,19 +269,19 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
               ? 'What progress, blockers, or milestones should each review evaluate?'
               : 'What specific developments, benchmarks, or architectures should each run investigate?'
           }
-          className="w-full px-2.5 py-1.5 rounded-lg border border-[#E8E5DC] dark:border-[#2C2E27] bg-white dark:bg-[#141512] text-xs text-[#1E201C] dark:text-[#EDEAE2] placeholder-[#A09D94] dark:placeholder-[#6E6D66] outline-none focus:border-[#7A7870] dark:focus:border-[#9E9C93] transition-colors resize-none leading-relaxed"
+          className="w-full px-2.5 py-1.5 rounded-lg border border-sthira-border bg-sthira-surface text-xs text-sthira-text placeholder-sthira-text-subtle outline-none focus:border-[#7A7870] dark:focus:border-[#9E9C93] transition-colors resize-none leading-relaxed"
         />
 
         <div className="grid grid-cols-2 gap-2">
           <label className="space-y-1">
-            <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8C8A81] dark:text-[#6E6D66]">
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-sthira-text-muted">
               Frequency
             </span>
             <select
               data-testid="select-topic-cadence"
               value={cadence}
               onChange={(e) => setCadence(e.target.value as ScheduledTopicCadence)}
-              className="w-full px-2 py-1.5 rounded-lg border border-[#E8E5DC] dark:border-[#2C2E27] bg-white dark:bg-[#141512] text-xs text-[#1E201C] dark:text-[#EDEAE2] outline-none cursor-pointer focus:border-[#7A7870] transition-colors"
+              className="w-full px-2 py-1.5 rounded-lg border border-sthira-border bg-sthira-surface text-xs text-sthira-text outline-none cursor-pointer focus:border-[#7A7870] transition-colors"
             >
               {CADENCE_OPTIONS.map((c) => (
                 <option key={c.value} value={c.value}>
@@ -292,14 +292,14 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
           </label>
 
           <label className="space-y-1">
-            <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8C8A81] dark:text-[#6E6D66]">
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-sthira-text-muted">
               Project (optional)
             </span>
             <select
               data-testid="select-topic-project"
               value={targetProject}
               onChange={(e) => setTargetProject(e.target.value)}
-              className="w-full px-2 py-1.5 rounded-lg border border-[#E8E5DC] dark:border-[#2C2E27] bg-white dark:bg-[#141512] text-xs text-[#1E201C] dark:text-[#EDEAE2] outline-none cursor-pointer focus:border-[#7A7870] transition-colors"
+              className="w-full px-2 py-1.5 rounded-lg border border-sthira-border bg-sthira-surface text-xs text-sthira-text outline-none cursor-pointer focus:border-[#7A7870] transition-colors"
             >
               <option value="">No project</option>
               {projects.map((p) => (
@@ -315,7 +315,7 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
         {cadence !== 'manual' && (
           <div className="grid grid-cols-2 gap-2">
             <label className="space-y-1">
-              <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8C8A81] dark:text-[#6E6D66]">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-sthira-text-muted">
                 Run at (UTC)
               </span>
               <input
@@ -323,20 +323,20 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
                 data-testid="input-topic-time"
                 value={scheduleTime}
                 onChange={(e) => setScheduleTime(e.target.value)}
-                className="w-full px-2 py-1.5 rounded-lg border border-[#E8E5DC] dark:border-[#2C2E27] bg-white dark:bg-[#141512] text-xs text-[#1E201C] dark:text-[#EDEAE2] outline-none focus:border-[#7A7870] transition-colors cursor-pointer"
+                className="w-full px-2 py-1.5 rounded-lg border border-sthira-border bg-sthira-surface text-xs text-sthira-text outline-none focus:border-[#7A7870] transition-colors cursor-pointer"
               />
             </label>
 
             {cadence === 'weekly' ? (
               <label className="space-y-1">
-                <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8C8A81] dark:text-[#6E6D66]">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-sthira-text-muted">
                   On day
                 </span>
                 <select
                   data-testid="select-topic-weekday"
                   value={scheduleWeekday}
                   onChange={(e) => setScheduleWeekday(Number(e.target.value))}
-                  className="w-full px-2 py-1.5 rounded-lg border border-[#E8E5DC] dark:border-[#2C2E27] bg-white dark:bg-[#141512] text-xs text-[#1E201C] dark:text-[#EDEAE2] outline-none cursor-pointer focus:border-[#7A7870] transition-colors"
+                  className="w-full px-2 py-1.5 rounded-lg border border-sthira-border bg-sthira-surface text-xs text-sthira-text outline-none cursor-pointer focus:border-[#7A7870] transition-colors"
                 >
                   {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(
                     (label, idx) => (
@@ -349,10 +349,10 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
               </label>
             ) : (
               <div className="space-y-1">
-                <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8C8A81] dark:text-[#6E6D66]">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-sthira-text-muted">
                   Fires
                 </span>
-                <p className="px-2 py-1.5 text-[11px] text-[#7A7870] dark:text-[#9E9C93]">
+                <p className="px-2 py-1.5 text-[11px] text-sthira-text-muted">
                   Every day at {scheduleTime || '--:--'}
                 </p>
               </div>
@@ -361,14 +361,14 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
         )}
 
         <label className="space-y-1 block">
-          <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8C8A81] dark:text-[#6E6D66]">
+          <span className="block text-[10px] font-semibold uppercase tracking-wider text-sthira-text-muted">
             Model Override
           </span>
           <select
             data-testid="select-topic-model"
             value={modelId}
             onChange={(e) => setModelId(e.target.value)}
-            className="w-full px-2 py-1.5 rounded-lg border border-[#E8E5DC] dark:border-[#2C2E27] bg-white dark:bg-[#141512] text-xs text-[#1E201C] dark:text-[#EDEAE2] outline-none cursor-pointer focus:border-[#7A7870] transition-colors"
+            className="w-full px-2 py-1.5 rounded-lg border border-sthira-border bg-sthira-surface text-xs text-sthira-text outline-none cursor-pointer focus:border-[#7A7870] transition-colors"
           >
             <option value="">Use workspace default</option>
             {models.map((m) => (
@@ -383,7 +383,7 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
           type="submit"
           data-testid="btn-save-scheduled-topic"
           disabled={isSaving || !title.trim() || !objective.trim()}
-          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white dark:text-[#121310] bg-[#282C25] dark:bg-[#EDEAE2] hover:bg-[#3D4238] dark:hover:bg-[#D4D1C7] disabled:opacity-40 transition-colors shadow-xs cursor-pointer"
+          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-sthira-on-primary bg-sthira-primary hover:bg-sthira-primary-hover disabled:opacity-40 transition-colors shadow-xs cursor-pointer"
         >
           {isSaving ? (
             <>
@@ -430,14 +430,14 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
       {/* Active Topics List                                                */}
       {/* ---------------------------------------------------------------- */}
       <div className="flex items-center justify-between">
-        <span className="font-semibold text-xs text-[#282C25] dark:text-[#EDEAE2]">
+        <span className="font-semibold text-xs text-sthira-text">
           Active Topics ({topics.length})
         </span>
         <button
           type="button"
           data-testid="btn-refresh-topics"
           onClick={loadTopics}
-          className="inline-flex items-center gap-1 text-[11px] text-[#7A7870] dark:text-[#9E9C93] hover:text-[#1E201C] dark:hover:text-white transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 text-[11px] text-sthira-text-muted hover:text-sthira-text transition-colors cursor-pointer"
         >
           <RefreshCw className="w-3 h-3" />
           Refresh
@@ -445,13 +445,13 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
       </div>
 
       {isLoading ? (
-        <div className="py-8 text-center text-[11px] text-[#8C8A81] dark:text-[#6E6D66]">
+        <div className="py-8 text-center text-[11px] text-sthira-text-muted">
           Loading scheduled topics...
         </div>
       ) : topics.length === 0 ? (
-        <div className="py-8 px-4 text-center rounded-xl bg-[#FAF8F3] dark:bg-[#161714] border border-dashed border-[#E8E5DC] dark:border-[#2C2E27] space-y-1">
-          <Clock className="w-4 h-4 mx-auto text-[#8C8A81] dark:text-[#6E6D66]" />
-          <p className="text-[11px] text-[#6E6D66] dark:text-[#9E9C93]">
+        <div className="py-8 px-4 text-center rounded-xl bg-sthira-canvas border border-dashed border-sthira-border space-y-1">
+          <Clock className="w-4 h-4 mx-auto text-sthira-text-muted" />
+          <p className="text-[11px] text-sthira-text-muted">
             No scheduled topics yet. Define one above to run it on a cadence or on demand.
           </p>
         </div>
@@ -464,12 +464,12 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
               <div
                 key={topic.id}
                 data-testid={`topic-card-${topic.id}`}
-                className="p-3 rounded-xl bg-white dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] space-y-2 shadow-2xs"
+                className="p-3 rounded-xl bg-sthira-surface border border-sthira-border space-y-2 shadow-2xs"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-semibold text-xs text-[#1E201C] dark:text-[#EDEAE2] truncate">
+                      <span className="font-semibold text-xs text-sthira-text truncate">
                         {topic.title}
                       </span>
                       <span
@@ -481,15 +481,15 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
                         {topic.cadence}
                       </span>
                       {!topic.is_active && (
-                        <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border bg-[#F1EFE9] text-[#8C8A81] border-[#E0DCD3]">
+                        <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border bg-sthira-surface-muted text-sthira-text-muted border-sthira-border-strong">
                           paused
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-[#7A7870] dark:text-[#9E9C93] line-clamp-2 leading-relaxed">
+                    <p className="text-[11px] text-sthira-text-muted line-clamp-2 leading-relaxed">
                       {topic.prompt_query}
                     </p>
-                    <div className="flex items-center gap-2 text-[10px] text-[#8C8A81] dark:text-[#6E6D66]">
+                    <div className="flex items-center gap-2 text-[10px] text-sthira-text-muted">
                       <span className="inline-flex items-center gap-1">
                         <Clock className="w-2.5 h-2.5" />
                         {formatRelativeTime(topic.last_run_at)}
@@ -512,7 +512,7 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
                       {topic.is_active && topic.next_run_at && (
                         <span
                           data-testid={`next-run-${topic.id}`}
-                          className="text-[#8C8A81] dark:text-[#6E6D66]"
+                          className="text-sthira-text-muted"
                         >
                           Next {formatUntil(topic.next_run_at)}
                         </span>
@@ -528,7 +528,7 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
                       onClick={() => handleRunNow(topic)}
                       disabled={isRunning}
                       title="Run now"
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-white dark:text-[#121310] bg-[#282C25] dark:bg-[#EDEAE2] hover:bg-[#3D4238] dark:hover:bg-[#D4D1C7] disabled:opacity-50 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-sthira-on-primary bg-sthira-primary hover:bg-sthira-primary-hover disabled:opacity-50 transition-colors cursor-pointer"
                     >
                       {isRunning ? (
                         <>
@@ -551,7 +551,7 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
                       className={`p-1 rounded-lg border transition-colors cursor-pointer ${
                         topic.is_active
                           ? 'bg-[#EAF3E7] border-[#CCDCCC] text-[#2D5A27]'
-                          : 'bg-[#F1EFE9] border-[#E0DCD3] text-[#8C8A81]'
+                          : 'bg-sthira-surface-muted border-sthira-border-strong text-sthira-text-muted'
                       }`}
                     >
                       {topic.is_active ? (
@@ -566,7 +566,7 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
                       data-testid={`btn-delete-topic-${topic.id}`}
                       onClick={() => handleDelete(topic)}
                       title="Delete topic"
-                      className="p-1 rounded-lg text-[#8C8A81] hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
+                      className="p-1 rounded-lg text-sthira-text-muted hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
@@ -575,14 +575,14 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
 
                 {/* Collapsible run history */}
                 {topic.runs.length > 0 && (
-                  <div className="pt-1.5 border-t border-[#F0EDE6] dark:border-[#262822]">
+                  <div className="pt-1.5 border-t border-sthira-border">
                     <button
                       type="button"
                       data-testid={`btn-toggle-runs-${topic.id}`}
                       onClick={() =>
                         setExpandedRuns((prev) => ({ ...prev, [topic.id]: !prev[topic.id] }))
                       }
-                      className="w-full inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#8C8A81] dark:text-[#6E6D66] hover:text-[#1E201C] dark:hover:text-white transition-colors cursor-pointer"
+                      className="w-full inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-sthira-text-muted hover:text-sthira-text transition-colors cursor-pointer"
                     >
                       {runsOpen ? (
                         <ChevronDown className="w-3 h-3" />
@@ -602,14 +602,14 @@ export const ScheduledTopicsList: React.FC<ScheduledTopicsListProps> = ({
                             type="button"
                             data-testid={`run-item-${run.artifact_id}`}
                             onClick={() => onOpenArtifact?.(run.artifact_id, topic.project_id ?? null)}
-                            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left hover:bg-[#FAF8F3] dark:hover:bg-[#22241F] transition-colors cursor-pointer"
+                            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left hover:bg-sthira-canvas transition-colors cursor-pointer"
                           >
-                            <FileText className="w-3 h-3 shrink-0 text-[#7A7870] dark:text-[#9E9C93]" />
+                            <FileText className="w-3 h-3 shrink-0 text-sthira-text-muted" />
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-[11px] text-[#1E201C] dark:text-[#EDEAE2]">
+                              <span className="block truncate text-[11px] text-sthira-text">
                                 {run.artifact_title}
                               </span>
-                              <span className="block text-[9px] text-[#8C8A81] dark:text-[#6E6D66]">
+                              <span className="block text-[9px] text-sthira-text-muted">
                                 {formatRelativeTime(run.executed_at)} ·{' '}
                                 {run.sources_scraped_count} source
                                 {run.sources_scraped_count === 1 ? '' : 's'}

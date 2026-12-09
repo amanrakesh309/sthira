@@ -149,7 +149,7 @@ describe('Explicit Web Search Capability Detection & Badging', () => {
     const unsupportedBadge = screen.getByTestId('badge-capability-unsupported');
     expect(unsupportedBadge).toBeInTheDocument();
     expect(unsupportedBadge.textContent).toContain('🚫 Offline Only');
-    expect(unsupportedBadge.className).toContain('text-stone-500');
+    expect(unsupportedBadge.className).toContain('text-sthira-text-muted');
   });
 
   it('ModelSelector dropdown renders all models with their respective capability badges', async () => {

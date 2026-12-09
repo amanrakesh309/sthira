@@ -24,9 +24,9 @@ export const ScheduledTopicsView: React.FC<ScheduledTopicsViewProps> = ({
   onWorkspaceMutated,
 }) => {
   return (
-    <div className="w-full h-full flex flex-col bg-[#FAF8F3] dark:bg-[#121310]">
+    <div className="w-full h-full flex flex-col bg-sthira-canvas">
       {/* Header */}
-      <header className="w-full px-8 pt-7 pb-5 border-b border-[#E8E5DC] dark:border-[#262822]">
+      <header className="w-full px-8 pt-7 pb-5 border-b border-sthira-border">
         <div className="max-w-5xl mx-auto flex items-start justify-between gap-4">
           <div className="flex items-start gap-3">
             {onBack && (
@@ -34,18 +34,18 @@ export const ScheduledTopicsView: React.FC<ScheduledTopicsViewProps> = ({
                 type="button"
                 data-testid="scheduled-topics-back"
                 onClick={onBack}
-                className="mt-1 p-1.5 rounded-xl bg-[#EFECE4] dark:bg-[#22241F] hover:bg-[#E5E1D6] dark:hover:bg-[#2C2E27] text-[#6E6D66] dark:text-[#9E9C93] transition-colors cursor-pointer"
+                className="mt-1 p-1.5 rounded-xl bg-sthira-surface-muted hover:bg-sthira-surface-muted text-sthira-text-muted transition-colors cursor-pointer"
                 title="Back to Home"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
               </button>
             )}
             <div>
-              <h1 className="text-2xl font-bold text-[#1E201C] dark:text-[#EDEAE2] tracking-tight flex items-center gap-2">
-                <CalendarClock className="w-5 h-5 text-[#282C25] dark:text-[#D4D1C7]" />
+              <h1 className="text-2xl font-bold text-sthira-text tracking-tight flex items-center gap-2">
+                <CalendarClock className="w-5 h-5 text-sthira-text" />
                 <span>⏱️ Scheduled Feeds</span>
               </h1>
-              <p className="text-sm text-[#6E6D66] dark:text-[#9E9C93] mt-1">
+              <p className="text-sm text-sthira-text-muted mt-1">
                 Continuous research and planning that runs on its own schedule and files
                 each digest back into your workspace.
               </p>
@@ -60,15 +60,15 @@ export const ScheduledTopicsView: React.FC<ScheduledTopicsViewProps> = ({
           {/* Research Feeds */}
           <section data-testid="scheduled-section-research">
             <div className="flex items-center gap-2 mb-3">
-              <Search className="w-4 h-4 text-[#7A7870] dark:text-[#9E9C93]" />
-              <h2 className="text-base font-bold text-[#1E201C] dark:text-[#EDEAE2]">
+              <Search className="w-4 h-4 text-sthira-text-muted" />
+              <h2 className="text-base font-bold text-sthira-text">
                 Research Feeds
               </h2>
-              <span className="text-[11px] text-[#8C8A81] dark:text-[#6E6D66]">
+              <span className="text-[11px] text-sthira-text-muted">
                 Autonomous web &amp; vault investigations
               </span>
             </div>
-            <div className="rounded-2xl bg-white dark:bg-[#181915] border border-[#E8E5DC] dark:border-[#262822] p-5 shadow-2xs">
+            <div className="rounded-2xl bg-sthira-surface border border-sthira-border p-5 shadow-2xs">
               <ScheduledTopicsList
                 topicType="research"
                 projectId={null}
@@ -81,15 +81,15 @@ export const ScheduledTopicsView: React.FC<ScheduledTopicsViewProps> = ({
           {/* Plan Feeds */}
           <section data-testid="scheduled-section-plan">
             <div className="flex items-center gap-2 mb-3">
-              <ClipboardList className="w-4 h-4 text-[#7A7870] dark:text-[#9E9C93]" />
-              <h2 className="text-base font-bold text-[#1E201C] dark:text-[#EDEAE2]">
+              <ClipboardList className="w-4 h-4 text-sthira-text-muted" />
+              <h2 className="text-base font-bold text-sthira-text">
                 Plan Feeds
               </h2>
-              <span className="text-[11px] text-[#8C8A81] dark:text-[#6E6D66]">
+              <span className="text-[11px] text-sthira-text-muted">
                 Recurring milestone &amp; prerequisite reviews
               </span>
             </div>
-            <div className="rounded-2xl bg-white dark:bg-[#181915] border border-[#E8E5DC] dark:border-[#262822] p-5 shadow-2xs">
+            <div className="rounded-2xl bg-sthira-surface border border-sthira-border p-5 shadow-2xs">
               <ScheduledTopicsList
                 topicType="plan"
                 projectId={null}

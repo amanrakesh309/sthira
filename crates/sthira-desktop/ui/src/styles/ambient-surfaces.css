@@ -1,3 +1,32 @@
+:root {
+  --sthira-landscape-art: url('../assets/landscape-watercolor.webp');
+  --sthira-botanical-art: url('../assets/olive-watercolor.webp');
+}
+html[data-palette="white"] {
+  --sthira-landscape-art: url('../assets/landscape-white-watercolor.webp');
+  --sthira-botanical-art: url('../assets/botanical-white-watercolor.webp');
+}
+html[data-palette="sky"] {
+  --sthira-landscape-art: url('../assets/landscape-sky-watercolor.webp');
+  --sthira-botanical-art: url('../assets/botanical-sky-watercolor.webp');
+}
+html[data-palette="meadow"] {
+  --sthira-landscape-art: url('../assets/landscape-meadow-watercolor.webp');
+  --sthira-botanical-art: url('../assets/botanical-meadow-watercolor.webp');
+}
+html[data-palette="paper"] {
+  --sthira-landscape-art: url('../assets/landscape-paper-watercolor.webp');
+  --sthira-botanical-art: url('../assets/botanical-paper-watercolor.webp');
+}
+html[data-palette="sakura"] {
+  --sthira-landscape-art: url('../assets/landscape-sakura-watercolor.webp');
+  --sthira-botanical-art: url('../assets/botanical-sakura-watercolor.webp');
+}
+html[data-palette="light-brown"] {
+  --sthira-landscape-art: url('../assets/landscape-light-brown-watercolor.webp');
+  --sthira-botanical-art: url('../assets/botanical-light-brown-watercolor.webp');
+}
+
 /* Bundled watercolor and paper textures follow the approved references.
    Blend modes preserve the pigment's detail across warm paper and dark stone. */
 .sthira-sidebar,
@@ -31,7 +60,7 @@
   content: '';
   display: block;
   pointer-events: none;
-  background: url('../assets/landscape-watercolor.webp') center / contain no-repeat;
+  background: var(--sthira-landscape-art) center / contain no-repeat;
   opacity: var(--sthira-art-opacity);
   filter: var(--sthira-art-filter);
   mix-blend-mode: var(--sthira-art-blend);
@@ -72,26 +101,26 @@
   height: 104px;
   margin: auto 0 0 auto;
   flex-shrink: 0;
-  background-image: url('../assets/olive-watercolor.webp');
+  background-image: var(--sthira-botanical-art);
 }
 /* In-flow painted edges sit below copy even with long descriptions or splits. */
 .home-project-card { isolation: isolate; overflow: hidden; }
 .home-project-card::after {
   content: ''; display: block; pointer-events: none; justify-self: end; align-self: end; grid-row: 3;
   width: min(70%, 176px); height: 32px; margin-right: -16px; margin-bottom: -16px;
-  background: url('../assets/landscape-watercolor.webp') right center / 100% auto no-repeat;
+  background: var(--sthira-landscape-art) right center / 100% auto no-repeat;
   opacity: var(--sthira-art-opacity); filter: var(--sthira-art-ochre-filter);
   mix-blend-mode: var(--sthira-art-blend);
 }
 .home-project-card:nth-child(3n + 1)::after {
-  width: 96px; background-image: url('../assets/olive-watercolor.webp'); background-size: 84px auto;
+  width: 96px; background-image: var(--sthira-botanical-art); background-size: 84px auto;
   filter: var(--sthira-art-filter);
 }
 .home-project-card:nth-child(3n)::after { transform: scaleX(-1); background-position: left center; }
 .home-empty-projects { flex-wrap: wrap; }
 .home-empty-projects::after {
   content: ''; display: block; pointer-events: none; flex: 0 0 100%; height: 40px;
-  background: url('../assets/olive-watercolor.webp') right center / 84px auto no-repeat;
+  background: var(--sthira-botanical-art) right center / 84px auto no-repeat;
   opacity: var(--sthira-art-opacity); filter: var(--sthira-art-filter);
   mix-blend-mode: var(--sthira-art-blend);
 }

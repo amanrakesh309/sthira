@@ -94,13 +94,13 @@ const InteractiveTable: React.FC<InteractiveTableProps> = ({ children }) => {
   return (
     <div
       data-testid="interactive-comparison-table-container"
-      className="my-5 rounded-2xl border border-[#E8E5DC] dark:border-[#383530] bg-[#FAF8F3] dark:bg-[#181915] shadow-xs overflow-hidden transition-[border-color,background-color] duration-150"
+      className="my-5 rounded-2xl border border-sthira-border bg-sthira-canvas shadow-xs overflow-hidden transition-[border-color,background-color] duration-150"
     >
       {/* Table Header Bar */}
-      <div className="flex items-center justify-between px-4 py-2.5 bg-[#EFECE4] dark:bg-[#252320] border-b border-[#E8E5DC] dark:border-[#383530] text-xs">
+      <div className="flex items-center justify-between px-4 py-2.5 bg-sthira-surface-muted border-b border-sthira-border text-xs">
         <div className="flex items-center gap-2">
-          <TableIcon className="w-4 h-4 text-[#7A7870] dark:text-[#A09D94]" />
-          <span className="font-semibold text-[#1E201C] dark:text-[#E6E4DD] tracking-tight">
+          <TableIcon className="w-4 h-4 text-sthira-text-muted" />
+          <span className="font-semibold text-sthira-text tracking-tight">
             Comparison Matrix
           </span>
         </div>
@@ -108,14 +108,14 @@ const InteractiveTable: React.FC<InteractiveTableProps> = ({ children }) => {
         <div className="flex items-center gap-2.5">
           {/* Real-time Search / Filter */}
           <div className="relative flex items-center">
-            <Search className="w-3 h-3 absolute left-2 text-[#8C8A82] dark:text-[#7A7870]" />
+            <Search className="w-3 h-3 absolute left-2 text-sthira-text-muted" />
             <input
               type="text"
               value={filterQuery}
               onChange={(e) => setFilterQuery(e.target.value)}
               placeholder="Filter rows..."
               aria-label="Filter rows"
-              className="pl-6 pr-2 py-1 text-[11px] rounded-lg bg-white dark:bg-[#1E201C] border border-[#E0DCD3] dark:border-[#33302B] text-[#1E201C] dark:text-[#E6E4DD] placeholder-[#A09D94] dark:placeholder-[#6E6D66] focus:outline-none focus:ring-1 focus:ring-emerald-600/50 w-28 sm:w-36 transition-[width,border-color] duration-150"
+              className="pl-6 pr-2 py-1 text-[11px] rounded-lg bg-sthira-surface border border-sthira-border-strong text-sthira-text placeholder-sthira-text-subtle focus:outline-none focus:ring-1 focus:ring-emerald-600/50 w-28 sm:w-36 transition-[width,border-color] duration-150"
             />
           </div>
 
@@ -124,7 +124,7 @@ const InteractiveTable: React.FC<InteractiveTableProps> = ({ children }) => {
             type="button"
             data-testid="btn-copy-table"
             onClick={handleCopyTable}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-[#1E201C] hover:bg-[#FAF9F6] dark:hover:bg-[#282622] border border-[#E0DCD3] dark:border-[#33302B] text-[11px] font-medium text-[#3A3B36] dark:text-[#D4D1C7] shadow-2xs transition-colors duration-100 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sthira-surface hover:bg-sthira-surface-raised border border-sthira-border-strong text-[11px] font-medium text-sthira-text shadow-2xs transition-colors duration-100 cursor-pointer"
             title="Copy table as tab-delimited text"
           >
             {copied ? (
@@ -134,7 +134,7 @@ const InteractiveTable: React.FC<InteractiveTableProps> = ({ children }) => {
               </>
             ) : (
               <>
-                <Copy className="w-3 h-3 text-[#7A7870] dark:text-[#A09D94]" />
+                <Copy className="w-3 h-3 text-sthira-text-muted" />
                 <span>Copy Table</span>
               </>
             )}
@@ -198,7 +198,9 @@ const MermaidBlock: React.FC<MermaidBlockProps> = ({ code }) => {
 
   useEffect(() => {
     let isMounted = true;
+    let renderVersion = 0;
     const renderMermaid = async () => {
+      const version = ++renderVersion;
       try {
         // Dynamic import wrapper that prevents Vite/Rollup from attempting build-time resolution
         let mermaid: {
@@ -219,34 +221,41 @@ const MermaidBlock: React.FC<MermaidBlockProps> = ({ code }) => {
         }
 
         if (mermaid && typeof mermaid.render === 'function') {
+          const root = document.documentElement;
+          const style = getComputedStyle(root);
+          const color = (name: string, fallback: string) => style.getPropertyValue(`--sthira-${name}`).trim() || fallback;
           mermaid.initialize({
             startOnLoad: false,
-            theme: 'neutral',
+            theme: 'base',
             themeVariables: {
-              background: '#FAF8F3',
-              primaryColor: '#EFECE4',
-              primaryTextColor: '#1E201C',
-              primaryBorderColor: '#8C8A82',
-              lineColor: '#5C5953',
+              background: color('canvas', '#FAF8F3'),
+              primaryColor: color('surface-muted', '#EFECE4'),
+              primaryTextColor: color('text', '#1E201C'),
+              primaryBorderColor: color('border-strong', '#8C8A82'),
+              lineColor: color('text-muted', '#5C5953'),
+              darkMode: root.getAttribute('data-theme') === 'dark',
               fontFamily: 'inherit',
             },
           });
           const id = `mermaid-${Math.random().toString(36).substring(2, 9)}`;
           const { svg: renderedSvg } = await mermaid.render(id, code);
-          if (isMounted) setSvg(renderedSvg);
+          if (isMounted && version === renderVersion) { setSvg(renderedSvg); setError(null); }
           return;
         }
 
         // Graceful fallback when mermaid is not available locally
-        if (isMounted) setSvg(null);
+        if (isMounted && version === renderVersion) setSvg(null);
       } catch (err: unknown) {
-        if (isMounted) setError(err instanceof Error ? err.message : 'Failed to parse Mermaid diagram');
+        if (isMounted && version === renderVersion) setError(err instanceof Error ? err.message : 'Failed to parse Mermaid diagram');
       }
     };
 
-    renderMermaid();
+    void renderMermaid();
+    const observer = new MutationObserver(() => { void renderMermaid(); });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-palette'] });
     return () => {
       isMounted = false;
+      observer.disconnect();
     };
   }, [code]);
 
@@ -265,21 +274,21 @@ const MermaidBlock: React.FC<MermaidBlockProps> = ({ code }) => {
   return (
     <div
       data-testid="mermaid-diagram-card"
-      className="my-5 rounded-2xl border border-[#E8E5DC] dark:border-[#383530] bg-[#FAF8F3] dark:bg-[#181915] shadow-xs overflow-hidden transition-[border-color,background-color] duration-150"
+      className="my-5 rounded-2xl border border-sthira-border bg-sthira-canvas shadow-xs overflow-hidden transition-[border-color,background-color] duration-150"
     >
-      <div className="flex items-center justify-between px-4 py-2.5 bg-[#EFECE4] dark:bg-[#252320] border-b border-[#E8E5DC] dark:border-[#383530] text-xs">
+      <div className="flex items-center justify-between px-4 py-2.5 bg-sthira-surface-muted border-b border-sthira-border text-xs">
         <div className="flex items-center gap-2">
-          <GitCommit className="w-4 h-4 text-[#7A7870] dark:text-[#A09D94]" />
-          <span className="font-semibold text-[#1E201C] dark:text-[#E6E4DD]">
+          <GitCommit className="w-4 h-4 text-sthira-text-muted" />
+          <span className="font-semibold text-sthira-text">
             Visual Diagram (Mermaid)
           </span>
         </div>
         <button
           type="button"
           onClick={handleCopyCode}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-[#1E201C] hover:bg-[#FAF9F6] dark:hover:bg-[#282622] border border-[#E0DCD3] dark:border-[#33302B] text-[11px] font-medium text-[#3A3B36] dark:text-[#D4D1C7] transition-colors duration-100 cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sthira-surface hover:bg-sthira-surface-raised border border-sthira-border-strong text-[11px] font-medium text-sthira-text transition-colors duration-100 cursor-pointer"
         >
-          {isCopied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3 text-[#7A7870]" />}
+          {isCopied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3 text-sthira-text-muted" />}
           <span>{isCopied ? 'Copied' : 'Copy Source'}</span>
         </button>
       </div>
@@ -296,18 +305,18 @@ const MermaidBlock: React.FC<MermaidBlockProps> = ({ code }) => {
             <span className="text-xs text-amber-700 dark:text-amber-400 font-medium">
               Diagram syntax warning: {error}
             </span>
-            <pre className="mt-2 text-[11px] font-mono text-left bg-black/5 dark:bg-white/5 p-3 rounded-lg overflow-x-auto text-[#1E201C] dark:text-[#EDEAE2]">
+            <pre className="mt-2 text-[11px] font-mono text-left bg-black/5 dark:bg-white/5 p-3 rounded-lg overflow-x-auto text-sthira-text">
               {code}
             </pre>
           </div>
         ) : (
           /* Graceful Warm Stone Diagram View */
-          <div className="w-full max-w-lg p-4 rounded-xl bg-white dark:bg-[#1E201C] border border-[#E8E5DC] dark:border-[#33302B] flex flex-col gap-3">
-            <div className="flex items-center gap-2 pb-2 border-b border-[#ECE9E0] dark:border-[#2C2E27] text-xs font-semibold text-[#3A3B36] dark:text-[#D4D1C7]">
+          <div className="w-full max-w-lg p-4 rounded-xl bg-sthira-surface border border-sthira-border flex flex-col gap-3">
+            <div className="flex items-center gap-2 pb-2 border-b border-sthira-border text-xs font-semibold text-sthira-text">
               <Layers className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
               <span>Diagram Flowchart</span>
             </div>
-            <pre className="text-xs font-mono text-[#1E201C] dark:text-[#EDEAE2] leading-relaxed overflow-x-auto whitespace-pre-wrap">
+            <pre className="text-xs font-mono text-sthira-text leading-relaxed overflow-x-auto whitespace-pre-wrap">
               {code}
             </pre>
           </div>
@@ -405,7 +414,7 @@ export const RichDocumentRenderer: React.FC<RichDocumentRendererProps> = ({
   return (
     <div
       data-testid="rich-document-renderer"
-      className={`prose dark:prose-invert max-w-none text-sm text-[#1E201C] dark:text-[#EDEAE2] leading-relaxed ${className}`}
+      className={`prose dark:prose-invert max-w-none text-sm text-sthira-text leading-relaxed ${className}`}
     >
       <ReactMarkdown
         remarkPlugins={[remarkGfm,remarkInternalReferences]}
@@ -417,27 +426,27 @@ export const RichDocumentRenderer: React.FC<RichDocumentRendererProps> = ({
           // -----------------------------------------------------------------
           table: ({ children }) => <InteractiveTable>{children}</InteractiveTable>,
           thead: ({ children }) => (
-            <thead className="bg-[#FAF8F3] dark:bg-[#1E201C] border-b border-[#E8E5DC] dark:border-[#383530]">
+            <thead className="bg-sthira-canvas border-b border-sthira-border">
               {children}
             </thead>
           ),
           th: ({ children }) => (
-            <th className="px-4 py-3 font-bold text-[#1E201C] dark:text-[#EDEAE2] text-xs tracking-tight border-r border-[#E8E5DC]/50 dark:border-[#383530]/50 last:border-r-0">
+            <th className="px-4 py-3 font-bold text-sthira-text text-xs tracking-tight border-r border-sthira-border/50 last:border-r-0">
               {children}
             </th>
           ),
           tbody: ({ children }) => (
-            <tbody className="divide-y divide-[#ECE9E0] dark:divide-[#2C2E27] bg-white dark:bg-[#181915]">
+            <tbody className="divide-y divide-sthira-border bg-sthira-surface">
               {children}
             </tbody>
           ),
           tr: ({ children }) => (
-            <tr className="hover:bg-[#FAF9F6] dark:hover:bg-[#20221D] transition-colors odd:bg-transparent even:bg-[#FAF8F3]/50 dark:even:bg-[#1C1E19]/50">
+            <tr className="hover:bg-sthira-surface-raised transition-colors odd:bg-transparent even:bg-sthira-canvas/50">
               {children}
             </tr>
           ),
           td: ({ children }) => (
-            <td className="px-4 py-2.5 text-[#3A3B36] dark:text-[#D4D1C7] text-xs leading-relaxed border-r border-[#ECE9E0]/40 dark:border-[#2C2E27]/40 last:border-r-0">
+            <td className="px-4 py-2.5 text-sthira-text text-xs leading-relaxed border-r border-sthira-border/40 last:border-r-0">
               {children}
             </td>
           ),
@@ -446,23 +455,23 @@ export const RichDocumentRenderer: React.FC<RichDocumentRendererProps> = ({
           // 2. Headings with refined Warm Stone typography
           // -----------------------------------------------------------------
           h1: ({ children, node }) => node?.position?.start.line === 1 && documentTitle?.trim() === extractText(children).trim() ? null : (
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1E201C] dark:text-[#EDEAE2] mt-8 mb-4 pb-2 border-b border-[#ECE9E0] dark:border-[#2C2E27]">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-sthira-text mt-8 mb-4 pb-2 border-b border-sthira-border">
               {children}
             </h1>
           ),
           h2: ({ children }) => (
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#1E201C] dark:text-[#EDEAE2] mt-6 mb-3 flex items-center gap-2">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-sthira-text mt-6 mb-3 flex items-center gap-2">
               <span className="w-1.5 h-5 rounded-full bg-emerald-600/70 dark:bg-emerald-400/70" />
               <span>{children}</span>
             </h2>
           ),
           h3: ({ children }) => (
-            <h3 className="text-lg font-bold text-[#1E201C] dark:text-[#EDEAE2] mt-5 mb-2">
+            <h3 className="text-lg font-bold text-sthira-text mt-5 mb-2">
               {children}
             </h3>
           ),
           h4: ({ children }) => (
-            <h4 className="text-sm font-bold text-[#3A3B36] dark:text-[#D4D1C7] mt-4 mb-2 uppercase tracking-wider">
+            <h4 className="text-sm font-bold text-sthira-text mt-4 mb-2 uppercase tracking-wider">
               {children}
             </h4>
           ),
@@ -475,7 +484,7 @@ export const RichDocumentRenderer: React.FC<RichDocumentRendererProps> = ({
             return (
               <ul
                 className={`my-3 space-y-1.5 ${
-                  isTaskList ? 'list-none pl-0' : 'list-disc pl-5 text-[#3A3B36] dark:text-[#D4D1C7]'
+                  isTaskList ? 'list-none pl-0' : 'list-disc pl-5 text-sthira-text'
                 }`}
               >
                 {children}
@@ -483,7 +492,7 @@ export const RichDocumentRenderer: React.FC<RichDocumentRendererProps> = ({
             );
           },
           ol: ({ children }) => (
-            <ol className="list-decimal pl-5 my-3 space-y-1.5 text-[#3A3B36] dark:text-[#D4D1C7]">
+            <ol className="list-decimal pl-5 my-3 space-y-1.5 text-sthira-text">
               {children}
             </ol>
           ),
@@ -510,20 +519,20 @@ export const RichDocumentRenderer: React.FC<RichDocumentRendererProps> = ({
               return (
                 <li
                   data-testid="interactive-task-item"
-                  className="flex items-start gap-2.5 py-1 px-2 -mx-2 rounded-lg hover:bg-[#FAF8F3] dark:hover:bg-[#20221D] transition-colors group"
+                  className="flex items-start gap-2.5 py-1 px-2 -mx-2 rounded-lg hover:bg-sthira-canvas transition-colors group"
                 >
                   <input
                     type="checkbox"
                     aria-label={extractText(labelNode).trim() || 'Task'}
                     checked={checked}
                     onChange={() => handleToggleTask(stringContent, checked)}
-                    className="mt-1 h-4 w-4 rounded border-[#C8C5BC] dark:border-[#423F3A] text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
+                    className="mt-1 h-4 w-4 rounded border-sthira-border-strong text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
                   />
                   <div
                     className={`flex-1 text-xs sm:text-sm leading-relaxed ${
                       checked
-                        ? 'line-through text-[#8C8A82] dark:text-[#7A7870]'
-                        : 'text-[#1E201C] dark:text-[#EDEAE2]'
+                        ? 'line-through text-sthira-text-muted'
+                        : 'text-sthira-text'
                     }`}
                   >
                     {labelNode}
@@ -532,7 +541,7 @@ export const RichDocumentRenderer: React.FC<RichDocumentRendererProps> = ({
               );
             }
 
-            return <li className="text-xs sm:text-sm leading-relaxed text-[#3A3B36] dark:text-[#D4D1C7]">{children}</li>;
+            return <li className="text-xs sm:text-sm leading-relaxed text-sthira-text">{children}</li>;
           },
 
           // -----------------------------------------------------------------
@@ -558,7 +567,7 @@ export const RichDocumentRenderer: React.FC<RichDocumentRendererProps> = ({
                         Architectural Decision
                       </span>
                     </div>
-                    <div className="text-xs sm:text-sm text-[#1E201C] dark:text-[#EDEAE2] font-medium leading-relaxed italic">
+                    <div className="text-xs sm:text-sm text-sthira-text font-medium leading-relaxed italic">
                       {children}
                     </div>
                   </div>
@@ -580,7 +589,7 @@ export const RichDocumentRenderer: React.FC<RichDocumentRendererProps> = ({
             }
 
             return (
-              <blockquote className="my-4 pl-4 border-l-3 border-[#8C8A82] dark:border-[#6E6D66] bg-[#FAF8F3]/60 dark:bg-[#1E201C]/60 py-2 pr-3 rounded-r-xl italic text-xs sm:text-sm text-[#3A3B36] dark:text-[#D4D1C7]">
+              <blockquote className="my-4 pl-4 border-l-3 border-sthira-border-strong bg-sthira-canvas/60 py-2 pr-3 rounded-r-xl italic text-xs sm:text-sm text-sthira-text">
                 {children}
               </blockquote>
             );
@@ -624,7 +633,7 @@ export const RichDocumentRenderer: React.FC<RichDocumentRendererProps> = ({
             if (!codeClass && !rawCode.includes('\n')) {
               return (
                 <code
-                  className="px-1.5 py-0.5 rounded-md bg-[#EFECE4] dark:bg-[#252820] text-[#7A5A2B] dark:text-[#E8C280] font-mono text-[11px] font-semibold"
+                  className="px-1.5 py-0.5 rounded-md bg-sthira-surface-muted text-sthira-primary font-mono text-[11px] font-semibold"
                   {...props}
                 >
                   {children}
@@ -634,12 +643,12 @@ export const RichDocumentRenderer: React.FC<RichDocumentRendererProps> = ({
 
             // Multi-line code block
             return (
-              <div className="my-4 rounded-xl overflow-hidden border border-[#E8E5DC] dark:border-[#2C2E27] shadow-2xs not-prose">
-                <div className="flex items-center justify-between px-3.5 py-1.5 bg-[#20221D] text-[#8C8A82] text-[10px] font-mono border-b border-[#2C2E27]">
+              <div className="my-4 rounded-xl overflow-hidden border border-sthira-border shadow-2xs not-prose">
+                <div className="flex items-center justify-between px-3.5 py-1.5 bg-sthira-surface-muted text-sthira-text-muted text-[10px] font-mono border-b border-sthira-border">
                   <span>{lang || 'code'}</span>
                   <CodeIcon className="w-3 h-3" />
                 </div>
-                <pre className="p-4 bg-[#141512] text-[#EDEAE2] font-mono text-xs overflow-x-auto leading-relaxed m-0">
+                <pre className="p-4 bg-sthira-canvas text-sthira-text font-mono text-xs overflow-x-auto leading-relaxed m-0">
                   <code>{children}</code>
                 </pre>
               </div>
@@ -649,7 +658,7 @@ export const RichDocumentRenderer: React.FC<RichDocumentRendererProps> = ({
           // -----------------------------------------------------------------
           // Horizontal Rules & Inline Formatting
           // -----------------------------------------------------------------
-          hr: () => <hr className="my-6 border-t border-[#E8E5DC] dark:border-[#2C2E27]" />,
+          hr: () => <hr className="my-6 border-t border-sthira-border" />,
           a: ({ href, children }) => {
             const entity = parseEntityHref(href);
             if (entity && onOpenEntity) return <button type="button" className="connection-inline-link" onClick={() => onOpenEntity(entity)}>{children}</button>;
@@ -691,10 +700,10 @@ export const RichDocumentRenderer: React.FC<RichDocumentRendererProps> = ({
             );
           },
           strong: ({ children }) => (
-            <strong className="font-bold text-[#1E201C] dark:text-[#EDEAE2]">{children}</strong>
+            <strong className="font-bold text-sthira-text">{children}</strong>
           ),
           em: ({ children }) => (
-            <em className="italic text-[#3A3B36] dark:text-[#D4D1C7]">{children}</em>
+            <em className="italic text-sthira-text">{children}</em>
           ),
         }}
       >

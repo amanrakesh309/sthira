@@ -627,19 +627,13 @@
   width: 40px;
   height: 40px;
   border-radius: var(--sthira-radius-md);
-  background-color: #FFF8EE;
-  border: 1px solid #F3E5D0;
+  background-color: var(--sthira-surface-muted);
+  border: 1px solid var(--sthira-border);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 18px;
   flex-shrink: 0;
-}
-
-html.dark .settings-provider-avatar,
-html[data-theme="dark"] .settings-provider-avatar {
-  background-color: #26241D;
-  border-color: #3D382B;
 }
 
 .settings-provider-name-row {
@@ -868,7 +862,7 @@ html[data-theme="dark"] .settings-conn-badge.connected {
   width: 6px;
   height: 6px;
   border-radius: 9999px;
-  background-color: #FFFFFF;
+  background-color: var(--sthira-on-primary);
 }
 
 .settings-model-meta {
@@ -991,9 +985,9 @@ html[data-theme="dark"] .settings-conn-badge.connected {
 }
 
 .settings-chip.slate {
-  background-color: #F1F3F5;
-  color: #495057;
-  border: 1px solid #E9ECEF;
+  background-color: var(--sthira-surface-muted);
+  color: var(--sthira-text-muted);
+  border: 1px solid var(--sthira-border);
 }
 
 html.dark .settings-chip.amber,
@@ -1015,13 +1009,6 @@ html[data-theme="dark"] .settings-chip.peach {
   background-color: #2E1B17;
   color: #F89B86;
   border-color: #4F2820;
-}
-
-html.dark .settings-chip.slate,
-html[data-theme="dark"] .settings-chip.slate {
-  background-color: #202224;
-  color: #C1C6CC;
-  border-color: #383B3E;
 }
 
 .settings-chip.default-badge {
@@ -1060,8 +1047,14 @@ html[data-theme="dark"] .settings-chip.slate {
   box-shadow: 0 1px 3px rgba(73, 88, 61, 0.25);
 }
 
-.settings-btn-primary:hover {
+.settings-btn-primary:hover:not(:disabled) {
   background-color: var(--sthira-primary-hover);
+}
+.settings-btn-primary:disabled,
+.settings-btn-secondary:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+  box-shadow: none;
 }
 
 /* Resume configuration shares the workflow page's restrained controls. */
@@ -1174,7 +1167,7 @@ html[data-theme="dark"] .settings-chip.slate {
 .ai-model-summary .settings-radio-btn svg { position: relative; width: 12px; height: 12px; }
 .ai-connection > .ai-section-heading { align-items: center; }
 .ai-model .default-badge { font-size: 12px; padding: 3px 10px; }
-.ai-empty-state::before { content: ''; position: absolute; z-index: -1; pointer-events: none; width: 48%; height: 100%; right: -16px; bottom: -32px; background: url('../assets/landscape-watercolor.webp') right bottom / contain no-repeat; opacity: .5; filter: var(--sthira-art-filter); mix-blend-mode: var(--sthira-art-blend); }
+.ai-empty-state::before { content: ''; position: absolute; z-index: -1; pointer-events: none; width: 48%; height: 100%; right: -16px; bottom: -32px; background: var(--sthira-landscape-art) right bottom / contain no-repeat; opacity: .5; filter: var(--sthira-art-filter); mix-blend-mode: var(--sthira-art-blend); }
 .ai-empty-state > :is(h4,p) { max-width: min(54ch, 62%); }
 .ai-models-page .ai-empty-state h4 { font-family: var(--sthira-font-editorial); font-size: 26px; font-weight: 600; letter-spacing: -.025em; }
 .ai-empty-state .ai-empty-icon { width: 48px; height: 48px; border-radius: 14px; color: var(--sthira-primary); background: var(--sthira-primary-tint); }

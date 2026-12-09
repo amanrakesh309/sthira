@@ -1,22 +1,22 @@
 # Optional web-search providers
 
-**Proposal for owner approval. No provider adapter, migration or Research behavior change is implemented by this document.** The owner approved a separate throwaway appearance preview; that approval does not approve this design. The technical choices below are recommendations for the first increment.
+**Owner-approved implementation contract.** Approval covers optional Keenable and Ollama search, reviewed setup and the bounded Research request behavior below. Source implementation and design approval do not establish native, live-provider or research-quality acceptance.
 
-The [product contract](../policies/product.md), [credential contract](provider-credentials.md) and [verification policy](../policies/verification.md) remain authoritative. Implementation should update the relevant permanent policy only after the owner approves the changed behavior.
+The [product contract](../policies/product.md), [credential contract](provider-credentials.md) and [verification policy](../policies/verification.md) remain authoritative. The permanent product policy records the approved behavior. Fresh execution evidence and outstanding acceptance remain separate.
 
 ## Intent and current behavior
 
 Make web research easier to configure with the providers used by Ollama and Rapid, while keeping model inference, search access and owner permission separate. A locally running model does not make hosted search local or unlimited.
 
-Sthira already supports DuckDuckGo HTML, SearXNG, Brave and Tavily. Its fresh-vault primary is DuckDuckGo; an existing nonempty provider catalogue is not reseeded. Static inspection found no Sthira search quota. DuckDuckGo can return upstream throttling or anti-bot challenges. The current Research loop can amplify requests: it accepts every nonempty model-planned query, then searches the raw inquiry again when no results were accumulated.
+Sthira already supports DuckDuckGo HTML, SearXNG, Brave and Tavily. Its fresh-vault primary is DuckDuckGo; an existing nonempty provider catalogue is not reseeded. Static inspection found no Sthira search quota. DuckDuckGo can return upstream throttling or anti-bot challenges. Before this increment, the Research loop could amplify requests by accepting every nonempty model-planned query and searching the raw inquiry again when no results were accumulated. The approved request discipline below bounds that behavior.
 
 Rapid Desktop 1.1.6 source defaults to Keenable and describes DuckDuckGo as a throttled backstop. This identifies a provider difference; it does not establish which provider the owner's installed Rapid app selected. Ollama documents a hosted search API requiring a free account and API key. Both services impose limits; neither should be presented as unlimited.
 
 ## Approaches
 
-| Approach | Trade-off | Recommendation |
+| Approach | Trade-off | Decision |
 | --- | --- | --- |
-| Add direct Keenable and Ollama search adapters to Sthira's common provider interface | Reuses Research/Agent permission, fetching, evidence and review paths; needs catalogue and credential compatibility work. | Use for this increment. |
+| Add direct Keenable and Ollama search adapters to Sthira's common provider interface | Reuses Research/Agent permission, fetching, evidence and review paths; needs catalogue and credential compatibility work. | Approved for this increment. |
 | Depend on another desktop app's built-in tool orchestration | Couples research to that app's inference/tool loop; Rapid's published API does not document a standalone search endpoint. | Do not depend on it. |
 | Owner-operated SearXNG only | Already supported and configurable, but requires operating a service and still faces upstream engine limits. | Retain as an alternative. |
 
@@ -33,7 +33,7 @@ Use the existing 12-second request deadline, cancellation path and requested res
 
 Normalize provider responses to the existing title, URL and snippet representation. Ollama `content` and Keenable `snippet`/`description` are discovery snippets, not proof of a complete page read. Keenable's `acquired_at` is a crawl/acquisition time, not a publisher date. Validate response shape and safe result URLs before fetching; valid empty results stay distinct from malformed responses.
 
-Use Sthira's existing guarded article fetcher, destination/DNS/redirect checks, size limits, exact quote verification and numbered citations. This proposal does not introduce Ollama/Keenable fetch APIs, alter URL-cache freshness, add query caching or treat a cached article as newly fetched. Preserve fetched-at/cache provenance.
+Use Sthira's existing guarded article fetcher, destination/DNS/redirect checks, size limits, exact quote verification and numbered citations. This increment does not introduce Ollama/Keenable fetch APIs, alter URL-cache freshness, add query caching or treat a cached article as newly fetched. Preserve fetched-at/cache provenance.
 
 ## Exact setup and preservation
 
@@ -61,9 +61,9 @@ Keep Ollama keys exclusively in the existing native credential store, bound to v
 
 Keenable's public service receives queries, result information and connection metadata under its published data policy. Link that policy beside setup and disclose that keyless access is cloud search. Do not imply local-only processing, anonymous requests or a fixed retention guarantee. Ollama account/model privacy claims must not be repurposed as an unverified search-specific guarantee.
 
-## Research request discipline requiring approval
+## Approved Research request discipline
 
-These are explicit proposed changes to existing Research behavior, including Agent Research's shared engine path. Approval of an isolated adapter alone does not authorize them.
+The owner explicitly approved these changes to existing Research behavior, including Agent Research's shared engine path. They remain constrained by the existing web grant, source scope and proposal review rules.
 
 1. Normalize whitespace and compare query keys without case differences; preserve the first query's order/text. Drop empty and duplicate queries. Accept at most three unique planned queries, regardless of model output length.
 2. Set a maximum of three actual search calls per research invocation, including any raw-inquiry fallback. The current raw-inquiry fallback may run only after zero results, when no terminal error occurred, it has not already been searched and a call remains in that budget. There is no reserved fourth call. This bounds provider use without relying on model compliance.
@@ -77,7 +77,7 @@ New run details identify the actual selected search provider, attempted query co
 
 ## Data and compatibility
 
-The current `search_providers.provider_type` SQL CHECK accepts only the existing types. Add an idempotent, transactional migration that extends it for the two new types while preserving every row, identity, endpoint, timestamps, primary/enabled flags and opaque credential reference. Keep existing schema inventory/index/backup validation consistent; test fresh creation, upgrade, rollback/failure and reopen. Do not rebuild the table by reseeding defaults.
+The earlier `search_providers.provider_type` SQL CHECK accepted only the existing types. Add an idempotent, transactional migration that extends it for the two new types while preserving every row, identity, endpoint, timestamps, primary/enabled flags and opaque credential reference. Keep existing schema inventory/index/backup validation consistent; test fresh creation, upgrade, rollback/failure and reopen. Do not rebuild the table by reseeding defaults.
 
 Update strict personal-backup export/import domain validation and supported historical inventory mappings for the new types. New backups must retain provider configuration without exporting secrets; restored vaults require reconnecting path-bound credentials. Unsupported types fail clearly rather than becoming DuckDuckGo. Do not silently reinterpret an Ollama model connection as an Ollama search account. Older binaries are not promised to consume new provider types; document that compatibility boundary.
 
@@ -102,4 +102,4 @@ Documentation/source inspection and a standalone public Keenable HTTP 200 probe 
 - [Keenable keyless access](https://docs.keenable.ai/guides/keyless-access), [rate limits](https://docs.keenable.ai/rate-limits) and [data/privacy policy](https://docs.keenable.ai/data-privacy).
 - [SearXNG search API](https://docs.searxng.org/dev/search_api.html) and [upstream/limiter context](https://docs.searxng.org/admin/searx.limiter.html).
 
-The builder may settle internal names, parser organization and backwards-compatible optional diagnostic fields. The external setup, privacy disclosures, request bound, permission boundaries, preservation rules and acceptance layers above are the proposed product contract.
+The builder may settle internal names, parser organization and backwards-compatible optional diagnostic fields. The external setup, privacy disclosures, request bound, permission boundaries, preservation rules and acceptance layers above are the approved product contract.

@@ -83,7 +83,7 @@ export const TemplateSelectorPopover: React.FC<TemplateSelectorPopoverProps> = (
             }
           : undefined
       }
-      className="sthira-motion-popover absolute z-50 w-88 bg-white dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-xl shadow-2xl p-4 text-xs font-sans text-[#1E201C] dark:text-[#EDEAE2]"
+      className="sthira-motion-popover absolute z-50 w-88 bg-sthira-surface border border-sthira-border rounded-xl shadow-2xl p-4 text-xs font-sans text-sthira-text"
     >
       {/* Header */}
       <div className="flex items-center justify-between">
@@ -91,7 +91,7 @@ export const TemplateSelectorPopover: React.FC<TemplateSelectorPopoverProps> = (
           <span className="text-base shrink-0">{objectType.icon || '📄'}</span>
           <div className="min-w-0">
             <div className="font-bold text-xs truncate">New {objectType.display_name}</div>
-            <div className="text-[10px] text-[#8C8A82] dark:text-[#6E6D66]">
+            <div className="text-[10px] text-sthira-text-muted">
               Choose a starting template
             </div>
           </div>
@@ -100,7 +100,7 @@ export const TemplateSelectorPopover: React.FC<TemplateSelectorPopoverProps> = (
           type="button"
           data-testid="btn-close-template-selector"
           onClick={onClose}
-          className="p-1 rounded-md text-[#8C8A82] dark:text-[#6E6D66] hover:bg-[#EFECE4] dark:hover:bg-[#252820] transition-colors cursor-pointer"
+          className="p-1 rounded-md text-sthira-text-muted hover:bg-sthira-surface-muted transition-colors cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
         </button>
@@ -109,7 +109,7 @@ export const TemplateSelectorPopover: React.FC<TemplateSelectorPopoverProps> = (
       {/* Template Options */}
       <div className="mt-3 space-y-1.5">
         {isLoading ? (
-          <div className="text-[11px] text-[#8C8A82] dark:text-[#6E6D66] italic py-2">
+          <div className="text-[11px] text-sthira-text-muted italic py-2">
             Loading templates...
           </div>
         ) : (
@@ -119,17 +119,17 @@ export const TemplateSelectorPopover: React.FC<TemplateSelectorPopoverProps> = (
                 type="button"
                 data-testid="template-option-default"
                 onClick={() => onSelect(defaultTemplate.id)}
-                className="w-full text-left px-2.5 py-2 rounded-lg border border-[#E8E5DC] dark:border-[#2C2E27] hover:bg-[#FAF8F3] dark:hover:bg-[#22241F] transition-colors cursor-pointer flex items-start gap-2"
+                className="w-full text-left px-2.5 py-2 rounded-lg border border-sthira-border hover:bg-sthira-canvas transition-colors cursor-pointer flex items-start gap-2"
               >
-                <FileText className="w-3.5 h-3.5 mt-0.5 text-[#282C25] dark:text-[#EDEAE2] shrink-0" />
+                <FileText className="w-3.5 h-3.5 mt-0.5 text-sthira-text shrink-0" />
                 <span className="min-w-0">
                   <span className="flex items-center gap-1.5">
                     <span className="font-semibold text-xs truncate">{defaultTemplate.name}</span>
-                    <span className="text-[9px] px-1 py-0.2 rounded bg-[#EFECE4] dark:bg-[#252820] text-[#6E6D66] dark:text-[#9E9C93] font-semibold uppercase">
+                    <span className="text-[9px] px-1 py-0.2 rounded bg-sthira-surface-muted text-sthira-text-muted font-semibold uppercase">
                       default
                     </span>
                   </span>
-                  <span className="block text-[10px] text-[#8C8A82] dark:text-[#6E6D66] truncate font-mono mt-0.5">
+                  <span className="block text-[10px] text-sthira-text-muted truncate font-mono mt-0.5">
                     {(defaultTemplate.body_template_md || '(empty body)').slice(0, 60)}
                   </span>
                 </span>
@@ -140,12 +140,12 @@ export const TemplateSelectorPopover: React.FC<TemplateSelectorPopoverProps> = (
               type="button"
               data-testid="template-option-blank"
               onClick={() => onSelect(null)}
-              className="w-full text-left px-2.5 py-2 rounded-lg border border-[#E8E5DC] dark:border-[#2C2E27] hover:bg-[#FAF8F3] dark:hover:bg-[#22241F] transition-colors cursor-pointer flex items-start gap-2"
+              className="w-full text-left px-2.5 py-2 rounded-lg border border-sthira-border hover:bg-sthira-canvas transition-colors cursor-pointer flex items-start gap-2"
             >
-              <Square className="w-3.5 h-3.5 mt-0.5 text-[#8C8A82] shrink-0" />
+              <Square className="w-3.5 h-3.5 mt-0.5 text-sthira-text-muted shrink-0" />
               <span className="min-w-0">
                 <span className="font-semibold text-xs block">Blank</span>
-                <span className="block text-[10px] text-[#8C8A82] dark:text-[#6E6D66]">
+                <span className="block text-[10px] text-sthira-text-muted">
                   Start with an empty title-only page.
                 </span>
               </span>
@@ -157,12 +157,12 @@ export const TemplateSelectorPopover: React.FC<TemplateSelectorPopoverProps> = (
                 type="button"
                 data-testid={`template-option-${t.id}`}
                 onClick={() => onSelect(t.id)}
-                className="w-full text-left px-2.5 py-2 rounded-lg border border-[#E8E5DC] dark:border-[#2C2E27] hover:bg-[#FAF8F3] dark:hover:bg-[#22241F] transition-colors cursor-pointer flex items-start gap-2"
+                className="w-full text-left px-2.5 py-2 rounded-lg border border-sthira-border hover:bg-sthira-canvas transition-colors cursor-pointer flex items-start gap-2"
               >
                 <span className="mt-0.5 shrink-0">{t.icon || '📄'}</span>
                 <span className="min-w-0">
                   <span className="font-semibold text-xs block truncate">{t.name}</span>
-                  <span className="block text-[10px] text-[#8C8A82] dark:text-[#6E6D66] truncate font-mono">
+                  <span className="block text-[10px] text-sthira-text-muted truncate font-mono">
                     {(t.body_template_md || '(empty body)').slice(0, 60)}
                   </span>
                 </span>
@@ -170,7 +170,7 @@ export const TemplateSelectorPopover: React.FC<TemplateSelectorPopoverProps> = (
             ))}
 
             {!defaultTemplate && (
-              <div className="inline-flex items-center gap-1.5 text-[10px] text-[#A09D94] dark:text-[#6E6D66] px-1 pt-1">
+              <div className="inline-flex items-center gap-1.5 text-[10px] text-sthira-text-muted px-1 pt-1">
                 <Sparkles className="w-3 h-3" />
                 No named templates yet — a bare skeleton will be used.
               </div>

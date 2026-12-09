@@ -386,7 +386,7 @@ CREATE INDEX IF NOT EXISTS idx_object_templates_type ON object_templates(object_
 CREATE TABLE IF NOT EXISTS search_providers (
     id TEXT PRIMARY KEY,                       -- 'searxng', 'brave', 'tavily', 'duckduckgo'
     display_name TEXT NOT NULL,
-    provider_type TEXT NOT NULL CHECK(provider_type IN ('searxng', 'brave', 'tavily', 'duckduckgo_scraper')),
+    provider_type TEXT NOT NULL CHECK(provider_type IN ('searxng', 'brave', 'tavily', 'duckduckgo_scraper', 'keenable_public', 'ollama_search')),
     endpoint_url TEXT NOT NULL,
     api_key TEXT,
     is_enabled INTEGER NOT NULL DEFAULT 1,

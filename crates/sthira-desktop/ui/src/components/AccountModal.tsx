@@ -254,23 +254,23 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, onS
 
   return (
     <div className="sthira-motion-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="sthira-motion-dialog w-full max-w-lg max-h-full bg-[#FFFFFF] dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-2xl shadow-2xl overflow-auto flex flex-col">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="sthira-motion-dialog w-full max-w-lg max-h-full bg-sthira-surface border border-sthira-border rounded-2xl shadow-2xl overflow-auto flex flex-col">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-[#ECE9E0] dark:border-[#2C2E27] flex items-center justify-between bg-[#FAF8F3] dark:bg-[#161714]">
+        <div className="px-6 py-4 border-b border-sthira-border flex items-center justify-between bg-sthira-canvas">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#EFECE4] dark:bg-[#252820] text-[#282C25] dark:text-[#EDEAE2] flex items-center justify-center font-bold text-sm">
+            <div className="w-8 h-8 rounded-xl bg-sthira-surface-muted text-sthira-text flex items-center justify-center font-bold text-sm">
               <User className="w-4 h-4" />
             </div>
             <div>
-              <h3 id={titleId} className="text-base font-bold text-[#1E201C] dark:text-[#EDEAE2]">Account &amp; devices</h3>
-              <p className="text-xs text-[#6E6D66] dark:text-[#9E9C93]">Optional sign-in for shared work</p>
+              <h3 id={titleId} className="text-base font-bold text-sthira-text">Account &amp; devices</h3>
+              <p className="text-xs text-sthira-text-muted">Optional sign-in for shared work</p>
             </div>
           </div>
           <button
             type="button"
             onClick={close}
             aria-label="Close"
-            className="p-1.5 rounded-lg text-[#6E6D66] dark:text-[#9E9C93] hover:text-[#1E201C] dark:hover:text-[#EDEAE2] hover:bg-[#EFECE4] dark:hover:bg-[#252820] transition-colors"
+            className="p-1.5 rounded-lg text-sthira-text-muted hover:text-sthira-text hover:bg-sthira-surface-muted transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -279,13 +279,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, onS
         {/* Content */}
         <div className="p-6 space-y-4 text-xs">
           {/* Identity Card */}
-          <div className="bg-[#FAF8F3] dark:bg-[#161714] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-xl p-4 flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-full bg-[#282C25] dark:bg-[#EDEAE2] text-white dark:text-[#121310] flex items-center justify-center font-bold text-base">
+          <div className="bg-sthira-canvas border border-sthira-border rounded-xl p-4 flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-full bg-sthira-primary text-sthira-on-primary flex items-center justify-center font-bold text-base">
               <User className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
-              <h4 className="font-bold text-sm text-[#1E201C] dark:text-[#EDEAE2]">Personal workspace</h4>
-              <p className="text-xs text-[#6E6D66] dark:text-[#9E9C93]">Stored on this device; no sign-in required</p>
+              <h4 className="font-bold text-sm text-sthira-text">Personal workspace</h4>
+              <p className="text-xs text-sthira-text-muted">Stored on this device; no sign-in required</p>
             </div>
           </div>
 
@@ -528,11 +528,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, onS
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 bg-[#FAF8F3] dark:bg-[#161714] border-t border-[#ECE9E0] dark:border-[#2C2E27] flex justify-end">
+        <div className="px-6 py-3.5 bg-sthira-canvas border-t border-sthira-border flex justify-end">
           <button
             type="button"
             onClick={close}
-            className="px-4 py-1.5 rounded-xl bg-[#282C25] dark:bg-[#EDEAE2] text-white dark:text-[#121310] font-medium hover:opacity-90 transition-opacity"
+            className="px-4 py-1.5 rounded-xl bg-sthira-primary text-sthira-on-primary font-medium hover:opacity-90 transition-opacity"
           >
             Done
           </button>

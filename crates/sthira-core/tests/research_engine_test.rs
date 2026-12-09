@@ -1390,6 +1390,18 @@ async fn test_research_engine_partial_query_failure_preserves_usable_results() {
     assert_eq!(result.external_sources_count, 1);
     assert_eq!(result.documents.len(), 1);
     assert_eq!(result.documents[0].url, NVME_URL);
+    assert_eq!(
+        *provider.calls.lock().unwrap(),
+        2,
+        "stop querying after the second call is rate limited"
+    );
+    let diagnostics = result.search_diagnostics.as_ref().unwrap();
+    assert_eq!(diagnostics.attempted_queries.len(), 2);
+    assert_eq!(
+        diagnostics.terminal_error,
+        Some(sthira_core::search::SearchErrorKind::RateLimited)
+    );
+    assert_eq!(diagnostics.skipped_query_count, 1);
 
     let lower_md = result.synthesized_markdown.to_lowercase();
     assert!(

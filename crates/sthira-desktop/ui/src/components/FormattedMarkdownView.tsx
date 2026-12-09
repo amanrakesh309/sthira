@@ -44,7 +44,7 @@ export function renderInlineMarkdown(text: string): React.ReactNode {
     const token = match[0];
     if (token.startsWith('**') && token.endsWith('**')) {
       parts.push(
-        <strong key={match.index} className="font-bold text-[#1E201C] dark:text-[#EDEAE2]">
+        <strong key={match.index} className="font-bold text-sthira-text">
           {token.slice(2, -2)}
         </strong>
       );
@@ -52,14 +52,14 @@ export function renderInlineMarkdown(text: string): React.ReactNode {
       parts.push(
         <code
           key={match.index}
-          className="px-1.5 py-0.5 rounded bg-[#EFECE4] dark:bg-[#252820] text-[#7A5A2B] dark:text-[#E8C280] font-mono text-[11px]"
+          className="px-1.5 py-0.5 rounded bg-sthira-surface-muted text-sthira-primary font-mono text-[11px]"
         >
           {token.slice(1, -1)}
         </code>
       );
     } else if (token.startsWith('*') && token.endsWith('*')) {
       parts.push(
-        <em key={match.index} className="italic text-[#3A3B36] dark:text-[#D4D1C7]">
+        <em key={match.index} className="italic text-sthira-text">
           {token.slice(1, -1)}
         </em>
       );
@@ -72,7 +72,7 @@ export function renderInlineMarkdown(text: string): React.ReactNode {
             href={linkMatch[2]}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[#2F5933] dark:text-[#88D080] underline underline-offset-2 hover:opacity-80 transition-opacity"
+            className="text-sthira-primary underline underline-offset-2 hover:opacity-80 transition-opacity"
           >
             {linkMatch[1]}
           </a>
@@ -100,7 +100,7 @@ export const FormattedMarkdownView: React.FC<FormattedMarkdownViewProps> = ({
 }) => {
   if (!content || !content.trim()) {
     return (
-      <div className="text-[#8C8A82] dark:text-[#6E6D66] italic text-xs py-4 text-center">
+      <div className="text-sthira-text-muted italic text-xs py-4 text-center">
         No content available.
       </div>
     );
@@ -172,7 +172,7 @@ export const FormattedMarkdownView: React.FC<FormattedMarkdownViewProps> = ({
       elements.push(
         <pre
           key={key}
-          className="p-3.5 rounded-xl bg-[#282C25] dark:bg-[#121310] text-[#ECE9E0] dark:text-[#D4D1C7] border border-transparent dark:border-[#2C2E27] font-mono text-xs overflow-x-auto my-3 shadow-2xs leading-relaxed"
+          className="p-3.5 rounded-xl bg-sthira-surface-muted text-sthira-text border border-sthira-border font-mono text-xs overflow-x-auto my-3 shadow-2xs leading-relaxed"
         >
           <code>{codeBuffer.join('\n')}</code>
         </pre>
@@ -188,24 +188,24 @@ export const FormattedMarkdownView: React.FC<FormattedMarkdownViewProps> = ({
       if (filtered.length > 0) {
         const [headerRow, ...bodyRows] = filtered;
         elements.push(
-          <div key={key} className="my-3 border border-[#E8E5DC] dark:border-[#2C2E27] rounded-xl overflow-hidden shadow-2xs">
+          <div key={key} className="my-3 border border-sthira-border rounded-xl overflow-hidden shadow-2xs">
             <table className="w-full text-left text-xs border-collapse">
               {headerRow && (
-                <thead className="bg-[#FAF8F3] dark:bg-[#161714] border-b border-[#E8E5DC] dark:border-[#2C2E27]">
+                <thead className="bg-sthira-canvas border-b border-sthira-border">
                   <tr>
                     {headerRow.map((cell, cIdx) => (
-                      <th key={cIdx} className="px-3.5 py-2 font-bold text-[#1E201C] dark:text-[#EDEAE2]">
+                      <th key={cIdx} className="px-3.5 py-2 font-bold text-sthira-text">
                         {renderInlineMarkdown(cell)}
                       </th>
                     ))}
                   </tr>
                 </thead>
               )}
-              <tbody className="divide-y divide-[#ECE9E0] dark:divide-[#262822] bg-white dark:bg-[#1C1D19]">
+              <tbody className="divide-y divide-sthira-border bg-sthira-surface">
                 {bodyRows.map((r, rIdx) => (
-                  <tr key={rIdx} className="hover:bg-[#FAF9F6] dark:hover:bg-[#22241F] transition-colors">
+                  <tr key={rIdx} className="hover:bg-sthira-surface-raised transition-colors">
                     {r.map((cell, cIdx) => (
-                      <td key={cIdx} className="px-3.5 py-2 text-[#3A3B36] dark:text-[#D4D1C7] leading-relaxed">
+                      <td key={cIdx} className="px-3.5 py-2 text-sthira-text leading-relaxed">
                         {renderInlineMarkdown(cell)}
                       </td>
                     ))}
@@ -262,7 +262,7 @@ export const FormattedMarkdownView: React.FC<FormattedMarkdownViewProps> = ({
     // Horizontal Rule
     if (trimmed === '---' || trimmed === '***' || trimmed === '___') {
       elements.push(
-        <hr key={i} className="my-4 border-t border-[#E8E5DC] dark:border-[#2C2E27]" />
+        <hr key={i} className="my-4 border-t border-sthira-border" />
       );
       continue;
     }
@@ -270,7 +270,7 @@ export const FormattedMarkdownView: React.FC<FormattedMarkdownViewProps> = ({
     // Headings (H1, H2, H3, H4) or unhashed Phase/Step headings
     if (line.startsWith('# ')) {
       elements.push(
-        <h1 key={i} className="text-xl sm:text-2xl font-bold tracking-tight text-[#1E201C] dark:text-[#EDEAE2] mt-4 mb-2">
+        <h1 key={i} className="text-xl sm:text-2xl font-bold tracking-tight text-sthira-text mt-4 mb-2">
           {renderInlineMarkdown(line.replace(/^#\s*/, ''))}
         </h1>
       );
@@ -280,8 +280,8 @@ export const FormattedMarkdownView: React.FC<FormattedMarkdownViewProps> = ({
     if (line.startsWith('## ') || /^Phase\s+\d+:/i.test(trimmed) || /^Step\s+\d+:/i.test(trimmed)) {
       const headingText = line.startsWith('## ') ? line.replace(/^##\s*/, '') : trimmed;
       elements.push(
-        <h2 key={i} className="text-base sm:text-lg font-bold tracking-tight text-[#1E201C] dark:text-[#EDEAE2] mt-3.5 mb-1.5 flex items-center gap-2">
-          <span className="w-1.5 h-3.5 rounded-full bg-[#282C25] dark:bg-[#EDEAE2]" />
+        <h2 key={i} className="text-base sm:text-lg font-bold tracking-tight text-sthira-text mt-3.5 mb-1.5 flex items-center gap-2">
+          <span className="w-1.5 h-3.5 rounded-full bg-sthira-primary" />
           <span>{renderInlineMarkdown(headingText)}</span>
         </h2>
       );
@@ -290,7 +290,7 @@ export const FormattedMarkdownView: React.FC<FormattedMarkdownViewProps> = ({
 
     if (line.startsWith('### ')) {
       elements.push(
-        <h3 key={i} className="text-sm sm:text-base font-semibold text-[#1E201C] dark:text-[#EDEAE2] mt-3 mb-1">
+        <h3 key={i} className="text-sm sm:text-base font-semibold text-sthira-text mt-3 mb-1">
           {renderInlineMarkdown(line.replace(/^###\s*/, ''))}
         </h3>
       );
@@ -299,7 +299,7 @@ export const FormattedMarkdownView: React.FC<FormattedMarkdownViewProps> = ({
 
     if (line.startsWith('#### ')) {
       elements.push(
-        <h4 key={i} className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-[#66645D] dark:text-[#9E9C93] mt-2 mb-1">
+        <h4 key={i} className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-sthira-text-muted mt-2 mb-1">
           {renderInlineMarkdown(line.replace(/^####\s*/, ''))}
         </h4>
       );
@@ -319,11 +319,11 @@ export const FormattedMarkdownView: React.FC<FormattedMarkdownViewProps> = ({
             aria-label={text}
             disabled={!onToggleCheckbox}
             onChange={() => onToggleCheckbox?.(i)}
-            className="mt-0.5 w-3.5 h-3.5 rounded border-[#CCDCCC] dark:border-[#3E4237] text-[#282C25] dark:text-[#EDEAE2] focus:ring-0 enabled:cursor-pointer disabled:cursor-default"
+            className="mt-0.5 w-3.5 h-3.5 rounded border-sthira-border-strong text-sthira-text focus:ring-0 enabled:cursor-pointer disabled:cursor-default"
           />
           <span
             className={`text-xs leading-relaxed ${
-              isChecked ? 'line-through text-[#8C8A82] dark:text-[#6E6D66]' : 'text-[#1E201C] dark:text-[#EDEAE2]'
+              isChecked ? 'line-through text-sthira-text-muted' : 'text-sthira-text'
             }`}
           >
             {renderInlineMarkdown(text)}
@@ -338,10 +338,10 @@ export const FormattedMarkdownView: React.FC<FormattedMarkdownViewProps> = ({
     if (numMatch) {
       elements.push(
         <div key={i} className="flex items-start gap-2 py-0.5 ml-2">
-          <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#EFECE4] dark:bg-[#252820] text-[10px] font-bold text-[#66645D] dark:text-[#9E9C93] shrink-0 mt-0.5">
+          <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-sthira-surface-muted text-[10px] font-bold text-sthira-text-muted shrink-0 mt-0.5">
             {numMatch[1]}
           </span>
-          <span className="text-xs text-[#1E201C] dark:text-[#EDEAE2] leading-relaxed">
+          <span className="text-xs text-sthira-text leading-relaxed">
             {renderInlineMarkdown(numMatch[2])}
           </span>
         </div>
@@ -354,8 +354,8 @@ export const FormattedMarkdownView: React.FC<FormattedMarkdownViewProps> = ({
       const text = trimmed.replace(/^[-*•]\s*/, '');
       elements.push(
         <div key={i} className="flex items-start gap-2 py-0.5 ml-2">
-          <span className="text-[#7A7870] dark:text-[#9E9C93] font-bold">•</span>
-          <span className="text-xs text-[#1E201C] dark:text-[#EDEAE2] leading-relaxed">
+          <span className="text-sthira-text-muted font-bold">•</span>
+          <span className="text-xs text-sthira-text leading-relaxed">
             {renderInlineMarkdown(text)}
           </span>
         </div>
@@ -371,7 +371,7 @@ export const FormattedMarkdownView: React.FC<FormattedMarkdownViewProps> = ({
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
             <span>Decision / Trade-off</span>
           </div>
-          <div className="font-semibold text-[#1E201C] dark:text-[#EDEAE2] text-xs leading-relaxed">
+          <div className="font-semibold text-sthira-text text-xs leading-relaxed">
             {renderInlineMarkdown(trimmed.replace(/^>\s*\*\*Decision:\*\*\s*/i, ''))}
           </div>
         </div>
@@ -387,7 +387,7 @@ export const FormattedMarkdownView: React.FC<FormattedMarkdownViewProps> = ({
             <HelpCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
             <span>Open Question</span>
           </div>
-          <div className="font-medium text-[#1E201C] dark:text-[#EDEAE2] text-xs">
+          <div className="font-medium text-sthira-text text-xs">
             {renderInlineMarkdown(trimmed.replace(/^>\s*\*\*Open Question:\*\*\s*/, ''))}
           </div>
         </div>
@@ -398,7 +398,7 @@ export const FormattedMarkdownView: React.FC<FormattedMarkdownViewProps> = ({
     // Callout Note
     if (trimmed.startsWith('> [!NOTE]')) {
       elements.push(
-        <div key={i} className="my-2.5 p-2.5 rounded-xl bg-[#FAF8F3] dark:bg-[#1C1D19] border-l-4 border-[#282C25] dark:border-[#EDEAE2] text-xs text-[#282C25] dark:text-[#EDEAE2]">
+        <div key={i} className="my-2.5 p-2.5 rounded-xl bg-sthira-canvas border-l-4 border-sthira-primary text-xs text-sthira-text">
           <div className="font-bold text-[10px] uppercase tracking-wider mb-1 flex items-center gap-1">
             <Info className="w-3.5 h-3.5" />
             <span>Note</span>
@@ -411,7 +411,7 @@ export const FormattedMarkdownView: React.FC<FormattedMarkdownViewProps> = ({
     // Blockquote
     if (trimmed.startsWith('> ')) {
       elements.push(
-        <blockquote key={i} className="border-l-2 border-[#D8D4C8] dark:border-[#3A3D34] pl-3 py-1 my-1 text-xs text-[#6E6D66] dark:text-[#9E9C93] italic">
+        <blockquote key={i} className="border-l-2 border-sthira-border-strong pl-3 py-1 my-1 text-xs text-sthira-text-muted italic">
           {renderInlineMarkdown(trimmed.replace(/^>\s*/, ''))}
         </blockquote>
       );
@@ -426,7 +426,7 @@ export const FormattedMarkdownView: React.FC<FormattedMarkdownViewProps> = ({
 
     // Standard paragraph with rich inline formatting
     elements.push(
-      <p key={i} className="text-xs leading-relaxed text-[#1E201C] dark:text-[#EDEAE2] my-1">
+      <p key={i} className="text-xs leading-relaxed text-sthira-text my-1">
         {renderInlineMarkdown(line)}
       </p>
     );

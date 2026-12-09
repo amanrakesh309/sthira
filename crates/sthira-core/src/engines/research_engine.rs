@@ -71,6 +71,16 @@ pub struct WebResearchResult {
     /// Search provider actually used, if any network search was attempted.
     #[serde(default)]
     pub search_provider: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search_diagnostics: Option<SearchDiagnostics>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SearchDiagnostics {
+    pub attempted_queries: Vec<String>,
+    pub skipped_query_count: usize,
+    pub terminal_error: Option<crate::search::SearchErrorKind>,
+    pub retry_after_seconds: Option<u64>,
 }
 
 fn default_search_status() -> String {
@@ -307,36 +317,54 @@ pub fn domain_favicon_url(domain: &str) -> String {
     format!("https://www.google.com/s2/favicons?domain={}&sz=32", domain)
 }
 
-pub async fn generate_search_queries(engine: &Engine, inquiry: &str) -> Vec<String> {
+const MAX_SEARCH_QUERIES: usize = 3;
+
+fn query_key(query: &str) -> String {
+    query
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+fn bounded_search_queries(queries: Vec<String>) -> (Vec<String>, usize) {
+    let original_count = queries.len();
+    let mut seen = std::collections::HashSet::new();
+    let accepted = queries
+        .into_iter()
+        .filter_map(|query| {
+            let normalized = query.split_whitespace().collect::<Vec<_>>().join(" ");
+            (!normalized.is_empty() && seen.insert(query_key(&normalized))).then_some(normalized)
+        })
+        .take(MAX_SEARCH_QUERIES)
+        .collect::<Vec<_>>();
+    let skipped = original_count.saturating_sub(accepted.len());
+    (accepted, skipped)
+}
+async fn planned_search_queries(engine: &Engine, inquiry: &str) -> (Vec<String>, usize) {
     let schema = schemars::schema_for!(KeywordExtractionOutput);
     let schema_val = serde_json::to_value(&schema).unwrap_or_default();
-    let system_prompt = "You are a research query planner. Generate 2 to 3 distinct, high-precision search engine queries to investigate the given user inquiry. Output strictly JSON.";
+    let system_prompt="You are a research query planner. Generate 2 to 3 distinct, high-precision search engine queries to investigate the given user inquiry. Output strictly JSON.";
     let user_prompt = format!("Inquiry: {}\nGenerate 2-3 search queries:", inquiry);
-
-    if let Ok(json_str) = engine
+    if let Ok(json) = engine
         .model()
         .generate_json(&schema_val, system_prompt, &user_prompt)
         .await
     {
-        if let Ok(output) = serde_json::from_str::<KeywordExtractionOutput>(&json_str) {
-            let filtered: Vec<String> = output
-                .queries
-                .into_iter()
-                .map(|q| q.trim().to_string())
-                .filter(|q| !q.is_empty())
-                .collect();
-            if !filtered.is_empty() {
-                return filtered;
+        if let Ok(output) = serde_json::from_str::<KeywordExtractionOutput>(&json) {
+            let (queries, skipped) = bounded_search_queries(output.queries);
+            if !queries.is_empty() {
+                return (queries, skipped);
             }
         }
     }
-
-    // Deterministic fallback queries
-    vec![
-        inquiry.trim().to_string(),
+    bounded_search_queries(vec![
+        inquiry.trim().into(),
         format!("{} overview", inquiry.trim()),
         format!("{} technical specifications", inquiry.trim()),
-    ]
+    ])
+}
+pub async fn generate_search_queries(engine: &Engine, inquiry: &str) -> Vec<String> {
+    planned_search_queries(engine, inquiry).await.0
 }
 
 pub async fn execute_multi_query_research(
@@ -399,10 +427,16 @@ fn format_partial_search_warning(
             seen_reasons.push(label);
         }
     }
+    let retry_guidance = search_errors
+        .iter()
+        .filter_map(|error| error.retry_after_seconds)
+        .max()
+        .map(|seconds| format!(" Retry after {seconds} seconds; retry is manual."))
+        .unwrap_or_default();
     let failed = search_errors.len();
     let noun = if failed == 1 { "query" } else { "queries" };
     format!(
-        "Partial web search coverage: {failed} of {total_queries} search {noun} failed ({}); synthesized from remaining retrieved sources.",
+        "Partial web search coverage: {failed} of {total_queries} search {noun} failed ({}); synthesized from remaining retrieved sources.{retry_guidance}",
         seen_reasons.join(", ")
     )
 }
@@ -418,6 +452,34 @@ pub async fn execute_multi_query_research_with_snapshot(
     on_stage: Option<&(dyn Fn(ResearchStage) + Send + Sync)>,
     cancellation: Option<&CancellationToken>,
     budget: Option<Duration>,
+) -> Result<WebResearchResult, CoreError> {
+    execute_multi_query_research_with_diagnostics(
+        engine,
+        inquiry,
+        search_provider,
+        limit_docs,
+        capability,
+        template_snapshot,
+        on_stage,
+        cancellation,
+        budget,
+        &mut SearchDiagnostics::default(),
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn execute_multi_query_research_with_diagnostics(
+    engine: &Engine,
+    inquiry: &str,
+    search_provider: &dyn SearchProvider,
+    limit_docs: usize,
+    capability: WebSearchCapability,
+    template_snapshot: Option<&SynthesisTemplateSnapshot>,
+    on_stage: Option<&(dyn Fn(ResearchStage) + Send + Sync)>,
+    cancellation: Option<&CancellationToken>,
+    budget: Option<Duration>,
+    diagnostics: &mut SearchDiagnostics,
 ) -> Result<WebResearchResult, CoreError> {
     let now_ms = engine.clock().now_ms();
     let check_cancelled = || -> Result<(), CoreError> {
@@ -450,19 +512,16 @@ pub async fn execute_multi_query_research_with_snapshot(
     );
     check_cancelled()?;
 
-    // 1. Formulate 2-3 precise search queries
-    let queries = generate_search_queries(engine, inquiry).await;
-
-    // 2. Query search provider across all queries and deduplicate
+    let (queries, skipped) = planned_search_queries(engine, inquiry).await;
+    diagnostics.skipped_query_count = skipped;
     let mut all_results: Vec<SearchResultItem> = Vec::new();
     let mut seen_urls = std::collections::HashSet::new();
     let mut search_errors = Vec::new();
-    let mut queries_attempted = 0usize;
-
-    for q in &queries {
+    let mut terminal = false;
+    for query in &queries {
         check_cancelled()?;
-        queries_attempted += 1;
-        match search_provider.search(q, 3).await {
+        diagnostics.attempted_queries.push(query.clone());
+        match search_provider.search(query, 3).await {
             Ok(items) => {
                 for item in items {
                     if !item.url.is_empty() && seen_urls.insert(item.url.clone()) {
@@ -470,15 +529,31 @@ pub async fn execute_multi_query_research_with_snapshot(
                     }
                 }
             }
-            Err(e) => {
-                search_errors.push(e);
+            Err(error) => {
+                terminal = error.stops_query_run();
+                if terminal {
+                    diagnostics.terminal_error = Some(error.kind.clone());
+                    diagnostics.retry_after_seconds = error.retry_after_seconds;
+                }
+                search_errors.push(error);
+                if terminal {
+                    break;
+                }
             }
         }
     }
-
-    // Fallback if multi-query yielded zero: search directly with the raw inquiry
-    if all_results.is_empty() {
-        queries_attempted += 1;
+    let inquiry = inquiry.trim();
+    if all_results.is_empty()
+        && !terminal
+        && diagnostics.attempted_queries.len() < MAX_SEARCH_QUERIES
+        && !inquiry.is_empty()
+        && !diagnostics
+            .attempted_queries
+            .iter()
+            .any(|query| query_key(query) == query_key(inquiry))
+    {
+        check_cancelled()?;
+        diagnostics.attempted_queries.push(inquiry.into());
         match search_provider.search(inquiry, 4).await {
             Ok(items) => {
                 for item in items {
@@ -487,15 +562,31 @@ pub async fn execute_multi_query_research_with_snapshot(
                     }
                 }
             }
-            Err(e) => {
-                search_errors.push(e);
+            Err(error) => {
+                if error.stops_query_run() {
+                    diagnostics.terminal_error = Some(error.kind.clone());
+                    diagnostics.retry_after_seconds = error.retry_after_seconds;
+                }
+                search_errors.push(error);
             }
         }
     }
-
+    let queries_attempted = diagnostics.attempted_queries.len();
+    if terminal {
+        diagnostics.skipped_query_count += queries.len().saturating_sub(queries_attempted);
+    }
+    if diagnostics.skipped_query_count > 0 || terminal {
+        emit(&mut stages,"search_query_summary",format!("Attempted {queries_attempted} search queries; skipped {} duplicate, empty, excess or stopped planned queries.{}",diagnostics.skipped_query_count,if terminal {" Remaining queries stopped after the provider failure."} else {""}));
+    }
     if all_results.is_empty() {
-        if let Some(first_err) = search_errors.into_iter().next() {
-            return Err(CoreError::ExternalSearch(first_err));
+        if !search_errors.is_empty() {
+            let terminal_index = search_errors
+                .iter()
+                .position(crate::search::SearchError::stops_query_run)
+                .unwrap_or(0);
+            return Err(CoreError::ExternalSearch(
+                search_errors.remove(terminal_index),
+            ));
         }
         return Err(CoreError::NotFound(
             "Web search returned no results across all queries.".into(),
@@ -881,7 +972,7 @@ pub async fn execute_multi_query_research_with_snapshot(
     Ok(WebResearchResult {
         query: inquiry.to_string(),
         title,
-        search_queries_used: queries,
+        search_queries_used: diagnostics.attempted_queries.clone(),
         documents,
         findings,
         synthesized_markdown: md,
@@ -891,6 +982,7 @@ pub async fn execute_multi_query_research_with_snapshot(
         matching_vault_artifacts: Vec::new(),
         template_snapshot: template_snapshot.cloned(),
         search_provider: None,
+        search_diagnostics: Some(diagnostics.clone()),
         stages,
         sources,
     })
@@ -1711,6 +1803,7 @@ async fn execute_local_vault_research(
         sources,
         template_snapshot: template_snapshot.cloned(),
         search_provider: None,
+        search_diagnostics: None,
     })
 }
 
@@ -2014,7 +2107,8 @@ pub async fn execute_research_with_options(
         }
     };
 
-    let web_res = execute_multi_query_research_with_snapshot(
+    let mut search_diagnostics = SearchDiagnostics::default();
+    let web_res = execute_multi_query_research_with_diagnostics(
         engine,
         inquiry,
         provider,
@@ -2024,6 +2118,7 @@ pub async fn execute_research_with_options(
         Some(&labelled),
         cancellation,
         budget,
+        &mut search_diagnostics,
     )
     .await;
 
@@ -2051,7 +2146,7 @@ pub async fn execute_research_with_options(
         Err(CoreError::Request(error)) => Err(CoreError::Request(error)),
         Err(err) => {
             // Web search provider failed, returned 0 results, or was unreachable.
-            let warn_msg = match &err {
+            let mut warn_msg = match &err {
                 CoreError::ExternalSearch(se) => match se.kind {
                     crate::search::SearchErrorKind::ChallengeDetected => format!(
                         "⚠️ Web search blocked by anti-bot challenge on {}; synthesized using local context.",
@@ -2100,6 +2195,9 @@ pub async fn execute_research_with_options(
                 ),
             };
 
+            if let Some(seconds) = search_diagnostics.retry_after_seconds {
+                warn_msg.push_str(&format!(" Retry after {seconds} seconds; retry is manual."));
+            }
             let warn_stage = ResearchStage {
                 stage: "searching".to_string(),
                 message: warn_msg.clone(),
@@ -2123,6 +2221,8 @@ pub async fn execute_research_with_options(
             .await?;
             vault_res.search_status = "web_search_failed".to_string();
             vault_res.search_provider = Some(provider_label.to_string());
+            vault_res.search_queries_used = search_diagnostics.attempted_queries.clone();
+            vault_res.search_diagnostics = Some(search_diagnostics.clone());
             vault_res.external_sources_count = 0;
             vault_res.mode_used = WebSearchMode::LocalVaultOnly;
 
@@ -2169,6 +2269,8 @@ pub async fn execute_research_with_options(
             .await?;
             vault_res.search_status = "web_search_failed".to_string();
             vault_res.search_provider = Some(provider_label.to_string());
+            vault_res.search_queries_used = search_diagnostics.attempted_queries.clone();
+            vault_res.search_diagnostics = Some(search_diagnostics.clone());
             vault_res.external_sources_count = 0;
             vault_res.mode_used = WebSearchMode::LocalVaultOnly;
 

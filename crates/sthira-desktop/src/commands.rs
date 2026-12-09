@@ -3819,6 +3819,31 @@ pub fn cmd_get_search_providers(
     handle_get_search_providers(&state.engine)
 }
 
+pub fn handle_add_search_provider_preset(
+    engine: &Engine,
+    preset_id: String,
+) -> Result<SearchProviderSettings, String> {
+    let mut writer = engine.db().writer();
+    let tx = writer
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+    let entry = sthira_core::db::search_repo::add_search_provider_preset(
+        &tx,
+        &preset_id,
+        engine.clock().now_ms(),
+    )
+    .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(SearchProviderSettings::from(entry))
+}
+#[tauri::command]
+pub fn cmd_add_search_provider_preset(
+    preset_id: String,
+    state: State<'_, AppState>,
+) -> Result<SearchProviderSettings, String> {
+    handle_add_search_provider_preset(&state.engine, preset_id)
+}
+
 pub fn handle_save_search_provider(
     engine: &Engine,
     entry: sthira_core::search::SearchProviderEntry,

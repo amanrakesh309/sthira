@@ -94,7 +94,7 @@ export const DocumentPropertyHeader: React.FC<DocumentPropertyHeaderProps> = ({
     <div
       data-testid="document-property-header"
       data-object-type={objectType.id}
-      className="mb-4 rounded-xl border border-[#E8E5DC] dark:border-[#2C2E27] bg-[#FAF9F6] dark:bg-[#181915] px-3.5 py-2.5 text-xs"
+      className="mb-4 rounded-xl border border-sthira-border bg-sthira-surface-raised px-3.5 py-2.5 text-xs"
     >
       {/* Header Row: Type Badge + Collapse Toggle + Save Indicator */}
       <div className="flex items-center justify-between gap-2">
@@ -113,7 +113,7 @@ export const DocumentPropertyHeader: React.FC<DocumentPropertyHeaderProps> = ({
           </span>
 
           {objectType.description && (
-            <span className="truncate text-[11px] text-[#8C8A82] dark:text-[#6E6D66]">
+            <span className="truncate text-[11px] text-sthira-text-muted">
               {objectType.description}
             </span>
           )}
@@ -123,7 +123,7 @@ export const DocumentPropertyHeader: React.FC<DocumentPropertyHeaderProps> = ({
           {saveState === 'saving' && (
             <span
               data-testid="property-save-indicator"
-              className="inline-flex items-center gap-1 text-[10px] text-[#8C8A82] dark:text-[#6E6D66]"
+              className="inline-flex items-center gap-1 text-[10px] text-sthira-text-muted"
             >
               <Loader2 className="w-3 h-3 animate-spin" />
               saving
@@ -143,7 +143,7 @@ export const DocumentPropertyHeader: React.FC<DocumentPropertyHeaderProps> = ({
             type="button"
             data-testid="btn-toggle-property-tray"
             onClick={() => setIsCollapsed((prev) => !prev)}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] text-[#6E6D66] dark:text-[#9E9C93] hover:bg-[#EFECE4] dark:hover:bg-[#252820] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] text-sthira-text-muted hover:bg-sthira-surface-muted transition-colors cursor-pointer"
             title={isCollapsed ? 'Show properties' : 'Hide properties'}
           >
             <Layers className="w-3 h-3" />
@@ -156,10 +156,10 @@ export const DocumentPropertyHeader: React.FC<DocumentPropertyHeaderProps> = ({
       {!isCollapsed && (
         <div
           data-testid="property-chip-tray"
-          className="mt-2.5 pt-2.5 border-t border-[#ECE9E0] dark:border-[#262822] flex flex-wrap items-center gap-2"
+          className="mt-2.5 pt-2.5 border-t border-sthira-border flex flex-wrap items-center gap-2"
         >
           {schema.length === 0 && adHocEntries.length === 0 && (
-            <span className="text-[11px] text-[#A09D94] dark:text-[#6E6D66] italic">
+            <span className="text-[11px] text-sthira-text-muted italic">
               This object type has no properties defined yet.
             </span>
           )}
@@ -168,9 +168,9 @@ export const DocumentPropertyHeader: React.FC<DocumentPropertyHeaderProps> = ({
             <div
               key={prop.key}
               data-testid={`property-chip-${prop.key}`}
-              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white dark:bg-[#1F201B] border border-[#E0DCD3] dark:border-[#2C2E27]"
+              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-sthira-surface border border-sthira-border-strong"
             >
-              <span className="text-[10px] font-semibold text-[#6E6D66] dark:text-[#9E9C93] uppercase tracking-wider">
+              <span className="text-[10px] font-semibold text-sthira-text-muted uppercase tracking-wider">
                 {prop.label || prop.key}
                 {prop.required && <span className="text-red-500 ml-0.5">*</span>}
               </span>
@@ -186,10 +186,10 @@ export const DocumentPropertyHeader: React.FC<DocumentPropertyHeaderProps> = ({
           {adHocEntries.map(([k, v]) => (
             <span
               key={k}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-[#1F201B] border border-[#E0DCD3] dark:border-[#2C2E27] text-[11px]"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sthira-surface border border-sthira-border-strong text-[11px]"
             >
-              <span className="font-semibold text-[#6E6D66] dark:text-[#9E9C93]">{k}:</span>
-              <span className="text-[#1E201C] dark:text-[#EDEAE2]">{String(v)}</span>
+              <span className="font-semibold text-sthira-text-muted">{k}:</span>
+              <span className="text-sthira-text">{String(v)}</span>
             </span>
           ))}
         </div>

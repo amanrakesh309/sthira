@@ -14,14 +14,9 @@
 
 /* Dot grid for CanvasView */
 .canvas-dot-grid {
-  background-color: #F5F3EC;
-  background-image: radial-gradient(#D6D1C4 1px, transparent 1px);
+  background-color: var(--sthira-canvas);
+  background-image: radial-gradient(var(--sthira-border-strong) 1px, transparent 1px);
   background-size: 24px 24px;
-}
-
-html.dark .canvas-dot-grid {
-  background-color: #141512;
-  background-image: radial-gradient(#2A2C26 1px, transparent 1px);
 }
 
 /* Custom subtle scrollbar */
@@ -33,18 +28,11 @@ html.dark .canvas-dot-grid {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #E8E5DC;
+  background: var(--sthira-border);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #D8D4C8;
-}
-
-html.dark ::-webkit-scrollbar-thumb {
-  background: #2D3028;
-}
-html.dark ::-webkit-scrollbar-thumb:hover {
-  background: #3E4238;
+  background: var(--sthira-border-strong);
 }
 
 /* Collaborative live carets & selections */

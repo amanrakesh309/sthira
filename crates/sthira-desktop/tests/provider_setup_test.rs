@@ -609,3 +609,51 @@ fn blocked_legacy_migration_keeps_redacted_saved_connections_visible_with_retry_
     assert!(status.migration_required);
     assert!(status.message.unwrap().contains("Existing keys were kept"));
 }
+
+#[test]
+fn optional_search_presets_are_atomic_disabled_and_preserve_native_key_references() {
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    let original = sthira_desktop::handle_get_search_providers(&engine)
+        .unwrap()
+        .into_iter()
+        .map(|row| serde_json::to_value(row).unwrap())
+        .collect::<Vec<_>>();
+    for preset in ["keenable", "ollama-search"] {
+        let added =
+            sthira_desktop::handle_add_search_provider_preset(&engine, preset.into()).unwrap();
+        assert!(!added.is_enabled && !added.is_default && !added.has_api_key);
+    }
+    sthira_desktop::handle_save_search_provider(
+        &engine,
+        sthira_core::search::SearchProviderEntry {
+            id: "ollama-search".into(),
+            display_name: "Owner account name".into(),
+            provider_type: "ollama_search".into(),
+            endpoint_url: sthira_core::search::OLLAMA_SEARCH_ENDPOINT.into(),
+            api_key: Some("fixture-search-secret".into()),
+            is_enabled: false,
+            is_default: false,
+        },
+    )
+    .unwrap();
+    let added_again =
+        sthira_desktop::handle_add_search_provider_preset(&engine, "ollama-search".into()).unwrap();
+    assert_eq!(added_again.display_name, "Owner account name");
+    assert!(added_again.has_api_key);
+    let safe = serde_json::to_string(&added_again).unwrap();
+    assert!(!safe.contains("fixture-search-secret") && !safe.contains("sthira-credential:"));
+    let rows = sthira_desktop::handle_get_search_providers(&engine)
+        .unwrap()
+        .into_iter()
+        .map(|row| serde_json::to_value(row).unwrap())
+        .collect::<Vec<_>>();
+    for row in original {
+        assert!(rows.contains(&row));
+    }
+    assert!(sthira_desktop::handle_add_search_provider_preset(&engine, "unknown".into()).is_err());
+    assert!(!sthira_desktop::release_profile::command_available(
+        true,
+        "cmd_add_search_provider_preset"
+    ));
+}

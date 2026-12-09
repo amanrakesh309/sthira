@@ -404,18 +404,13 @@
 .graph-minimap {
   width: 106px;
   height: 72px;
-  background-color: #EFECE4;
+  background-color: var(--sthira-surface-muted);
   border: 1px solid var(--sthira-border);
   border-radius: 14px;
   box-shadow: 0 4px 16px rgba(30, 32, 28, 0.08);
   overflow: hidden;
   position: relative;
   cursor: pointer;
-}
-
-html.dark .graph-minimap,
-html[data-theme="dark"] .graph-minimap {
-  background-color: #23251F;
 }
 
 .graph-minimap canvas {

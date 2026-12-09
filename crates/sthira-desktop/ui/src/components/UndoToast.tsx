@@ -28,7 +28,7 @@ export const UndoToast: React.FC<UndoToastProps> = ({
     <div
       data-testid="undo-toast"
       data-placement={placement}
-      className={`${positionClass} sthira-motion-toast flex flex-wrap items-center gap-x-3 gap-y-2 bg-[#282C25] text-white px-4 py-3 rounded-xl shadow-lg border border-[#3A3B36]`}
+      className={`${positionClass} sthira-motion-toast flex flex-wrap items-center gap-x-3 gap-y-2 bg-sthira-primary text-sthira-on-primary px-4 py-3 rounded-xl shadow-lg border border-transparent`}
     >
       <span role="status" className="min-w-0 text-sm font-medium">{message}</span>
       <div className="flex items-center gap-2 shrink-0 ml-auto">
@@ -36,7 +36,7 @@ export const UndoToast: React.FC<UndoToastProps> = ({
           type="button"
           data-testid="undo-toast-btn"
           onClick={onUndo}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition-colors"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-current bg-transparent hover:opacity-80 text-xs font-semibold text-sthira-on-primary transition-colors"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           Undo
@@ -45,7 +45,7 @@ export const UndoToast: React.FC<UndoToastProps> = ({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="text-[#B8B5AA] hover:text-white p-0.5 rounded transition-colors"
+          className="text-sthira-on-primary hover:opacity-80 p-0.5 rounded transition-colors"
         >
           <X className="w-3.5 h-3.5" />
         </button>

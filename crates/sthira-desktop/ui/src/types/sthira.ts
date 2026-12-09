@@ -516,6 +516,13 @@ export interface WebResearchResult {
   /** Which evidence path actually ran (local vault vs. live web). */
   mode_used: WebSearchMode;
   search_status?: string;
+  search_provider?: string | null;
+  search_diagnostics?: {
+    attempted_queries: string[];
+    skipped_query_count: number;
+    terminal_error?: string | null;
+    retry_after_seconds?: number | null;
+  } | null;
   external_sources_count?: number;
   matching_vault_artifacts?: string[];
   /** Ordered progress stages, replayable by the UI. */

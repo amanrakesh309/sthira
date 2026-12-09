@@ -183,7 +183,9 @@ References: [model/task observations](known-limitations.md), [capability limits]
 
 ## 17. Our QA can be wrong too
 
-We first compared a generated Markdown mirror byte-for-byte with the body. Sthira stores YAML metadata before the body, so that assertion failed even after the model created the correct draft. The corrected check verifies metadata identity/title/type/AI authorship, body parity with the accepted draft, and the whole mirror hash across reopen.
+We first compared a generated Markdown mirror byte-for-byte with the body. Sthira stores YAML metadata before the body, so that assertion failed even after the model created the correct draft. The corrected check verifies metadata identity/title/type/AI authorship, body parity with the accepted draft, and the whole mirror hash across reopen. A later native editor check initially expected body-only Markdown, while rich-document serialization correctly included the title H1. Assert the exact title and complete serialized document instead of misclassifying expected metadata or title structure as lost content.
+
+Native QA also needs isolated webview/preferences storage, not just a separate database path. A supported-looking Tauri custom-store configuration failed generated Rust compilation; the safe fallback used a unique QA bundle identity and process-scoped Foundation home, then verified actual database and WebKit handles inside the temporary tree. A configuration parse or documentation claim does not establish compiled isolation. Keep fixture/configuration failures separate from product defects.
 
 A callback assertion does not prove persistence. An engine reopen does not prove native quit/relaunch. Component tests, controlled HTTP, live inference, native GUI and assistive technology exercise different boundaries. Controlled faults are useful, but do not establish natural-provider reliability or upstream cancellation.
 
@@ -202,6 +204,40 @@ Freeze evaluation input bytes before launch, and put later review notes in sidec
 Build evaluation around observable effects and countercases. A request-shape assertion proves prompt composition, not model compliance. Watch a regression fail before applying its fix, then verify the real effect. Keep initial failures and later retests, identify the exact build and fixture, and inspect the generated prose. Use isolated temporary vaults; refuse retained nonempty targets. Keep owner content, credentials and model stores outside experiments unless the owner authorizes a specific action.
 
 References: [verification policy](policies/verification.md), [mirror format](../crates/sthira-core/src/vault/mod.rs), [live skill harness](../crates/sthira-core/tests/live_agent_skills_test.rs).
+
+## 18. A convenient search setup still has a provider, privacy policy and limits
+
+Rapid's zero-setup browsing used a different hosted provider from Sthira's DuckDuckGo HTML adapter. Ollama's hosted search API was also separate from its local model endpoint. The apparent absence of throttling in another app did not establish unlimited search or local processing.
+
+Inspect the real provider boundary before adding a tool. Keep the selected model, search configuration and explicit web grant independent. Optional presets must not reseed an existing catalogue, become primary, grant browsing or borrow an owner's credentials. Disclose where queries go and identify the actual provider in the saved run. A standalone public HTTP response establishes feasibility; it does not establish end-to-end Research quality.
+
+The provider-type SQL CHECK and strict backup inventory also needed changes; a frontend option and adapter alone were insufficient. Verify migration, reopen, preserved rows/defaults/credential references, supported old archives and unknown-type rejection together.
+
+References: [search contract](features/web-search-providers-proposal.md), [adapter and migration regressions](../crates/sthira-core/tests/approved_search_providers_test.rs).
+
+## 19. Bound search traffic at the host, including fallback paths
+
+The Research prompt requested two or three queries, but the host accepted every nonempty model query and could resend the raw inquiry after throttling or a challenge. Local models can repeat queries or exceed requested counts even when their JSON is valid.
+
+Normalize and deduplicate queries, enforce the total call budget across planned queries and fallback, and stop after terminal provider failures. Retain valid partial sources without cycling providers or claiming failed retrieval was zero results. Retry-After is owner-facing guidance, not authority for a timer or a new request. Absolute retry dates can be compared with the response's Date header without introducing a wall-clock read into deterministic core code; absent timing evidence stays unavailable.
+
+References: [Research engine](../crates/sthira-core/src/engines/research_engine.rs), [hosted search adapter](../crates/sthira-core/src/search/hosted.rs).
+
+## 20. Follow receipt fields through persistence and their real serialized shape
+
+Search diagnostics existed in the engine result but were initially dropped when assembling the Agent review packet. The first UI fixture also used snake-case error names while Rust serialized enum variants such as RateLimited. That fixture passed while real terminal errors would have disappeared from review. A generic skipped count was incorrectly described as duplicates/excess even though terminal failure can skip valid queries too.
+
+Trace each required receipt field from actual execution through the saved packet and rendered review. Use producer-shaped fixtures, verify persisted records, and test historical records without the new fields. Display only the precision the stored evidence supports. A field present in an intermediate object is not proof of a durable, visible receipt.
+
+References: [Agent Research persistence tests](../crates/sthira-core/tests/agent_research_test.rs), [review rendering tests](../crates/sthira-desktop/ui/src/test/agent_workflow_review.test.tsx).
+
+## 21. Add-existing responses must not replace newer owner state
+
+A delayed Add-existing provider response could overwrite an enabled state saved while that response was in flight. Keeping text fields alone was insufficient: stale enabled/primary/key-presence metadata could later be persisted by another Save or Toggle.
+
+An idempotent Add should retain and focus the current existing row. Preserve current field drafts during catalogue refreshes, retain replacement keys after failure, and test delayed responses around a newer successful edit. The same rule applies to agent setup, presets, project installation and any asynchronous catalogue operation.
+
+References: [setup regressions](../crates/sthira-desktop/ui/src/test/search_provider_presets.test.tsx), [Settings implementation](../crates/sthira-desktop/ui/src/components/ModelSettingsModal.tsx).
 
 ## Design checks for our own agent
 

@@ -1936,11 +1936,11 @@ export const FocusView: React.FC<FocusViewProps> = ({
                 >
                   <span className="text-xs">🔗</span>
                   <span className="font-semibold text-sthira-text">Derived from:</span>
-                  <span className="underline decoration-stone-300 dark:decoration-stone-600 underline-offset-2 group-hover:decoration-stone-500">
+                  <span className="underline decoration-sthira-border-strong underline-offset-2 group-hover:decoration-sthira-text-muted">
                     {context.derived_from_title || 'Parent Note'}
                   </span>
                   {context.artifact.derivation_type && (
-                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-stone-200/80 dark:bg-stone-800 text-stone-600 dark:text-stone-300 font-mono">
+                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-sthira-surface-muted text-sthira-text-muted font-mono">
                       {context.artifact.derivation_type}
                     </span>
                   )}

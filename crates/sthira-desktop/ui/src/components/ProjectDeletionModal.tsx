@@ -61,16 +61,16 @@ export const ProjectDeletionModal: React.FC<ProjectDeletionModalProps> = ({
 
   return (
     <div className="sthira-motion-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-      <div className="sthira-motion-dialog bg-[#FFFFFF] dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden text-[#1E201C] dark:text-[#EDEAE2]">
+      <div className="sthira-motion-dialog bg-sthira-surface border border-sthira-border rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden text-sthira-text">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-[#E8E5DC] dark:border-[#2C2E27] flex items-center justify-between bg-[#F5F3EC]/50 dark:bg-[#161714]/60">
+        <div className="px-6 py-4 border-b border-sthira-border flex items-center justify-between bg-sthira-app/50">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/40 flex items-center justify-center text-red-600 dark:text-red-400">
               <AlertTriangle className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#1E201C] dark:text-[#EDEAE2]">Delete Project</h2>
-              <p className="text-xs text-[#6E6D66] dark:text-[#9E9C93]">
+              <h2 className="text-base font-bold text-sthira-text">Delete Project</h2>
+              <p className="text-xs text-sthira-text-muted">
                 Review deletion impact for &ldquo;{impact?.project_name || 'Project'}&rdquo;
               </p>
             </div>
@@ -80,7 +80,7 @@ export const ProjectDeletionModal: React.FC<ProjectDeletionModalProps> = ({
             onClick={onClose}
             aria-label="Close project deletion"
             disabled={isDeleting}
-            className="p-1 rounded-lg text-[#8C8A82] dark:text-[#6E6D66] hover:text-[#1E201C] dark:hover:text-[#EDEAE2] hover:bg-[#EFECE4] dark:hover:bg-[#252820] transition-colors cursor-pointer"
+            className="p-1 rounded-lg text-sthira-text-muted hover:text-sthira-text hover:bg-sthira-surface-muted transition-colors cursor-pointer"
           >
             ✕
           </button>
@@ -95,27 +95,27 @@ export const ProjectDeletionModal: React.FC<ProjectDeletionModalProps> = ({
           )}
 
           {isLoading ? (
-            <div className="py-8 text-center text-[#8C8A82] dark:text-[#6E6D66]">
+            <div className="py-8 text-center text-sthira-text-muted">
               Inspecting project pages and relationships...
             </div>
           ) : (
             <>
               {/* Impact Banner */}
-              <div className="p-4 rounded-xl bg-[#FAF9F5] dark:bg-[#161714] border border-[#E8E5DC] dark:border-[#2C2E27] space-y-2">
-                <div className="text-xs font-semibold text-[#1E201C] dark:text-[#EDEAE2]">
+              <div className="p-4 rounded-xl bg-sthira-surface-raised border border-sthira-border space-y-2">
+                <div className="text-xs font-semibold text-sthira-text">
                   This project contains:
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="p-2.5 rounded-lg bg-white dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-[#8C8A82] dark:text-[#6E6D66]" />
+                  <div className="p-2.5 rounded-lg bg-sthira-surface border border-sthira-border flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-sthira-text-muted" />
                     <span>
-                      <strong className="text-[#1E201C] dark:text-[#EDEAE2]">{exclusiveCount}</strong> exclusive {exclusiveCount === 1 ? 'page' : 'pages'}
+                      <strong className="text-sthira-text">{exclusiveCount}</strong> exclusive {exclusiveCount === 1 ? 'page' : 'pages'}
                     </span>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-white dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] flex items-center gap-2">
-                    <Folder className="w-4 h-4 text-[#8C8A82] dark:text-[#6E6D66]" />
+                  <div className="p-2.5 rounded-lg bg-sthira-surface border border-sthira-border flex items-center gap-2">
+                    <Folder className="w-4 h-4 text-sthira-text-muted" />
                     <span>
-                      <strong className="text-[#1E201C] dark:text-[#EDEAE2]">{sharedCount}</strong> shared {sharedCount === 1 ? 'page' : 'pages'}
+                      <strong className="text-sthira-text">{sharedCount}</strong> shared {sharedCount === 1 ? 'page' : 'pages'}
                     </span>
                   </div>
                 </div>
@@ -123,7 +123,7 @@ export const ProjectDeletionModal: React.FC<ProjectDeletionModalProps> = ({
 
               {/* Radio Choices */}
               <div className="space-y-2.5">
-                <label className="block text-[11px] font-bold text-[#6E6D66] dark:text-[#9E9C93] uppercase tracking-wider">
+                <label className="block text-[11px] font-bold text-sthira-text-muted uppercase tracking-wider">
                   Select Deletion Strategy
                 </label>
 
@@ -132,8 +132,8 @@ export const ProjectDeletionModal: React.FC<ProjectDeletionModalProps> = ({
                   onClick={() => setCascadeExclusive(false)}
                   className={`p-3.5 rounded-xl border transition-colors duration-150 cursor-pointer flex items-start gap-3 ${
                     !cascadeExclusive
-                      ? 'border-[#282C25] dark:border-[#EDEAE2] bg-[#F5F3EC]/70 dark:bg-[#22241F] shadow-xs'
-                      : 'border-[#E8E5DC] dark:border-[#2C2E27] bg-white dark:bg-[#1C1D19] hover:bg-[#FAF9F5] dark:hover:bg-[#252820]'
+                      ? 'border-sthira-primary bg-sthira-app/70 shadow-xs'
+                      : 'border-sthira-border bg-sthira-surface hover:bg-sthira-surface-raised'
                   }`}
                 >
                   <input
@@ -143,16 +143,16 @@ export const ProjectDeletionModal: React.FC<ProjectDeletionModalProps> = ({
                     data-testid="radio-keep-unassociated"
                     checked={!cascadeExclusive}
                     onChange={() => setCascadeExclusive(false)}
-                    className="mt-0.5 cursor-pointer accent-[#282C25] dark:accent-[#EDEAE2]"
+                    className="mt-0.5 cursor-pointer accent-sthira-primary"
                   />
                   <div className="flex-1 text-xs">
-                    <div className="font-semibold text-[#1E201C] dark:text-[#EDEAE2] flex items-center gap-1.5">
+                    <div className="font-semibold text-sthira-text flex items-center gap-1.5">
                       <span>Keep all pages as unassociated notes</span>
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#E3EBE3] dark:bg-[#182618] text-[#2D5A27] dark:text-[#88D080]">
                         Safe Default
                       </span>
                     </div>
-                    <p className="text-[#6E6D66] dark:text-[#9E9C93] text-[11px] mt-0.5">
+                    <p className="text-sthira-text-muted text-[11px] mt-0.5">
                       The project container is removed. Its {exclusiveCount} exclusive {exclusiveCount === 1 ? 'page remains' : 'pages remain'} safe and accessible under Unassociated Notes.
                     </p>
                   </div>
@@ -164,7 +164,7 @@ export const ProjectDeletionModal: React.FC<ProjectDeletionModalProps> = ({
                   className={`p-3.5 rounded-xl border transition-colors duration-150 cursor-pointer flex items-start gap-3 ${
                     cascadeExclusive
                       ? 'border-red-400 dark:border-red-600 bg-red-50/50 dark:bg-red-950/20 shadow-xs'
-                      : 'border-[#E8E5DC] dark:border-[#2C2E27] bg-white dark:bg-[#1C1D19] hover:bg-[#FAF9F5] dark:hover:bg-[#252820]'
+                      : 'border-sthira-border bg-sthira-surface hover:bg-sthira-surface-raised'
                   }`}
                 >
                   <input
@@ -180,7 +180,7 @@ export const ProjectDeletionModal: React.FC<ProjectDeletionModalProps> = ({
                     <div className="font-semibold text-red-700 dark:text-red-400">
                       Delete project and its {exclusiveCount} exclusive {exclusiveCount === 1 ? 'page' : 'pages'}
                     </div>
-                    <p className="text-[#6E6D66] dark:text-[#9E9C93] text-[11px] mt-0.5">
+                    <p className="text-sthira-text-muted text-[11px] mt-0.5">
                       Permanently deletes exclusive content. Any shared pages ({sharedCount}) will remain intact in their other projects.
                     </p>
                   </div>
@@ -191,11 +191,11 @@ export const ProjectDeletionModal: React.FC<ProjectDeletionModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-[#E8E5DC] dark:border-[#2C2E27] bg-[#FAF9F5] dark:bg-[#161714] flex items-center justify-end gap-2.5">
+        <div className="px-6 py-4 border-t border-sthira-border bg-sthira-surface-raised flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-medium text-[#6E6D66] dark:text-[#9E9C93] hover:bg-[#EFECE4] dark:hover:bg-[#252820] transition-colors cursor-pointer"
+            className="px-4 py-2 rounded-xl text-xs font-medium text-sthira-text-muted hover:bg-sthira-surface-muted transition-colors cursor-pointer"
           >
             Cancel
           </button>

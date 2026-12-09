@@ -565,7 +565,7 @@ impl PersonalBackup {
         db::migrations::run_migrations(&mut conn)?;
         let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if version != self.payload.schema_version
-            && !(version == 36 && (30..=35).contains(&self.payload.schema_version))
+            && !(version == 37 && (30..=36).contains(&self.payload.schema_version))
         {
             return Err(invalid("This backup needs a Sthira version with the same database schema. No destination was published."));
         }
@@ -649,6 +649,19 @@ impl PersonalBackup {
                 }
                 statement.execute(rusqlite::params_from_iter(values)).map_err(|_|invalid("The personal backup contains invalid database records. No destination was published."))?;
             }
+        }
+        for provider in crate::db::search_repo::list_search_providers(&tx)? {
+            if self.payload.schema_version < 37
+                && matches!(
+                    provider.provider_type.as_str(),
+                    "keenable_public" | "ollama_search"
+                )
+            {
+                return Err(invalid(
+                    "The historical backup contains unsupported search provider records.",
+                ));
+            }
+            crate::search::validate_search_provider_configuration(&provider)?;
         }
         crate::agent_presets::validate_stored(&tx)?;
         crate::agent_skills::validate_stored(&tx)?;
@@ -1325,6 +1338,64 @@ mod tests {
     }
 
     #[test]
+    fn hosted_search_configs_roundtrip_without_changing_defaults_or_exporting_secrets() {
+        let root = tempfile::tempdir().unwrap();
+        let source = engine(&root.path().join("source"));
+        {
+            let writer = source.db().writer();
+            crate::db::search_repo::add_search_provider_preset(&writer, "keenable", 100).unwrap();
+            crate::db::search_repo::add_search_provider_preset(&writer, "ollama-search", 100)
+                .unwrap();
+            writer.execute("UPDATE search_providers SET api_key='fixture-private-search-secret' WHERE id='ollama-search'",[]).unwrap();
+        }
+        let before = crate::db::search_repo::list_search_providers(&source.db().reader().unwrap())
+            .unwrap()
+            .into_iter()
+            .map(|mut row| {
+                row.api_key = None;
+                row
+            })
+            .collect::<Vec<_>>();
+        let backup = source.create_personal_backup(None).unwrap();
+        assert!(!String::from_utf8(backup.bytes().unwrap())
+            .unwrap()
+            .contains("fixture-private-search-secret"));
+        let destination = root.path().join("restored");
+        backup.restore(&destination, None).unwrap();
+        let restored = engine(&destination);
+        assert_eq!(
+            crate::db::search_repo::list_search_providers(&restored.db().reader().unwrap())
+                .unwrap(),
+            before
+        );
+        let mut historical = backup.clone();
+        historical.payload.schema_version = 36;
+        resign(&mut historical);
+        let bad_destination = root.path().join("bad-historical");
+        assert!(historical.restore(&bad_destination, None).is_err());
+        assert!(!bad_destination.exists());
+    }
+
+    #[test]
+    fn schema_36_search_catalogue_restores_with_exact_inventory_in_schema_37() {
+        let root = tempfile::tempdir().unwrap();
+        let source = engine(&root.path().join("source"));
+        let before =
+            crate::db::search_repo::list_search_providers(&source.db().reader().unwrap()).unwrap();
+        let mut backup = source.create_personal_backup(None).unwrap();
+        backup.payload.schema_version = 36;
+        resign(&mut backup);
+        let destination = root.path().join("restored");
+        backup.restore(&destination, None).unwrap();
+        let restored = engine(&destination);
+        assert_eq!(
+            crate::db::search_repo::list_search_providers(&restored.db().reader().unwrap())
+                .unwrap(),
+            before
+        );
+    }
+
+    #[test]
     fn schema_30_personal_backups_restore_into_current_schema_with_empty_outcome_history() {
         let root = tempfile::tempdir().unwrap();
         let e = engine(&root.path().join("source"));
@@ -1353,7 +1424,7 @@ mod tests {
                 .unwrap()
                 .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
                 .unwrap(),
-            36
+            37
         );
         assert_eq!(
             restored
@@ -1679,7 +1750,7 @@ mod tests {
                 .unwrap()
                 .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
                 .unwrap(),
-            36
+            37
         );
     }
 

@@ -201,7 +201,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
   );
 
   const itemClass =
-    'w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs text-[#3A3B36] dark:text-[#EDEAE2] hover:bg-[#FAF9F5] dark:hover:bg-[#252820] hover:text-[#1E201C] dark:hover:text-white transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+    'w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs text-sthira-text hover:bg-sthira-surface-raised hover:text-sthira-text transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 
   const renderRoot = () => (
     <>
@@ -212,7 +212,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
       }}>{editorActions}</div>}
       {/* Group 1: Project Management */}
       <div className="py-1">
-        <div className="px-3 py-1 text-[10px] font-bold text-[#8C8A82] dark:text-[#7A786F] uppercase tracking-wider">
+        <div className="px-3 py-1 text-[10px] font-bold text-sthira-text-muted uppercase tracking-wider">
           Project
         </div>
         <button
@@ -230,7 +230,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
           }}
           className={itemClass}
         >
-          <Link2 className="w-3.5 h-3.5 text-[#8C8A82] dark:text-[#A8A69E] shrink-0" />
+          <Link2 className="w-3.5 h-3.5 text-sthira-text-muted shrink-0" />
           <span>🔗 Link to Project...</span>
         </button>
 
@@ -244,7 +244,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
           }}
           className={itemClass}
         >
-          <Package className="w-3.5 h-3.5 text-[#8C8A82] dark:text-[#A8A69E] shrink-0" />
+          <Package className="w-3.5 h-3.5 text-sthira-text-muted shrink-0" />
           <span>📦 Move to Project...</span>
         </button>
 
@@ -255,7 +255,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
           onClick={() => setView('create-project')}
           className={itemClass}
         >
-          <FolderPlus className="w-3.5 h-3.5 text-[#8C8A82] dark:text-[#A8A69E] shrink-0" />
+          <FolderPlus className="w-3.5 h-3.5 text-sthira-text-muted shrink-0" />
           <span>➕ Create Project with this Note</span>
         </button>
 
@@ -272,17 +272,17 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
             }
             className={itemClass}
           >
-            <Undo2 className="w-3.5 h-3.5 text-[#8C8A82] dark:text-[#A8A69E] shrink-0" />
+            <Undo2 className="w-3.5 h-3.5 text-sthira-text-muted shrink-0" />
             <span>↩️ Detach from Project</span>
           </button>
         )}
       </div>
 
-      <div className="h-px bg-[#E8E5DC] dark:bg-[#2C2E27]" />
+      <div className="h-px bg-sthira-surface-muted" />
 
       {/* Group 2: Duplication & Transform */}
       <div className="py-1">
-        <div className="px-3 py-1 text-[10px] font-bold text-[#8C8A82] dark:text-[#7A786F] uppercase tracking-wider">
+        <div className="px-3 py-1 text-[10px] font-bold text-sthira-text-muted uppercase tracking-wider">
           Duplicate &amp; Transform
         </div>
         <button
@@ -298,7 +298,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
           }
           className={itemClass}
         >
-          <Copy className="w-3.5 h-3.5 text-[#8C8A82] dark:text-[#A8A69E] shrink-0" />
+          <Copy className="w-3.5 h-3.5 text-sthira-text-muted shrink-0" />
           <span>📋 Duplicate Note</span>
         </button>
 
@@ -310,10 +310,10 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
           className={`${itemClass} justify-between`}
         >
           <span className="flex items-center gap-2.5">
-            <Tag className="w-3.5 h-3.5 text-[#8C8A82] dark:text-[#A8A69E] shrink-0" />
+            <Tag className="w-3.5 h-3.5 text-sthira-text-muted shrink-0" />
             <span>🏷️ Convert to Object Type</span>
           </span>
-          <ChevronRight className="w-3 h-3 text-[#8C8A82]" />
+          <ChevronRight className="w-3 h-3 text-sthira-text-muted" />
         </button>}
 
         {onRename && (
@@ -327,14 +327,14 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
             }}
             className={itemClass}
           >
-            <FileText className="w-3.5 h-3.5 text-[#8C8A82] dark:text-[#A8A69E] shrink-0" />
+            <FileText className="w-3.5 h-3.5 text-sthira-text-muted shrink-0" />
             <span>✏️ Rename</span>
           </button>
         )}
       </div>
 
 
-      <div className="h-px bg-[#E8E5DC] dark:bg-[#2C2E27]" />
+      <div className="h-px bg-sthira-surface-muted" />
 
       {/* Group 3: Clipboard & Links */}
       <div className="py-1">
@@ -355,7 +355,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
           }
           className={itemClass}
         >
-          <FileText className="w-3.5 h-3.5 text-[#8C8A82] dark:text-[#A8A69E] shrink-0" />
+          <FileText className="w-3.5 h-3.5 text-sthira-text-muted shrink-0" />
           <span>📄 Copy Markdown</span>
         </button>
 
@@ -374,12 +374,12 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
           }
           className={itemClass}
         >
-          <Link className="w-3.5 h-3.5 text-[#8C8A82] dark:text-[#A8A69E] shrink-0" />
+          <Link className="w-3.5 h-3.5 text-sthira-text-muted shrink-0" />
           <span>🔗 Copy Note Link</span>
         </button>
       </div>
 
-      <div className="h-px bg-[#E8E5DC] dark:bg-[#2C2E27]" />
+      <div className="h-px bg-sthira-surface-muted" />
 
       {/* Group 4: Destructive */}
       <div className="py-1">
@@ -400,11 +400,11 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
 
   const renderConvert = () => (
     <div className="py-1">
-      <div className="px-3 py-1 text-[10px] font-bold text-[#8C8A82] dark:text-[#7A786F] uppercase tracking-wider">
+      <div className="px-3 py-1 text-[10px] font-bold text-sthira-text-muted uppercase tracking-wider">
         Convert to Object Type
       </div>
       {availableTypes.length === 0 ? (
-        <div className="px-3 py-2 text-[11px] text-[#8C8A82] italic">
+        <div className="px-3 py-2 text-[11px] text-sthira-text-muted italic">
           No object types registered.
         </div>
       ) : (
@@ -428,12 +428,12 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
           </button>
         ))
       )}
-      <div className="h-px bg-[#E8E5DC] dark:bg-[#2C2E27] my-1" />
+      <div className="h-px bg-sthira-surface-muted my-1" />
       <button
         type="button"
         data-testid="page-action-back"
         onClick={() => setView('root')}
-        className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs text-[#6E6D66] dark:text-[#9E9C93] hover:bg-[#FAF9F5] dark:hover:bg-[#252820] cursor-pointer"
+        className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs text-sthira-text-muted hover:bg-sthira-surface-raised cursor-pointer"
       >
         <ChevronRight className="w-3.5 h-3.5 rotate-180 shrink-0" />
         <span>Back</span>
@@ -443,12 +443,12 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
 
   const renderPicker = () => (
     <div className="py-1">
-      <div className="px-3 py-1.5 text-[10px] font-bold text-[#8C8A82] dark:text-[#7A786F] uppercase tracking-wider">
+      <div className="px-3 py-1.5 text-[10px] font-bold text-sthira-text-muted uppercase tracking-wider">
         {pickerMode === 'move' ? 'Move to Project' : 'Link to Project'}
       </div>
       <div className="px-2.5 pb-1.5">
         <div className="relative">
-          <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#8C8A82]" />
+          <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-sthira-text-muted" />
           <input
             type="text"
             autoFocus
@@ -456,14 +456,14 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
             value={projectSearch}
             onChange={(e) => setProjectSearch(e.target.value)}
             placeholder="Search projects..."
-            className="w-full pl-7 pr-2 py-1.5 rounded-lg border border-[#E8E5DC] dark:border-[#2C2E27] bg-[#FAF8F3] dark:bg-[#161714] text-xs outline-none focus:border-[#282C25] dark:focus:border-[#EDEAE2]"
+            className="w-full pl-7 pr-2 py-1.5 rounded-lg border border-sthira-border bg-sthira-canvas text-xs outline-none focus:border-sthira-focus dark:focus:border-sthira-focus"
           />
         </div>
       </div>
 
       <div className="max-h-52 overflow-y-auto">
         {filteredProjects.length === 0 ? (
-          <div className="px-3 py-2 text-[11px] text-[#8C8A82] italic">
+          <div className="px-3 py-2 text-[11px] text-sthira-text-muted italic">
             {projects.length === 0 ? 'No projects exist yet' : 'No matching projects'}
           </div>
         ) : (
@@ -489,19 +489,19 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
               <span className="shrink-0">📁</span>
               <span className="truncate">{p.name}</span>
               {pickerMode === 'move' && p.id === projectId && (
-                <span className="ml-auto text-[9px] uppercase text-[#8C8A82]">current</span>
+                <span className="ml-auto text-[9px] uppercase text-sthira-text-muted">current</span>
               )}
             </button>
           ))
         )}
       </div>
 
-      <div className="h-px bg-[#E8E5DC] dark:bg-[#2C2E27] my-1" />
+      <div className="h-px bg-sthira-surface-muted my-1" />
       <button
         type="button"
         data-testid="page-action-back"
         onClick={() => setView('root')}
-        className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs text-[#6E6D66] dark:text-[#9E9C93] hover:bg-[#FAF9F5] dark:hover:bg-[#252820] cursor-pointer"
+        className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs text-sthira-text-muted hover:bg-sthira-surface-raised cursor-pointer"
       >
         <ChevronRight className="w-3.5 h-3.5 rotate-180 shrink-0" />
         <span>Back</span>
@@ -512,7 +512,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
 
   const renderCreateProject = () => (
     <div className="py-1">
-      <div className="px-3 py-1.5 text-[10px] font-bold text-[#8C8A82] dark:text-[#7A786F] uppercase tracking-wider">
+      <div className="px-3 py-1.5 text-[10px] font-bold text-sthira-text-muted uppercase tracking-wider">
         New Project from Note
       </div>
       <div className="px-2.5 pb-2 space-y-2">
@@ -534,7 +534,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
             }
           }}
           placeholder="Project name..."
-          className="w-full px-2.5 py-1.5 rounded-lg border border-[#E8E5DC] dark:border-[#2C2E27] bg-[#FAF8F3] dark:bg-[#161714] text-xs outline-none focus:border-[#282C25] dark:focus:border-[#EDEAE2]"
+          className="w-full px-2.5 py-1.5 rounded-lg border border-sthira-border bg-sthira-canvas text-xs outline-none focus:border-sthira-focus dark:focus:border-sthira-focus"
         />
         <div className="flex items-center gap-1.5">
           <button
@@ -549,7 +549,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
                 afterMutation(`Project "${name}" created`);
               })
             }
-            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#282C25] dark:bg-[#EDEAE2] text-white dark:text-[#121310] text-xs font-semibold hover:opacity-90 transition-opacity disabled:opacity-40 cursor-pointer"
+            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-sthira-primary text-sthira-on-primary text-xs font-semibold hover:opacity-90 transition-opacity disabled:opacity-40 cursor-pointer"
           >
             <Check className="w-3 h-3" />
             Create &amp; Open
@@ -558,7 +558,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
             type="button"
             data-testid="page-action-back"
             onClick={() => setView('root')}
-            className="px-3 py-1.5 rounded-lg text-xs text-[#6E6D66] dark:text-[#9E9C93] hover:bg-[#FAF9F5] dark:hover:bg-[#252820] cursor-pointer"
+            className="px-3 py-1.5 rounded-lg text-xs text-sthira-text-muted hover:bg-sthira-surface-raised cursor-pointer"
           >
             Back
           </button>
@@ -572,10 +572,10 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
       <div className="flex items-start gap-2.5">
         <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
         <div className="space-y-1">
-          <p className="text-xs font-bold text-[#1E201C] dark:text-[#EDEAE2]">
+          <p className="text-xs font-bold text-sthira-text">
             Delete &ldquo;{artifactTitle || 'this page'}&rdquo;?
           </p>
-          <p className="text-[11px] text-[#6E6D66] dark:text-[#9E9C93] leading-relaxed">
+          <p className="text-[11px] text-sthira-text-muted leading-relaxed">
             {isStandalone
               ? 'This standalone note will be permanently removed from the vault.'
               : 'If this note also lives in another project it is detached from this one only; otherwise it is permanently removed. Epistemic history is preserved either way.'}
@@ -605,7 +605,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
           type="button"
           data-testid="page-action-cancel-delete"
           onClick={() => setView('root')}
-          className="px-3 py-1.5 rounded-lg text-xs text-[#6E6D66] dark:text-[#9E9C93] hover:bg-[#FAF9F5] dark:hover:bg-[#252820] cursor-pointer"
+          className="px-3 py-1.5 rounded-lg text-xs text-sthira-text-muted hover:bg-sthira-surface-raised cursor-pointer"
         >
           Cancel
         </button>
@@ -630,12 +630,12 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
             }
           }}
           data-testid="page-action-dropdown"
-          className={variant === 'row' || editorActions ? `directory-page-popover sthira-motion-popover ${editorActions ? 'editor-page-popover' : ''}` : `sthira-motion-popover absolute z-50 mt-1 w-64 max-w-[calc(100vw-16px)] bg-white dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-xl shadow-2xl overflow-hidden text-xs font-sans ${
+          className={variant === 'row' || editorActions ? `directory-page-popover sthira-motion-popover ${editorActions ? 'editor-page-popover' : ''}` : `sthira-motion-popover absolute z-50 mt-1 w-64 max-w-[calc(100vw-16px)] bg-sthira-surface border border-sthira-border rounded-xl shadow-2xl overflow-hidden text-xs font-sans ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >
           {isBusy && (
-            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-[#FAF8F3] dark:bg-[#161714] border-b border-[#ECE9E0] dark:border-[#2C2E27] text-[10px] text-[#8C8A82]">
+            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-sthira-canvas border-b border-sthira-border text-[10px] text-sthira-text-muted">
               <Loader2 className="w-3 h-3 animate-spin" />
               <span>Working...</span>
             </div>
@@ -673,8 +673,8 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
         title="Page actions"
         className={
           variant === 'toolbar'
-            ? 'w-8 h-8 flex items-center justify-center rounded-md hover:bg-[#EFECE4] dark:hover:bg-[#252820] text-[#5C5F58] dark:text-[#A8A69E] transition-colors cursor-pointer'
-            : 'p-1.5 rounded-lg text-[#6E6D66] dark:text-[#A8A69E] hover:bg-[#EFECE4] dark:hover:bg-[#22241F] hover:text-[#1E201C] dark:hover:text-white transition-colors cursor-pointer'
+            ? 'w-8 h-8 flex items-center justify-center rounded-md hover:bg-sthira-surface-muted text-sthira-text-muted transition-colors cursor-pointer'
+            : 'p-1.5 rounded-lg text-sthira-text-muted hover:bg-sthira-surface-muted hover:text-sthira-text transition-colors cursor-pointer'
         }
       >
         <MoreHorizontal className="w-4 h-4" />
@@ -686,7 +686,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
       {toast && (
         <div
           data-testid="page-action-toast"
-          className={`sthira-motion-toast fixed bottom-6 right-6 z-50 flex items-center gap-3 bg-[#282C25] text-white px-4 py-3 rounded-xl shadow-lg border border-[#3A3B36] ${
+          className={`sthira-motion-toast fixed bottom-6 right-6 z-50 flex items-center gap-3 bg-sthira-primary text-sthira-on-primary px-4 py-3 rounded-xl shadow-lg border border-transparent ${
             variant === 'row' ? 'pointer-events-auto' : ''
           }`}
         >
@@ -699,7 +699,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
                 onOpenArtifact(toast.openId!, projectId || null);
                 setToast(null);
               }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-current bg-transparent hover:opacity-80 text-xs font-semibold text-sthira-on-primary transition-colors cursor-pointer"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               Open
@@ -710,7 +710,7 @@ export const PageActionMenu: React.FC<PageActionMenuProps> = ({
             data-testid="page-action-toast-close"
             onClick={() => setToast(null)}
             aria-label="Dismiss"
-            className="text-[#6E6D66] hover:text-white p-0.5 rounded transition-colors cursor-pointer"
+            className="text-sthira-on-primary hover:opacity-80 p-0.5 rounded transition-colors cursor-pointer"
           >
             ✕
           </button>

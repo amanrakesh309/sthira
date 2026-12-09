@@ -5,6 +5,7 @@ edition = "2021"
 
 [dependencies]
 base64 = "0.22"
+httpdate = "1.0"
 rusqlite = { workspace = true }
 sqlite-vec = { workspace = true }
 serde = { workspace = true }

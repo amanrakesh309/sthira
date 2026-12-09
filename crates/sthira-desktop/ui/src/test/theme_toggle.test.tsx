@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { ThemeProvider } from '../context/ThemeContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { ModelSettingsModal } from '../components/ModelSettingsModal';
@@ -119,11 +119,13 @@ describe('Theme Management & Light/Dark Mode Experience', () => {
   });
 
   it('Appearance tab in ModelSettingsModal allows switching theme', async () => {
-    render(
-      <ThemeProvider>
-        <ModelSettingsModal isOpen={true} onClose={vi.fn()} onVaultMutated={vi.fn()} />
-      </ThemeProvider>
-    );
+    await act(async () => {
+      render(
+        <ThemeProvider>
+          <ModelSettingsModal isOpen={true} onClose={vi.fn()} onVaultMutated={vi.fn()} />
+        </ThemeProvider>
+      );
+    });
 
     // Switch to Appearance tab
     const appearanceTab = screen.getByRole('button', { name: /Appearance/i });

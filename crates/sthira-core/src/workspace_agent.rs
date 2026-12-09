@@ -1482,7 +1482,7 @@ impl Engine {
                     .map(|stage| stage.message.clone())
                     .collect();
                 let web_used = result.external_sources_count > 0;
-                let packet = json!({
+                let mut packet = json!({
                     "operation": "research",
                     "destination": {"kind":"new_page","project_id":run.project_id},
                     "title": result.title,
@@ -1514,6 +1514,10 @@ impl Engine {
                     "web_grant": run.allow_web,
                     "web_used": web_used,
                 });
+                if let Some(diagnostics) = result.search_diagnostics.as_ref() {
+                    packet["search_queries_used"] = json!(result.search_queries_used);
+                    packet["search_diagnostics"] = json!(diagnostics);
+                }
                 let compact = json!({
                     "proposal": "Research proposal awaiting owner review. No page, source record, or project was created.",
                     "title": result.title,
