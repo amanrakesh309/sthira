@@ -343,7 +343,7 @@ fn bounded_search_queries(queries: Vec<String>) -> (Vec<String>, usize) {
 async fn planned_search_queries(engine: &Engine, inquiry: &str) -> (Vec<String>, usize) {
     let schema = schemars::schema_for!(KeywordExtractionOutput);
     let schema_val = serde_json::to_value(&schema).unwrap_or_default();
-    let system_prompt="You are a research query planner. Generate 2 to 3 distinct, high-precision search engine queries to investigate the given user inquiry. Output strictly JSON.";
+    let system_prompt="You are a research query planner. Generate 2 to 3 distinct search queries. If the inquiry explicitly names primary publications, first locate those publications: use one query for each named publication within the three-query limit. Each publication lookup must contain ONLY its title or identifier, without section numbers or topical keywords. The full inquiry will separately guide passage extraction and synthesis, so lookup queries do not need every requested detail. Use any remaining query for the overall topic. Preserve publication identifiers accurately; do not invent publications, versions or dates. For open-ended inquiries, use high-precision topical queries without inventing a required publication, publisher or domain. Output strictly JSON.";
     let user_prompt = format!("Inquiry: {}\nGenerate 2-3 search queries:", inquiry);
     if let Ok(json) = engine
         .model()
@@ -514,18 +514,17 @@ async fn execute_multi_query_research_with_diagnostics(
 
     let (queries, skipped) = planned_search_queries(engine, inquiry).await;
     diagnostics.skipped_query_count = skipped;
-    let mut all_results: Vec<SearchResultItem> = Vec::new();
-    let mut seen_urls = std::collections::HashSet::new();
+    let mut all_results: Vec<(usize, usize, SearchResultItem)> = Vec::new();
     let mut search_errors = Vec::new();
     let mut terminal = false;
-    for query in &queries {
+    for (query_index, query) in queries.iter().enumerate() {
         check_cancelled()?;
         diagnostics.attempted_queries.push(query.clone());
         match search_provider.search(query, 3).await {
             Ok(items) => {
-                for item in items {
-                    if !item.url.is_empty() && seen_urls.insert(item.url.clone()) {
-                        all_results.push(item);
+                for (rank, item) in items.into_iter().enumerate() {
+                    if !item.url.is_empty() {
+                        all_results.push((rank, query_index, item));
                     }
                 }
             }
@@ -556,9 +555,9 @@ async fn execute_multi_query_research_with_diagnostics(
         diagnostics.attempted_queries.push(inquiry.into());
         match search_provider.search(inquiry, 4).await {
             Ok(items) => {
-                for item in items {
-                    if !item.url.is_empty() && seen_urls.insert(item.url.clone()) {
-                        all_results.push(item);
+                for (rank, item) in items.into_iter().enumerate() {
+                    if !item.url.is_empty() {
+                        all_results.push((rank, diagnostics.attempted_queries.len() - 1, item));
                     }
                 }
             }
@@ -593,8 +592,17 @@ async fn execute_multi_query_research_with_diagnostics(
         ));
     }
 
-    // 3. Scrape top source URLs
-    let top_targets: Vec<SearchResultItem> = all_results.into_iter().take(limit_docs).collect();
+    // 3. Give each query's leading results a chance before earlier queries' lower
+    // ranks consume the document cap. Deduplicate only after rank/query ordering,
+    // so a lower-ranked occurrence cannot displace a later query's leading hit.
+    all_results.sort_by_key(|(rank, query_index, _)| (*rank, *query_index));
+    let mut seen_urls = std::collections::HashSet::new();
+    let top_targets: Vec<SearchResultItem> = all_results
+        .into_iter()
+        .map(|(_, _, item)| item)
+        .filter(|item| seen_urls.insert(item.url.clone()))
+        .take(limit_docs)
+        .collect();
     emit(
         &mut stages,
         "fetching",
@@ -1180,7 +1188,12 @@ pub(crate) fn select_relevant_passages(inquiry: &str, content: &str, max_chars: 
         return String::new();
     }
     let terms = passage_terms(inquiry);
-    let blocks = document_blocks(content);
+    // Rank the bounded text that can actually be sent, not an oversized unit
+    // whose matching evidence might otherwise be outside the emitted window.
+    let blocks = document_blocks(content)
+        .iter()
+        .map(|block| excerpt_around_terms(block, &terms, max_chars.min(PASSAGE_BLOCK_BUDGET)))
+        .collect::<Vec<_>>();
     if blocks.is_empty() {
         return content.chars().take(max_chars).collect();
     }
@@ -1244,7 +1257,7 @@ pub(crate) fn select_relevant_passages(inquiry: &str, content: &str, max_chars: 
         if selected.chars().count() >= max_chars {
             break;
         }
-        let block = blocks[index];
+        let block = &blocks[index];
         let remaining = max_chars.saturating_sub(selected.chars().count());
         if remaining < 40 {
             break;
@@ -1264,23 +1277,99 @@ pub(crate) fn select_relevant_passages(inquiry: &str, content: &str, max_chars: 
     selected.chars().take(max_chars).collect()
 }
 
-fn document_blocks(content: &str) -> Vec<&str> {
-    let mut blocks = Vec::new();
-    for paragraph in content.split("\n\n") {
-        let paragraph = paragraph.trim();
+fn is_passage_heading(paragraph: &str) -> bool {
+    let first = paragraph.lines().next().unwrap_or("").trim();
+    let hashes = first
+        .chars()
+        .take_while(|character| *character == '#')
+        .count();
+    (1..=6).contains(&hashes)
+        && first[hashes..]
+            .chars()
+            .next()
+            .is_none_or(char::is_whitespace)
+}
+
+// Keep wrapped prose and fenced examples together. Every atom is an unchanged
+// slice of the fetched source; Markdown destinations are ignored only in scoring.
+fn passage_paragraphs(content: &str) -> Vec<&str> {
+    let mut paragraphs = Vec::new();
+    let mut start = None;
+    let mut end = 0;
+    let mut fence = None;
+    for raw in content.split("\n\n") {
+        let paragraph = raw.trim();
         if paragraph.is_empty() {
             continue;
         }
-        if paragraph.chars().count() > PASSAGE_BLOCK_BUDGET * 2 || paragraph.lines().count() > 4 {
-            blocks.extend(
-                paragraph
-                    .lines()
-                    .map(str::trim)
-                    .filter(|line| !line.is_empty()),
-            );
-        } else {
-            blocks.push(paragraph);
+        let offset = paragraph.as_ptr() as usize - content.as_ptr() as usize;
+        start.get_or_insert(offset);
+        end = offset + paragraph.len();
+        for line in paragraph.lines() {
+            let line = line.trim();
+            if let Some((marker, opening_length)) = fence {
+                if line.starts_with(marker)
+                    && line
+                        .chars()
+                        .all(|character| character == marker || character.is_whitespace())
+                    && line
+                        .chars()
+                        .filter(|character| *character == marker)
+                        .count()
+                        >= opening_length
+                {
+                    fence = None;
+                }
+            } else if line.starts_with("```") || line.starts_with("~~~") {
+                let marker = line.chars().next().unwrap();
+                let opening_length = line
+                    .chars()
+                    .take_while(|character| *character == marker)
+                    .count();
+                fence = Some((marker, opening_length));
+            }
         }
+        if fence.is_none() {
+            paragraphs.push(&content[start.take().unwrap()..end]);
+        }
+    }
+    if let Some(start) = start {
+        paragraphs.push(&content[start..end]);
+    }
+    paragraphs
+}
+
+fn document_blocks(content: &str) -> Vec<String> {
+    let mut blocks = Vec::new();
+    let mut heading = "";
+    let mut current = String::new();
+    let mut has_body = false;
+    for paragraph in passage_paragraphs(content) {
+        if is_passage_heading(paragraph) {
+            if !current.is_empty() {
+                blocks.push(std::mem::take(&mut current));
+            }
+            heading = paragraph;
+            current.push_str(heading);
+            has_body = false;
+            continue;
+        }
+        let separator = usize::from(!current.is_empty()) * 2;
+        if has_body
+            && current.chars().count() + separator + paragraph.chars().count()
+                > PASSAGE_BLOCK_BUDGET
+        {
+            blocks.push(std::mem::take(&mut current));
+            current.push_str(heading);
+        }
+        if !current.is_empty() {
+            current.push_str("\n\n");
+        }
+        current.push_str(paragraph);
+        has_body = true;
+    }
+    if !current.is_empty() {
+        blocks.push(current);
     }
     blocks
 }
@@ -1296,18 +1385,59 @@ fn looks_like_navigation(block: &str) -> bool {
         || lower.contains("menu")
 }
 
+// The offsets refer to original source bytes. Link destinations and bare URLs
+// are excluded so navigation anchors cannot masquerade as visible evidence.
+fn passage_tokens(text: &str) -> Vec<(String, usize)> {
+    static WORDS: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"[\p{L}\p{N}]+(?:[-.][\p{L}\p{N}]+)*").unwrap()
+    });
+    static DESTINATIONS: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"\]\([^)]*\)|https?://[^\s)>\]]+").unwrap());
+    let excluded = DESTINATIONS
+        .find_iter(text)
+        .map(|found| found.range())
+        .collect::<Vec<_>>();
+    let mut tokens = Vec::new();
+    let mut exclusion = 0;
+    for found in WORDS.find_iter(text) {
+        while excluded
+            .get(exclusion)
+            .is_some_and(|range| range.end <= found.start())
+        {
+            exclusion += 1;
+        }
+        if excluded
+            .get(exclusion)
+            .is_some_and(|range| range.contains(&found.start()))
+        {
+            continue;
+        }
+        tokens.push((found.as_str().to_lowercase(), found.start()));
+        if found.as_str().contains('-') {
+            let mut offset = found.start();
+            for part in found.as_str().split('-') {
+                tokens.push((part.to_lowercase(), offset));
+                offset += part.len() + 1;
+            }
+        }
+    }
+    tokens
+}
+
 fn passage_score(terms: &[String], block: &str) -> usize {
-    let lower = block.to_lowercase();
+    let tokens = passage_tokens(block);
     let mut distinct = 0usize;
     let mut occurrences = 0usize;
     for term in terms {
-        let count = lower.matches(term).count();
+        let count = tokens.iter().filter(|(token, _)| token == term).count();
         if count > 0 {
             distinct += 1;
             occurrences += count.min(2);
         }
     }
-    // Distinct inquiry terms matter far more than repeated navigation labels.
+    if distinct == 0 {
+        return 0;
+    }
     let mut score = distinct * 8 + occurrences * 2;
     let chars = block.chars().count();
     if chars >= 120 {
@@ -1326,19 +1456,58 @@ fn excerpt_around_terms(block: &str, terms: &[String], max_chars: usize) -> Stri
     if block.chars().count() <= max_chars {
         return block.to_string();
     }
-    let lower = block.to_lowercase();
-    let first_match = terms.iter().filter_map(|term| lower.find(term)).min();
-    let char_offset = first_match
-        .map(|byte_offset| block[..byte_offset].chars().count())
-        .unwrap_or(0);
-    let lead = max_chars / 4;
-    let start = char_offset.saturating_sub(lead);
-    let excerpt = block
-        .chars()
-        .skip(start)
-        .take(max_chars)
-        .collect::<String>();
-    if start == 0 {
+    if let Some((heading, body)) = block.split_once("\n\n") {
+        let reserved = heading.chars().count() + 2;
+        if is_passage_heading(heading) && reserved < max_chars {
+            return format!(
+                "{heading}\n\n{}",
+                excerpt_body_around_terms(body, terms, max_chars - reserved)
+            );
+        }
+    }
+    excerpt_body_around_terms(block, terms, max_chars)
+}
+
+fn excerpt_body_around_terms(block: &str, terms: &[String], max_chars: usize) -> String {
+    if block.chars().count() <= max_chars {
+        return block.to_string();
+    }
+    let offsets = block
+        .char_indices()
+        .map(|(offset, _)| offset)
+        .chain(std::iter::once(block.len()))
+        .collect::<Vec<_>>();
+    let tokens = passage_tokens(block);
+    let mut starts = vec![0];
+    // At most two candidate windows per distinct inquiry term. Repeated generic
+    // mentions cannot make selection unbounded or hide a later specific match.
+    for term in terms {
+        let matching = tokens
+            .iter()
+            .filter(|(token, _)| token == term)
+            .map(|(_, offset)| *offset)
+            .collect::<Vec<_>>();
+        for offset in matching.first().into_iter().chain(matching.last()) {
+            if let Ok(character) = offsets.binary_search(offset) {
+                starts.push(character.saturating_sub(max_chars / 4));
+            }
+        }
+    }
+    starts.sort_unstable();
+    starts.dedup();
+    let mut best = (0, 0, 0);
+    for start in starts {
+        let ellipses = if start == 0 { 1 } else { 2 };
+        let end = start
+            .saturating_add(max_chars.saturating_sub(ellipses))
+            .min(offsets.len() - 1);
+        let score = passage_score(terms, &block[offsets[start]..offsets[end]]);
+        if score > best.0 || best.2 == 0 {
+            best = (score, start, end);
+        }
+    }
+    let excerpt = &block[offsets[best.1]..offsets[best.2]];
+    if best.1 == 0 {
         format!("{excerpt}…")
     } else {
         format!("…{excerpt}…")
@@ -1388,7 +1557,7 @@ fn deterministic_finding_from_text(
 /// Extracts the distinct, meaningful keywords from an inquiry (len >= 4, max 8),
 /// dropping common inquiry stop-words so relevance filtering remains strict.
 pub fn inquiry_keywords(inquiry: &str) -> Vec<String> {
-    let mut out = passage_terms(inquiry);
+    let mut out = inquiry_terms(inquiry);
     out.truncate(8);
     out
 }
@@ -1406,6 +1575,23 @@ const INQUIRY_STOP_WORDS: &[&str] = &[
 /// ranking vector, passage selection must retain late qualifiers such as "broadcast"
 /// even when a question also names several entities.
 fn passage_terms(inquiry: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (term, _) in passage_tokens(inquiry) {
+        let meaningful = term.len() >= 4
+            || (term.len() >= 3 && term.chars().any(|character| character.is_ascii_digit()));
+        if meaningful && !INQUIRY_STOP_WORDS.contains(&term.as_str()) && !out.contains(&term) {
+            out.push(term);
+        }
+    }
+    if out.is_empty() {
+        return inquiry_terms(inquiry);
+    }
+    out
+}
+
+// Preserve the existing eight-term vault/search ranking behavior independently
+// of the richer identifiers used only for passage selection.
+fn inquiry_terms(inquiry: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for raw in inquiry.split(|c: char| !c.is_alphanumeric()) {
         let w = raw.trim().to_lowercase();
@@ -3284,6 +3470,167 @@ mod passage_selection_tests {
             !selected.contains("July archive introduction"),
             "{selected}"
         );
+    }
+
+    #[test]
+    fn substring_noise_and_length_alone_are_not_lexical_relevance() {
+        let noise = "Resources are installed by routine updates to background tools. ".repeat(4);
+        assert_eq!(passage_score(&passage_terms("source date"), &noise), 0);
+        assert_eq!(
+            passage_score(&passage_terms("quantum calibration"), &noise),
+            0
+        );
+        assert!(
+            passage_score(
+                &passage_terms("source date"),
+                "The source records its publication date."
+            ) > 0
+        );
+    }
+
+    #[test]
+    fn passage_terms_retain_compounds_and_meaningful_numeric_identifiers() {
+        let terms =
+            passage_terms("How do status 731 and section 8.6.2 define Retry-After and HTTP-date?");
+        for expected in ["731", "8.6.2", "retry-after", "http-date"] {
+            assert!(
+                terms.iter().any(|term| term == expected),
+                "Missing {expected}: {terms:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn wrapped_prose_keeps_its_qualifier_with_the_matching_last_line() {
+        let paragraph = "Only archived operations are covered.\nThe active mode follows different rules.\nA caller keeps its original draft.\nThe local clock starts at receipt.\nAn absolute clock value is also allowed.\nHold-Window controls this delay.";
+        let content = format!("## Archived mode\n\n{paragraph}");
+        let selected = select_relevant_passages("Explain Hold-Window", &content, 600);
+        assert!(
+            selected.contains(paragraph),
+            "Wrapped prose must stay intact: {selected}"
+        );
+        assert!(selected.contains("## Archived mode"), "{selected}");
+    }
+
+    #[test]
+    fn selected_context_keeps_mechanics_code_and_the_scope_of_a_conditional_rule() {
+        let content = "## Maintenance-only failure\n\nIf the condition is temporary, the sender SHOULD emit Hold-Window before the client retries.\n\n## 8.6.2 Hold-Window for 731\n\nHold-Window accepts an interval or a clock form.\n\nAn interval is a non-negative decimal integer measured from response receipt.\n\nThe clock form denotes an absolute instant in the shared time standard.\n\n```\nHold-Window: Tue, 30 Dec 2031 12:00:00 GMT\nHold-Window: 120\n```";
+        let selected = select_relevant_passages(
+            "For 731, explain Hold-Window in section 8.6.2",
+            content,
+            SYNTHESIS_PASSAGE_BUDGET,
+        );
+        assert!(
+            selected.contains("## 8.6.2 Hold-Window for 731"),
+            "{selected}"
+        );
+        assert!(
+            selected.contains("non-negative decimal integer measured from response receipt"),
+            "{selected}"
+        );
+        assert!(selected.contains("absolute instant"), "{selected}");
+        assert!(
+            selected
+                .contains("```\nHold-Window: Tue, 30 Dec 2031 12:00:00 GMT\nHold-Window: 120\n```"),
+            "{selected}"
+        );
+        if selected.contains("If the condition is temporary") {
+            assert!(
+                selected.contains("## Maintenance-only failure"),
+                "A status-specific rule must retain its scope: {selected}"
+            );
+        }
+        assert!(selected.chars().count() <= SYNTHESIS_PASSAGE_BUDGET);
+    }
+
+    #[test]
+    fn an_oversized_unit_selects_the_relevant_window_not_its_first_generic_match() {
+        let preface = "731 reference archive. General collection history and publication notes without the requested mechanism. ".repeat(24);
+        let answer = "Hold-Window for 731 is an integer interval measured from receipt, or an absolute clock instant.";
+        let content = format!("## Qualified mode\n\n```\n{preface}\n\n{answer}\n```");
+        let selected = select_relevant_passages(
+            "For 731, explain Hold-Window",
+            &content,
+            PASSAGE_BLOCK_BUDGET,
+        );
+        assert!(
+            selected.contains(answer),
+            "The emitted bounded window must contain the relevant evidence: {selected}"
+        );
+        assert!(selected.contains("## Qualified mode"), "{selected}");
+        assert!(selected.chars().count() <= PASSAGE_BLOCK_BUDGET);
+    }
+
+    #[test]
+    fn selector_edge_nested_fences_require_the_opening_marker_length() {
+        for (opening, inner, closing) in [("````", "```", "````"), ("~~~~", "~~~", "~~~~~")] {
+            let example = format!("{opening}markdown\n## Literal example\n\n{inner}rust\nlet value = 1;\n{inner}\n\n## Still inside the example\n\nPreserve this qualified tail.\n{closing}");
+            let content = format!("{example}\n\nOutside prose.");
+            assert_eq!(
+                passage_paragraphs(&content),
+                vec![example.as_str(), "Outside prose."]
+            );
+        }
+    }
+
+    #[test]
+    fn selector_edge_link_exclusion_boundaries_preserve_visible_words_and_offsets() {
+        let content = "alpha [beta](https://example.test/ignored-resource) gamma https://example.test/ignored-date delta [epsilon](#section-999) zeta";
+        let tokens = passage_tokens(content);
+        let words = tokens
+            .iter()
+            .map(|(word, _)| word.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            words,
+            ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"]
+        );
+        for (word, offset) in tokens {
+            assert!(content[offset..].starts_with(&word));
+        }
+    }
+
+    #[test]
+    fn selector_edge_link_heavy_paragraph_does_not_rescan_all_prior_exclusions() {
+        let (send, receive) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let content =
+                "Read [entry](https://example.test/ignored-resource) date.\n".repeat(32_000);
+            let tokens = passage_tokens(&content);
+            let visible = tokens
+                .chunks_exact(3)
+                .all(|words| words[0].0 == "read" && words[1].0 == "entry" && words[2].0 == "date");
+            let _ = send.send((tokens.len(), visible));
+        });
+        // A generous test-only ceiling bounds the quadratic regression on a
+        // near-2MiB synthetic paragraph; it does not change a workflow deadline.
+        let (count, visible) = receive.recv_timeout(Duration::from_secs(8)).expect("Link exclusion lookup must advance through ordered ranges instead of scanning them for every token");
+        assert_eq!(count, 96_000);
+        assert!(visible);
+    }
+
+    #[test]
+    fn heading_context_is_charged_to_existing_passage_budgets() {
+        let content = (0..30)
+            .map(|index| {
+                format!(
+                    "## Mode {index} Scope\n\nHold-Window mode {index}: {}",
+                    "Preserve the qualified rule and the local interval interpretation. ".repeat(8)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        for budget in [
+            PASSAGE_BLOCK_BUDGET,
+            SYNTHESIS_PASSAGE_BUDGET,
+            EXTRACTION_PASSAGE_BUDGET,
+        ] {
+            let selected = select_relevant_passages("Explain Hold-Window", &content, budget);
+            assert!(selected.chars().count() <= budget);
+            assert!(selected
+                .split("\n\n…\n\n")
+                .all(|block| block.chars().count() <= PASSAGE_BLOCK_BUDGET));
+        }
     }
 
     #[test]

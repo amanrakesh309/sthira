@@ -46,6 +46,8 @@ The Research engine uses a shared deadline, reserves synthesis time, limits extr
 
 Allocate stage budgets under one request deadline. Reserve time for the final answer and persistence. Expose durable progress for actual stages. Do not extend the budget without bound or restart the whole pipeline to conceal a slow stage.
 
+The excerpt selector also removed needed context before inference. Substring scoring counted `source` inside `resources` and `date` inside `updates`, discarded short numeric and dotted identifiers, and detached conditional rules from their headings. It now matches whole tokens and compounds, preserves identifiers, and keeps bounded heading/paragraph/code units without splitting wrapped prose by line count. Oversized units must rank on the window sent to the model, rather than distant matches that clipping removes. Charge headings and nearby context to the existing budgets. Frozen-source replay verifies the supplied context; live model compliance still needs a separate review.
+
 References: [Research implementation](../crates/sthira-core/src/engines/research_engine.rs), [Research regressions](../crates/sthira-core/tests/research_engine_test.rs), [synthesis limits](features/synthesis-templates.md).
 
 ## 5. Valid JSON does not establish the requested action
@@ -55,6 +57,8 @@ Inkling produced captured action spellings such as `{"name":"search","args":{...
 The decoder accepts specific observed transport shapes, then applies the ordinary action validation. It rejects conflicting fields, extra grants and unsupported arguments. Broad repair would risk changing the requested operation or hiding provider incompatibility. Document text containing fences or thinking delimiters must remain intact when cleaning an outer response envelope.
 
 Keep transport compatibility small, explicit and covered by regression fixtures. Validate decoded intent, arguments, scope and grants after normalization. Preserve rejected output for diagnosis instead of inventing a successful action.
+
+An ordinary Agent also repeated an invalid Finish after the host rejected its formatting. The correction now asks for plain prose with a nonempty summary and handoff while retaining the original goal, evidence rules and output validator. Give the model a bounded correction path, preserve the rejected response, and keep failed validation from becoming a successful run.
 
 References: [action decoder](../crates/sthira-core/src/workspace_agent/action_response.rs), [provider response handling](../crates/sthira-core/src/llm/mod.rs), [Research-to-Plan acceptance limits](features/synthesis-templates.md).
 
@@ -66,7 +70,9 @@ The host now supplies action meanings, current evidence state and phase-specific
 
 Use the prompt to explain intent and use host code to enforce the boundary. Keep the advertised schema consistent with the current phase and permissions. A provider ignoring its schema must not bypass write-side validation.
 
-References: [skill execution contract](features/agent-skills.md), [Agent controller](../crates/sthira-core/src/workspace_agent.rs), [draft validation](../crates/sthira-core/src/workspace_agent/output.rs), [Agent regressions](../crates/sthira-core/tests/workspace_agent_test.rs).
+The Agent repeated the same Research generation action after intervening work, so a consecutive-repeat counter could not prevent another search and inference call. Research and Plan now check for an exact still-pending action across the current run after live grant, scope, template and source checks. Keep the original packet immutable, record the repeated choice and count it against the action budget. Distinct requested proposals remain eligible; a reused pending packet does not mean the model stopped repeating itself.
+
+References: [skill execution contract](features/agent-skills.md), [Agent controller](../crates/sthira-core/src/workspace_agent.rs), [draft validation](../crates/sthira-core/src/workspace_agent/output.rs), [Agent regressions](../crates/sthira-core/tests/workspace_agent_test.rs), [pending-generation and Finish regressions](../crates/sthira-core/tests/agent_generated_proposal_reuse_test.rs).
 
 ## 7. Composed skills must share evidence and one action budget
 
@@ -112,6 +118,8 @@ A superseded proposal is not the current decision. A question, hedge or suggesti
 
 Keep factual claims, interpretations, questions and suggestions distinct. Check support per factual clause and preserve source authorship. Use quote/number/identity checks as provenance checks, then review semantic support. A syntactically valid citation can still support the wrong fact.
 
+A Research draft passed structural checks with both requested primary documents present, yet applied a status-specific temporary-condition recommendation to another status and omitted requested timing details. Byte-exact findings included an irrelevant title and a generic interface sentence. Review the claim's scope and the requested coverage against the complete source. Keep that semantic failure recorded after a selector correction; a host replay cannot establish that a model will use the improved context correctly.
+
 References: [guided outcome evidence contract](features/project-outcomes.md), [outcome validation](../crates/sthira-core/src/project_outcomes.rs), [observed quality limitations](known-limitations.md).
 
 ## 11. Research-to-Plan needs an accepted source identity
@@ -137,6 +145,8 @@ References: [template receipts](features/synthesis-templates.md), [skill receipt
 We saw pending proposals for the wrong operation and sourced-looking drafts that had not read source bodies. A run reaching review did not establish that it fulfilled the goal. We also needed the effective document-conversation review state: an edit dismissed through another entry point must stop appearing as pending guidance.
 
 Inspect the actual action family, draft content and pending changes. Verify no publication before review, one application, dismissal without publication, AI attribution, destination membership, draft preservation and reopen behavior. Retain unrelated source content and relationships. External tool calls require their separate owner review and pause; uncertain effects must not trigger automatic retries.
+
+Check Agent completion and proposal review persistence as separate assertions. A failed Agent can leave a useful pending packet whose Dismiss action persists. That verifies recovery and dismissal while the requested Agent journey remains failed; the evaluator must not turn the durable review decision into a completion pass.
 
 Represent proposal and effect states explicitly. Keep a requested new page distinct from changing a project's saved purpose. Keep membership, reference and derivation lineage distinct. Share effective review state across entry points and make repeated acceptance safe.
 
@@ -185,15 +195,23 @@ Evaluate each role with fixed positive, absent-evidence, contradictory, stale-so
 
 Use a fixed model for host regression comparisons, then a separate model matrix for suitability. Do not keep retrying one failing model until it passes or silently switch the product default. Record installed alias, actual architecture, runtime, digest and context separately: a MiMo alias can legitimately be a Qwen-based distilled model. A fresh isolated Ollama MiMo V2.6 Distill Qwen 9B check retrieved web pages but timed out during synthesis; both natural-language Agent cases repeated template discovery until the host guard stopped them. That is a failed journey with preserved source/draft state, not proof of working Research. A tiny structured-output smoke does not predict full research or Agent behavior. Skip larger models when the measured free memory cannot cover weights plus runtime/KV headroom; a skipped load is not model failure. Missing authentication is a separate acceptance limit.
 
+A resident model is not proof that the requested model can run now. A separate MiMo client occupied Ollama while Qwen requests timed out before producing actions. After the owner approved cancelling that exact client, Qwen became ready immediately; later workflow failures were a different observation. Inspect loaded state, actual response identity and active-client metadata separately, and classify queue contention before judging model quality. Do not stop another client's work without authorization or restart the shared daemon to clear it. Isolate the QA vault and settings while using an existing inference service when the owner explicitly authorizes that service. Catalogue context capacity is not evidence of actual inference context; record the runtime's observed value.
+
 References: [model/task observations](known-limitations.md), [capability limits](features/capability-readiness.md), [guided provider checks](features/project-outcomes.md).
 
 ## 17. Our QA can be wrong too
 
 We first compared a generated Markdown mirror byte-for-byte with the body. Sthira stores YAML metadata before the body, so that assertion failed even after the model created the correct draft. The corrected check verifies metadata identity/title/type/AI authorship, body parity with the accepted draft, and the whole mirror hash across reopen. A later native editor check initially expected body-only Markdown, while rich-document serialization correctly included the title H1. Assert the exact title and complete serialized document instead of misclassifying expected metadata or title structure as lost content.
 
+Apply can canonicalize a generated title and body for storage. Compare the saved artifact with that canonical form, preserve the raw immutable packet, and verify each one's identity/hash across reopen. Do not rewrite the packet to match the stored body or label expected canonicalization as lost content.
+
+Our synthesis check also stopped at the model's first nested Markdown heading and missed citations later in its answer. Delimit the complete generated synthesis using the host-owned section boundary, then inspect all of that prose. Keep the host's evidence appendix outside the citation check so its citations cannot conceal an uncited answer. Include nested-heading and uncited-answer counterexamples.
+
 Native QA also needs isolated webview/preferences storage, not just a separate database path. A supported-looking Tauri custom-store configuration failed generated Rust compilation; the safe fallback used a unique QA bundle identity and process-scoped Foundation home, then verified actual database and WebKit handles inside the temporary tree. A configuration parse or documentation claim does not establish compiled isolation. Keep fixture/configuration failures separate from product defects. A short fixture budget below the synthesis reserve can deliberately skip model quote extraction and exercise deterministic fallback instead. Freeze the corrected fixture before the full suite compiles it; otherwise an old compiled assertion can look like a new product failure even while the focused current-source suite passes.
 
 A callback assertion does not prove persistence. An engine reopen does not prove native quit/relaunch. Component tests, controlled HTTP, live inference, native GUI and assistive technology exercise different boundaries. Controlled faults are useful, but do not establish natural-provider reliability or upstream cancellation.
+
+An automation attachment timeout blocked access to an existing QA app while its process remained running. Resetting the control session and setting an explicit call bound restored access without an application change. Classify control-tool failures separately from model or app failures. Verify the existing PID and vault before launching another app instance or service.
 
 CMake missing from the build environment blocked a workspace check. We supplied an existing CMake executable without changing application code. Record the build environment and concurrent workload; run timing-sensitive checks without unrelated heavy builds and preserve the initial failure. An uncached Clippy dependency build also showed that a CMake configuration value did not choose the executable: the existing tool directory had to be present in the QA process PATH. Fix tool resolution rather than changing product speech code or treating the blocked lint run as a pass.
 
@@ -209,7 +227,7 @@ Freeze evaluation input bytes before launch, and put later review notes in sidec
 
 Build evaluation around observable effects and countercases. A request-shape assertion proves prompt composition, not model compliance. Watch a regression fail before applying its fix, then verify the real effect. Keep initial failures and later retests, identify the exact build and fixture, and inspect the generated prose. Use isolated temporary vaults; refuse retained nonempty targets. Keep owner content, credentials and model stores outside experiments unless the owner authorizes a specific action.
 
-References: [verification policy](policies/verification.md), [mirror format](../crates/sthira-core/src/vault/mod.rs), [live skill harness](../crates/sthira-core/tests/live_agent_skills_test.rs).
+References: [verification policy](policies/verification.md), [mirror format](../crates/sthira-core/src/vault/mod.rs), [live skill harness](../crates/sthira-core/tests/live_agent_skills_test.rs), [Research/Agent acceptance harness](../crates/sthira-desktop/tests/live_search_research_test.rs).
 
 ## 18. A convenient search setup still has a provider, privacy policy and limits
 
@@ -226,6 +244,10 @@ References: [search contract](features/web-search-providers-proposal.md), [adapt
 The Research prompt requested two or three queries, but the host accepted every nonempty model query and could resend the raw inquiry after throttling or a challenge. Local models can repeat queries or exceed requested counts even when their JSON is valid.
 
 Normalize and deduplicate queries, enforce the total call budget across planned queries and fallback, and stop after terminal provider failures. Retain valid partial sources without cycling providers or claiming failed retrieval was zero results. Retry-After is owner-facing guidance, not authority for a timer or a new request. Absolute retry dates can be compared with the response's Date header without introducing a wall-clock read into deterministic core code; absent timing evidence stays unavailable.
+
+Three distinct searches can still yield evidence from only the earliest queries. Concatenating each query's results and taking the first four let query one occupy three slots, query two one, and query three none. Rank interleaving now gives each query's leading hits a chance before lower hits, with URL deduplication after rank ordering. This keeps the same call and document caps; it does not guarantee a requested source was returned or selected. Test the selected source identities and overlaps, not just the number of queries sent.
+
+A detailed topical query can miss a named primary publication. The planner now separates publication lookup from the full inquiry: use a publication's title or identifier for its lookup, then spend any remaining query on the topic within the existing cap. Carry the detailed inquiry into passage selection and synthesis. Verify the fetched publication identities instead of assuming that topical results or a site's reputation supply the requested source.
 
 References: [Research engine](../crates/sthira-core/src/engines/research_engine.rs), [hosted search adapter](../crates/sthira-core/src/search/hosted.rs).
 
@@ -246,6 +268,16 @@ A delayed Add-existing provider response could overwrite an enabled state saved 
 An idempotent Add should retain and focus the current existing row. Preserve current field drafts during catalogue refreshes, retain replacement keys after failure, and test delayed responses around a newer successful edit. The same rule applies to agent setup, presets, project installation and any asynchronous catalogue operation.
 
 References: [setup regressions](../crates/sthira-desktop/ui/src/test/search_provider_presets.test.tsx), [Settings implementation](../crates/sthira-desktop/ui/src/components/ModelSettingsModal.tsx).
+
+## 22. Adapter hints must match the root output schema
+
+Ollama's adapter selected a decision-node example by searching serialized schema text for `ExtractionOutput`. That substring also matched Research's `KeywordExtractionOutput` and `GroundedExtractionOutput`, so query planning and verified-quote requests received a conflicting `nodes` envelope beside their actual schema. Nested type names also triggered it. Native JSON format support does not make contradictory instructions harmless.
+
+Use the actual root envelope identity and structure when adding task-specific guidance. The corrected adapter retains the matching example for epistemic extraction and omits it for Research, raw-node and nested-definition schemas. Controlled HTTP regressions inspect the emitted requests and preserve model/options/schema identity. This proves the instruction conflict was fixed, not that it caused every timeout or repeated action; rerun the real task and inspect its output separately.
+
+Ollama's native grammar also responded to property order. Paired diagnostic requests with the same schema semantics produced different actions when each action branch serialized its `type` discriminator first. The adapter now uses a direct serializer for well-formed `AgentAction` unions, preserving enums, required fields, additional-property restrictions, granted variants and the system prompt's schema text. Test raw HTTP key order and full parsed-schema equality, including narrowed read-only and single-variant schemas. Keep ordinary Research serialization unchanged. A successful diagnostic action does not establish a completed workflow.
+
+References: [Ollama adapter](../crates/sthira-core/src/llm/mod.rs), [request regressions](../crates/sthira-core/tests/ollama_structured_requests_test.rs).
 
 ## Design checks for our own agent
 

@@ -46,11 +46,19 @@ Workflow gates are rechecked at dispatch: Agent, Research, Plan, template enable
 
 While Research or Plan is running, the Agent view polls durable progress for real context, template, retrieval, fetching, extraction, and generation stages as applicable. The current stage is persisted with the run, with up to fifty stage events retained. Cancellation is checked between search, fetch, extraction, and synthesis boundaries; it records a terminal stopped state and prevents saving a proposal from that run.
 
-Web Research sends only bounded, relevance-selected passages to quote extraction and synthesis, so facts later in a long article can contribute even when the page opens with navigation or boilerplate. Exact-quote verification still uses the complete fetched document. Each source keeps one stable number through synthesis, findings, the proposal packet, and review. Quote extraction has a per-source deadline, and a failed or timed-out source is reported as partial evidence while usable sources continue. If synthesis itself fails, the run returns an error and creates no proposal.
+For an inquiry naming primary publications, the query planner receives guidance to look up each publication by its identifier or title, without section numbers or topical qualifiers, within the host's three-query cap. Any remaining query can address the topic. The full inquiry still guides extraction and synthesis. The host interleaves result ranks across queries and deduplicates URLs before the four-document cap; these bounds do not guarantee requested-source coverage.
+
+Web Research scores visible whole-token, compound and meaningful numeric identifier matches. Bounded context units retain qualifying headings, wrapped prose and nearby examples; line wrapping alone does not split a paragraph. Oversized units rank on the bounded window sent to the model. Headings and context count toward the existing limits of 1,200 characters per passage, 2,200 per source for synthesis and 6,000 per source for extraction. Exact-quote verification still uses the complete raw fetched document with the existing quote and provenance exclusions unchanged.
+
+Each source keeps one stable number through synthesis, findings, the proposal packet, and review. Quote extraction has a per-source deadline, and a failed or timed-out source is reported as partial evidence while usable sources continue. If synthesis itself fails, the run returns an error and creates no proposal.
 
 Generation is non-publishing. Before review there is no page, project change, shared memory, imported source, or accepted claim. Review shows operation/destination, proposed rich text, source identities and versions, producing model/provider, template snapshot, search grounding, warnings, and open questions. Source titles are decoded as text. Valid inline `[Source N]` markers, groups, and ranges link to the numbered bibliography; invalid references remain inert. The review distinguishes web-backed proposals from a permitted search that contributed zero external sources. Apply creates the page once, marks it AI-authored, records template execution history, and preserves derivation lineage for plan-from-research. Dismiss leaves knowledge unchanged.
 
 Research-to-plan follows: accept research first, then ask for a follow-up plan from that saved page. An unaccepted research proposal has no artifact identity.
+
+Before repeating Research or Plan generation, the host checks the current run for an exact still-pending action after the existing live grant, scope, template and source checks. A repeat refers to the original immutable packet without another search or generation call. The raw repeated choice stays in activity and consumes the existing action budget; distinct requested proposals remain eligible.
+
+A rejected ordinary Finish can receive a bounded correction asking for plain prose with a nonempty summary and handoff. The original scope, evidence, citation and output validators still apply. Correction does not apply a pending proposal or turn failed validation into completion.
 
 ## Acceptance checklist
 
@@ -65,7 +73,7 @@ The current acceptance pass uses local fixtures with web access off for agent jo
 
 - Ordinary-language source selection and Plan generation with Inkling 2 Mini once that connection is stable. Fixture coverage now exercises the captured `{"name":"search","args":{...}}` wrapper and the accepted Research → Plan lineage.
 - Native Agent Research with a normally configured live search provider and freshly fetched article bodies. Verify source links, displayed quotes, citation attribution, acceptance, and reopen. The NASA adapter/cached-body runs remain historical diagnostic evidence, not a current configured-provider pass.
-- Successful direct web Research from the dedicated Research screen, including saved sources and template history. The prior direct web attempts timed out; the fixture pass verifies deadline reservation and local direct/template behavior only.
+- Generation from the dedicated native Research screen, full semantic quality and other-model acceptance remain deferred. The current live Gemma Direct saved result has verified native rich-page/typed-receipt display and exact artifact, conversation and template-run preservation after full quit.
 
 ## Current limits
 

@@ -2170,3 +2170,182 @@ async fn one_failed_fetch_is_reported_while_cached_source_and_provenance_survive
         .synthesized_markdown
         .contains("0 fetched this run, 1 from cache"));
 }
+
+struct RankedQueryModel;
+#[async_trait]
+impl sthira_core::ModelProvider for RankedQueryModel {
+    fn id(&self) -> &str {
+        "ranked-query-fixture"
+    }
+    fn locality(&self) -> sthira_core::Locality {
+        sthira_core::Locality::Local
+    }
+    async fn generate_json(
+        &self,
+        schema: &serde_json::Value,
+        _system: &str,
+        _user: &str,
+    ) -> Result<String, CoreError> {
+        let schema = schema.to_string();
+        let response = if schema.contains("contradictions_and_evolution") {
+            serde_json::json!({"synthesis":"The selected sources cover distinct query contexts [Source 1] [Source 2] [Source 3] [Source 4].","contradictions_and_evolution":[],"open_questions":[]})
+        } else if schema.contains("queries") {
+            serde_json::json!({"queries":["first context","second context","third context"]})
+        } else if schema.contains("findings") {
+            serde_json::json!({"findings":[]})
+        } else {
+            serde_json::json!({"title":"Distinct query coverage"})
+        };
+        Ok(response.to_string())
+    }
+    async fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, CoreError> {
+        sthira_core::ModelProvider::embed(
+            &DeterministicFakeModel::new("ranked-query-embedding"),
+            texts,
+        )
+        .await
+    }
+}
+
+struct RankedQuerySearch {
+    groups: Vec<Vec<&'static str>>,
+    calls: Mutex<Vec<(String, usize)>>,
+}
+#[async_trait]
+impl SearchProvider for RankedQuerySearch {
+    async fn search(
+        &self,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<SearchResultItem>, SearchError> {
+        let mut calls = self.calls.lock().unwrap();
+        let index = calls.len();
+        assert!(
+            index < 3,
+            "No fourth query or fallback is allowed after usable results"
+        );
+        assert_eq!(
+            query,
+            ["first context", "second context", "third context"][index]
+        );
+        calls.push((query.to_string(), limit));
+        Ok(self.groups[index]
+            .iter()
+            .enumerate()
+            .map(|(rank, id)| SearchResultItem {
+                title: format!("Cached source {id}"),
+                url: format!("https://search-rank.example.test/{id}"),
+                snippet: String::new(),
+                score: 1.0 / (rank + 1) as f32,
+            })
+            .collect())
+    }
+}
+
+#[tokio::test]
+async fn multi_query_source_selection_interleaves_ranks_and_deduplicates_before_document_cap() {
+    for (case, groups, expected) in [
+        (
+            "distinct queries",
+            vec![
+                vec!["a1", "a2", "a3"],
+                vec!["b1", "b2", "b3"],
+                vec!["c1", "c2", "c3"],
+            ],
+            vec!["a1", "b1", "c1", "a2"],
+        ),
+        // a2 is the second query's top result; an earlier query's lower-ranked
+        // occurrence must not remove it before rank-interleaved deduplication.
+        (
+            "overlapping URLs",
+            vec![
+                vec!["a1", "a2", "a3"],
+                vec!["a2", "b2", "b3"],
+                vec!["c1", "c2", "c3"],
+            ],
+            vec!["a1", "a2", "c1", "b2"],
+        ),
+        (
+            "empty middle query",
+            vec![vec!["a1", "a2", "a3"], vec![], vec!["c1", "c2", "c3"]],
+            vec!["a1", "c1", "a2", "c2"],
+        ),
+    ] {
+        let temp = tempdir().unwrap();
+        let engine = Engine::open_with_credential_store(
+            temp.path().join("sthira.db"),
+            temp.path().join("vault"),
+            Arc::new(FakeClock::new(1_700_000_000_000)),
+            Arc::new(RankedQueryModel),
+            sthira_testkit::test_credential_store(),
+        )
+        .unwrap();
+        for id in groups.iter().flatten() {
+            seed_doc(&engine,&format!("https://search-rank.example.test/{id}"),&format!("Cached source {id}"),&format!("Cached source {id} records distinct evidence from the planned research contexts."));
+        }
+        let provider = RankedQuerySearch {
+            groups,
+            calls: Mutex::new(Vec::new()),
+        };
+        let result = execute_multi_query_research_with_snapshot(
+            &engine,
+            "Compare distinct research contexts",
+            &provider,
+            4,
+            WebSearchCapability::EngineAugmentedOnly,
+            None,
+            None,
+            None,
+            None,
+        )
+        .await
+        .expect("Cached multi-query research must succeed");
+        let expected_urls = expected
+            .iter()
+            .map(|id| format!("https://search-rank.example.test/{id}"))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            result
+                .documents
+                .iter()
+                .map(|doc| doc.url.as_str())
+                .collect::<Vec<_>>(),
+            expected_urls.iter().map(String::as_str).collect::<Vec<_>>(),
+            "{case}"
+        );
+        assert_eq!(result.documents.len(), 4, "{case}");
+        assert!(
+            result.documents.iter().all(|doc| doc.from_cache),
+            "Every selected source must use the offline fixture cache"
+        );
+        assert_eq!(result.external_sources_count, 4, "{case}");
+        assert_eq!(
+            result
+                .sources
+                .iter()
+                .map(|source| (source.index, source.url.as_str()))
+                .collect::<Vec<_>>(),
+            expected_urls
+                .iter()
+                .enumerate()
+                .map(|(index, url)| (index + 1, url.as_str()))
+                .collect::<Vec<_>>(),
+            "{case}"
+        );
+        assert_eq!(
+            *provider.calls.lock().unwrap(),
+            vec![
+                ("first context".into(), 3),
+                ("second context".into(), 3),
+                ("third context".into(), 3)
+            ],
+            "{case}"
+        );
+        assert_eq!(
+            result.search_queries_used,
+            vec!["first context", "second context", "third context"],
+            "{case}"
+        );
+        sthira_core::engines::research_engine::validate_research_sources(&result).unwrap();
+    }
+}

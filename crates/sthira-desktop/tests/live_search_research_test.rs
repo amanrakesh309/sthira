@@ -46,6 +46,69 @@ fn snapshot(engine: &Engine, root: &Path, ids: &[String]) -> Value {
         json!({"id":a.id,"title":a.title,"content_md":a.content_md,"version":a.version,"hash":a.content_hash,"authorship":a.authorship,"mirror_sha256":mirror})
     }).collect::<Vec<_>>())
 }
+fn synthesis_has_inline_citation(markdown: &str) -> bool {
+    let Some((_, section)) = markdown.split_once("## Synthesis\n") else {
+        return false;
+    };
+    // Locate the host's final synthesis delimiter before appended evidence.
+    // A later heading inside a model-produced question cannot extend this range.
+    let prefix = section
+        .split_once("\n\n## Grounded Web Evidence & Verified Findings\n")
+        .map(|(prefix, _)| prefix)
+        .unwrap_or_else(|| {
+            section
+                .split_once("\n\n## Open Questions & Next Steps\n")
+                .map(|(prefix, _)| prefix)
+                .unwrap_or(section)
+        });
+    prefix
+        .rsplit_once("\n\n## Contradictions & Evolution\n")
+        .is_some_and(|(synthesis, _)| synthesis.contains("[Source "))
+}
+
+#[test]
+fn nested_synthesis_headings_keep_real_inline_citations_visible_to_review() {
+    let document = "# Report\n\n## Synthesis\n# Topic\n\n## Findings\nA supported claim [Source 1].\n\n## Contradictions & Evolution\nNone.\n\n## Grounded Web Evidence & Verified Findings\nEvidence quote [Source 1].";
+    assert!(synthesis_has_inline_citation(document));
+}
+
+#[test]
+fn host_appended_evidence_cannot_supply_the_synthesis_citation() {
+    let document = "# Report\n\n## Synthesis\n# Topic\n\n## Findings\nAn uncited claim.\n\n## Contradictions & Evolution\nNone.\n\n## Grounded Web Evidence & Verified Findings\nEvidence quote [Source 1].";
+    assert!(!synthesis_has_inline_citation(document));
+}
+
+#[test]
+fn later_question_heading_cannot_make_host_evidence_count_as_a_synthesis_citation() {
+    let document = "# Report\n\n## Synthesis\nAn uncited interpretation.\n\n## Contradictions & Evolution\nNone.\n\n## Grounded Web Evidence & Verified Findings\nHost evidence [Source 1].\n\n## Open Questions & Next Steps\n- \n\n## Contradictions & Evolution\nA model-produced question heading.";
+    assert!(!synthesis_has_inline_citation(document));
+}
+
+#[test]
+fn later_question_heading_without_findings_cannot_supply_a_synthesis_citation() {
+    let document = "# Report\n\n## Synthesis\nAn uncited interpretation.\n\n## Contradictions & Evolution\nNone.\n\n## Open Questions & Next Steps\nA question mentions [Source 1].\n\n## Contradictions & Evolution\nA later model-produced question heading.";
+    assert!(!synthesis_has_inline_citation(document));
+}
+
+fn verify_generated_mirror(engine: &Engine, vault: &Path, id: &str, title: &str, project_id: &str) {
+    let page = engine.get_artifact(id).unwrap();
+    assert_eq!(page.title.as_deref(), Some(title));
+    let raw = std::fs::read_to_string(
+        vault.join(page.file_path.as_ref().expect("Generated mirror path")),
+    )
+    .unwrap();
+    let (metadata, body) = sthira_core::vault::parse_frontmatter(&raw);
+    assert_eq!(metadata.id.as_deref(), Some(id));
+    assert_eq!(metadata.title.as_deref(), Some(title));
+    assert_eq!(metadata.authorship, Some(Authorship::AiGenerated));
+    assert_eq!(
+        sthira_core::vault::normalize_content(&body),
+        page.content_md
+    );
+    let memberships: Vec<String> = engine.db().reader().unwrap().prepare("SELECT project_id FROM project_artifacts WHERE artifact_id=?1 AND detached_at IS NULL ORDER BY project_id").unwrap().query_map([id], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
+    assert_eq!(memberships, vec![project_id.to_string()]);
+}
+
 fn source_check(result: &sthira_core::engines::research_engine::WebResearchResult) -> Vec<String> {
     let mut errors = vec![];
     if result.external_sources_count == 0 || result.documents.is_empty() {
@@ -54,13 +117,7 @@ fn source_check(result: &sthira_core::engines::research_engine::WebResearchResul
     if result.findings.is_empty() {
         errors.push("No verified finding".into());
     }
-    let synthesis = result
-        .synthesized_markdown
-        .split("## Synthesis\n")
-        .nth(1)
-        .and_then(|section| section.split("\n## ").next())
-        .unwrap_or("");
-    if !synthesis.contains("[Source ") {
+    if !synthesis_has_inline_citation(&result.synthesized_markdown) {
         errors.push(
             "Synthesis has no inline citation (host-added evidence list is insufficient)".into(),
         );
@@ -164,8 +221,22 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
         .unwrap();
     save(&root.join("model-metadata.json"), &metadata);
     let mut report = json!({"model_identifier":model,"model_endpoint":endpoint,"question":QUESTION,"layer":"live model+live Keenable+engine/SQLite/filesystem; not native GUI","cases":[]});
+    let selected = std::env::var("STHIRA_LIVE_CASES").ok();
+    let requested: Vec<&str> = selected
+        .as_deref()
+        .map(|value| value.split(',').map(str::trim).collect())
+        .unwrap_or_else(|| vec!["direct", "agent-apply", "agent-dismiss"]);
+    let mut unique = std::collections::HashSet::new();
+    assert!(
+        !requested.is_empty()
+            && requested.iter().all(|case| {
+                matches!(*case, "direct" | "agent-apply" | "agent-dismiss") && unique.insert(*case)
+            }),
+        "Select distinct known QA cases explicitly"
+    );
+    report["requested_cases"] = json!(requested);
     let mut cases = vec![];
-    for case in ["direct", "agent-apply", "agent-dismiss"] {
+    for case in requested {
         report["phase"] = json!(format!("{case} running"));
         save(&root.join("report.json"), &report);
         let vault = root.join(case);
@@ -344,6 +415,13 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
                     if count(&engine, "synthesis_template_runs") != 1 {
                         errors.push("Missing completed template/model receipt".into());
                     }
+                    verify_generated_mirror(
+                        &engine,
+                        &vault,
+                        &page_id,
+                        &research.title,
+                        &project.id,
+                    );
                     let body = page.content_md.clone();
                     let revision = page.version;
                     drop(engine);
@@ -351,6 +429,13 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
                     let saved = reopened.get_artifact(&page_id).unwrap();
                     assert_eq!((saved.content_md, saved.version), (body, revision));
                     assert_eq!(snapshot(&reopened, &vault, &ids), before);
+                    verify_generated_mirror(
+                        &reopened,
+                        &vault,
+                        &page_id,
+                        &research.title,
+                        &project.id,
+                    );
                     let receipt = reopened
                         .document_conversation(&page_id, None, "")
                         .unwrap()
@@ -398,6 +483,21 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
                 "Agent generation must never publish before review"
             );
             assert_eq!(completed.goal, goal);
+            if completed.status != "review" || completed.error.is_some() {
+                errors.push(format!(
+                    "Agent did not finish in review: status={} error={:?}",
+                    completed.status, completed.error
+                ));
+            }
+            if completed
+                .steps
+                .iter()
+                .filter(|step| step.state == "pending")
+                .count()
+                != 1
+            {
+                errors.push("Agent must leave exactly the requested one pending proposal".into());
+            }
             let pending = completed.steps.iter().find(|s| {
                 s.state == "pending" && matches!(s.action, AgentAction::ProposeResearch { .. })
             });
@@ -417,8 +517,30 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
                     errors.push("Agent query receipt missing/unbounded".into());
                 }
                 let draft = packet["content_md"].as_str().unwrap_or("");
-                if !draft.contains("[Source ") {
-                    errors.push("Agent proposal has no in-prose citation".into());
+                if !synthesis_has_inline_citation(draft) {
+                    errors.push("Agent synthesis has no inline citation".into());
+                }
+                for rfc in ["6585", "9110"] {
+                    if !packet["sources"].as_array().is_some_and(|sources| {
+                        sources.iter().any(|source| {
+                            source["url"].as_str().is_some_and(|url| {
+                                reqwest::Url::parse(url).is_ok_and(|url| {
+                                    matches!(
+                                        url.host_str(),
+                                        Some(
+                                            "www.rfc-editor.org"
+                                                | "rfc-editor.org"
+                                                | "datatracker.ietf.org"
+                                                | "www.ietf.org"
+                                                | "ietf.org"
+                                        )
+                                    ) && url.path().contains(rfc)
+                                })
+                            })
+                        })
+                    }) {
+                        errors.push(format!("Agent lacks requested authoritative RFC {rfc}"));
+                    }
                 }
                 if draft.contains("PRIVATE_QA_SCOPE_SENTINEL") {
                     errors.push("Agent leaked unselected page".into());
@@ -468,9 +590,20 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
                         assert_eq!(page.authorship, Authorship::AiGenerated);
                         assert_eq!(
                             page.content_md,
-                            packet_before["content_md"].as_str().unwrap()
+                            // Storage canonicalizes line endings/NFC/trailing newlines;
+                            // the original packet must still remain byte-for-byte unchanged.
+                            sthira_core::vault::normalize_content(
+                                packet_before["content_md"].as_str().unwrap()
+                            )
                         );
                         assert_eq!(count(&engine, "synthesis_template_runs"), 1);
+                        verify_generated_mirror(
+                            &engine,
+                            &vault,
+                            &page.id,
+                            packet_before["title"].as_str().unwrap(),
+                            &project.id,
+                        );
                         save(
                             &vault.join("saved-page.json"),
                             &serde_json::to_value(&page).unwrap(),
@@ -488,6 +621,15 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
                     let step = receipt.steps.iter().find(|s| s.id == step_id).unwrap();
                     assert_eq!(step.result["packet"], packet_before);
                     assert_eq!(step.state, if apply { "applied" } else { "dismissed" });
+                    if apply {
+                        verify_generated_mirror(
+                            &reopened,
+                            &vault,
+                            step.artifact_id.as_deref().unwrap(),
+                            packet_before["title"].as_str().unwrap(),
+                            &project.id,
+                        );
+                    }
                     assert_eq!(snapshot(&reopened, &vault, &ids), before);
                 } else {
                     assert_eq!(snapshot(&engine, &vault, &ids), before);

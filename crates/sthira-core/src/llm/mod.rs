@@ -17,7 +17,134 @@ pub use streaming::*;
 
 use crate::{CoreError, Locality, ModelProvider};
 use async_trait::async_trait;
+use serde::{
+    ser::{SerializeMap, SerializeSeq},
+    Serialize,
+};
 use serde_json::Value;
+
+// serde_json::Value sorts property names. Ollama's native grammar can choose
+// an optional-field action before it sees the discriminator; keep the complete
+// schema while emitting each validated AgentAction tag first on the wire.
+#[derive(Clone, Copy)]
+enum NativeSchemaPosition {
+    Unchanged,
+    ActionRoot,
+    Variants,
+    Variant,
+    Properties,
+}
+struct OllamaNativeSchema<'a> {
+    value: &'a Value,
+    position: NativeSchemaPosition,
+}
+impl<'a> OllamaNativeSchema<'a> {
+    fn new(value: &'a Value) -> Self {
+        Self {
+            value,
+            position: if is_tagged_agent_action_schema(value) {
+                NativeSchemaPosition::ActionRoot
+            } else {
+                NativeSchemaPosition::Unchanged
+            },
+        }
+    }
+}
+fn is_tagged_agent_action_schema(schema: &Value) -> bool {
+    if schema.get("title").and_then(Value::as_str) != Some("AgentAction") {
+        return false;
+    }
+    let Some(variants) = schema.get("oneOf").and_then(Value::as_array) else {
+        return false;
+    };
+    if variants.is_empty() {
+        return false;
+    }
+    let mut tags = std::collections::HashSet::new();
+    variants.iter().all(|variant| {
+        if variant.get("type").and_then(Value::as_str) != Some("object")
+            || variant.get("additionalProperties") != Some(&Value::Bool(false))
+            || !variant
+                .get("required")
+                .and_then(Value::as_array)
+                .is_some_and(|required| required.iter().any(|field| field.as_str() == Some("type")))
+        {
+            return false;
+        }
+        let Some(tag) = variant.pointer("/properties/type") else {
+            return false;
+        };
+        if tag.get("type").and_then(Value::as_str) != Some("string") {
+            return false;
+        }
+        let name = match (tag.get("const"), tag.get("enum")) {
+            (Some(Value::String(name)), None) => Some(name.as_str()),
+            (None, Some(Value::Array(values))) if values.len() == 1 => values[0].as_str(),
+            (Some(Value::String(name)), Some(Value::Array(values)))
+                if values.len() == 1 && values[0].as_str() == Some(name.as_str()) =>
+            {
+                Some(name.as_str())
+            }
+            _ => None,
+        };
+        name.is_some_and(|name| !name.is_empty() && tags.insert(name))
+    })
+}
+impl Serialize for OllamaNativeSchema<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use NativeSchemaPosition::*;
+        if matches!(self.position, Unchanged) {
+            return self.value.serialize(serializer);
+        }
+        if matches!(self.position, Variants) {
+            let variants = self
+                .value
+                .as_array()
+                .ok_or_else(|| serde::ser::Error::custom("Invalid action variants"))?;
+            let mut sequence = serializer.serialize_seq(Some(variants.len()))?;
+            for value in variants {
+                sequence.serialize_element(&Self {
+                    value,
+                    position: Variant,
+                })?;
+            }
+            return sequence.end();
+        }
+        let fields = self
+            .value
+            .as_object()
+            .ok_or_else(|| serde::ser::Error::custom("Invalid action schema object"))?;
+        let mut map = serializer.serialize_map(Some(fields.len()))?;
+        if matches!(self.position, Properties) {
+            if let Some(discriminator) = fields.get("type") {
+                map.serialize_entry("type", discriminator)?;
+            }
+        }
+        for (key, value) in fields {
+            if matches!(self.position, Properties) && key == "type" {
+                continue;
+            }
+            let position = match (self.position, key.as_str()) {
+                (ActionRoot, "oneOf") => Variants,
+                (Variant, "properties") => Properties,
+                _ => Unchanged,
+            };
+            map.serialize_entry(key, &Self { value, position })?;
+        }
+        map.end()
+    }
+}
+#[derive(Serialize)]
+struct OllamaStructuredRequest<'a> {
+    // Keep the request's prior key order; only the format properties order changes.
+    format: OllamaNativeSchema<'a>,
+    model: &'a str,
+    options: Value,
+    prompt: &'a str,
+    stream: bool,
+    system: &'a str,
+    think: bool,
+}
 
 pub struct OllamaProvider {
     model_name: String,
@@ -118,9 +245,16 @@ impl ModelProvider for OllamaProvider {
     ) -> Result<String, CoreError> {
         let url = endpoints::ollama_api_url(&self.host, "generate");
         let schema_str = serde_json::to_string(schema).unwrap_or_else(|_| "{}".to_string());
-        let concise_example = if schema_str.contains("RawExtractedNode")
-            || schema_str.contains("ExtractionOutput")
-        {
+        // Only the epistemic root envelope uses this example. Research schema
+        // titles and nested definitions can contain the same extraction names.
+        let concise_example = if schema.get("title").and_then(Value::as_str)
+            == Some("ExtractionOutput")
+            && matches!(
+                schema
+                    .pointer("/properties/nodes/items/$ref")
+                    .and_then(Value::as_str),
+                Some("#/definitions/RawExtractedNode" | "#/$defs/RawExtractedNode")
+            ) {
             "\nExpected format example: {\"nodes\": [{\"node_type\": \"decision\", \"statement\": \"...\", \"quote\": \"...\"}]}"
         } else {
             ""
@@ -129,17 +263,16 @@ impl ModelProvider for OllamaProvider {
             "{system_prompt}\n\nRespond strictly with valid JSON conforming to the following JSON schema:\n{schema_str}{concise_example}"
         );
 
-        let req_body = serde_json::json!({
-            "model": self.model_name,
-            "system": augmented_system,
-            "prompt": user_prompt,
-            // These calls return a validated structure, rather than a reasoning stream.
-            // Ollama maps false to the lowest level for models that cannot disable thinking.
-            "format": schema,
-            "think": false,
-            "options": { "temperature": 0 },
-            "stream": false
-        });
+        let req_body = OllamaStructuredRequest {
+            format: OllamaNativeSchema::new(schema),
+            model: &self.model_name,
+            options: serde_json::json!({ "temperature": 0 }),
+            prompt: user_prompt,
+            stream: false,
+            system: &augmented_system,
+            // Structured calls need the lowest thinking level, not a reasoning stream.
+            think: false,
+        };
 
         let mut request = self
             .client

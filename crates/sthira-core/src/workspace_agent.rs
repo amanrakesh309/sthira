@@ -1231,6 +1231,9 @@ impl Engine {
                     .flatten()
                     .filter_map(action_schema_kind)
                     .collect::<Vec<_>>());
+            } else if invalid_finishes > 0 {
+                prompt["finish_recovery"] = json!("The previous finish was rejected. Return a finish action with both a nonempty summary and a nonempty handoff, written as plain prose paragraphs without Markdown headings or heading markers. Answer the original goal and keep the existing scope, evidence and citation rules. Describe actual results and review states; do not claim pending proposals were applied. Do not copy this instruction or repeat the rejected formatting.");
+                prompt["finish_requirements"]["summary"] = json!("Deliver the requested answer now in plain prose paragraphs without Markdown headings, at most 8,000 characters. Cite saved evidence as [title](sthira://artifact/ID). In a read-only review, cite completely read, unchanged pages; a completion announcement is not an answer. Distinguish recorded facts from suggestions.");
             }
             if prompt.to_string().chars().count() > 48000 {
                 return Err(error(
@@ -1338,6 +1341,59 @@ impl Engine {
         }
         Err(error("The agent reached its eight-action limit without finishing. Narrow the goal and start a new run."))
     }
+    /// Keep a repeated exact pending generation visible without dispatching it again.
+    /// Call only after the action's live grant/template/source checks have succeeded.
+    fn record_repeated_generated_proposal(
+        &self,
+        run: &AgentRun,
+        token: &CancellationToken,
+        sequence: usize,
+        action: &AgentAction,
+    ) -> Result<Option<Value>, CoreError> {
+        let action_json = serde_json::to_string(action)?;
+        let now = self.clock().now_ms();
+        let mut writer = self.db().writer();
+        let tx = writer.transaction()?;
+        running(&tx, &run.id, token)?;
+        scope_live(&tx, run.project_id.as_deref())?;
+        let original = tx
+            .query_row(
+                "SELECT id,sequence FROM agent_steps
+                 WHERE run_id=?1 AND state='pending' AND action_json=?2
+                 ORDER BY sequence LIMIT 1",
+                params![run.id, action_json],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
+            )
+            .optional()?;
+        let Some((original_id, original_sequence)) = original else {
+            return Ok(None);
+        };
+        let result = json!({
+            "error": "This identical proposal is already pending owner review. No search or generation was repeated. Reuse the original draft; finish or prepare a distinct requested proposal.",
+            "reused": true,
+            "reused_from_step_id": original_id,
+            "reused_from_sequence": original_sequence,
+        });
+        tx.execute(
+            "INSERT INTO agent_steps(id,run_id,sequence,action_json,result_json,state,created_at)
+             VALUES(?1,?2,?3,?4,?5,'done',?6)",
+            params![
+                uuid::Uuid::new_v4().to_string(),
+                run.id,
+                sequence as i64,
+                action_json,
+                result.to_string(),
+                now
+            ],
+        )?;
+        tx.execute(
+            "UPDATE agent_runs SET revision=revision+1,updated_at=?2 WHERE id=?1",
+            params![run.id, now],
+        )?;
+        tx.commit()?;
+        Ok(Some(result))
+    }
+
     /// Research/Plan generation is non-publishing. The network/model work happens here,
     /// then the packet is saved as a pending step in one transaction after rechecking
     /// that the run is still active and the original scope is intact.
@@ -1411,6 +1467,11 @@ impl Engine {
                         template_id.as_deref(),
                     )?
                 };
+                if let Some(repeated) =
+                    self.record_repeated_generated_proposal(run, token, sequence, action)?
+                {
+                    return Ok(repeated);
+                }
                 let _ = self.set_agent_progress(
                     &run.id,
                     token,
@@ -1599,6 +1660,11 @@ impl Engine {
                     }
                     (source_meta, context)
                 };
+                if let Some(repeated) =
+                    self.record_repeated_generated_proposal(run, token, sequence, action)?
+                {
+                    return Ok(repeated);
+                }
                 let _ = self.set_agent_progress(
                     &run.id,
                     token,
