@@ -1413,3 +1413,170 @@ async fn agent_research_loopback_blocked_search_keeps_web_used_false() {
     model_server.await.unwrap();
     search_task.abort();
 }
+
+async fn five_minute_agent_fixture(
+    workflow: &str,
+    started: Arc<tokio::sync::Notify>,
+    release: Arc<tokio::sync::Notify>,
+) -> (String, tokio::task::JoinHandle<()>) {
+    let (first, generated) = if workflow == "research" {
+        (
+            json!({"type":"propose_research","query":"tradition","use_web":false,"template_id":null}),
+            json!({"synthesis":"The recorded tradition varies across regional practice. [Source 1]","page_blocks":[],"contradictions_and_evolution":[],"open_questions":[]}),
+        )
+    } else {
+        (
+            json!({"type":"propose_plan","goal":"Prepare a careful editorial plan","source_artifact_id":null,"template_id":null}),
+            json!({"summary":"A careful editorial plan","phases":["Read","Review"],"open_questions":[],"project_name":"QA only","project_purpose":"Review evidence","page_title":"Careful editorial plan","page_content":"# Careful editorial plan\n\n- [ ] Review the recorded evidence."}),
+        )
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}/v1", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move {
+        let finish = json!({"type":"finish","summary":"One generated draft awaits owner review.","handoff":"Review the pending draft before accepting any change."});
+        for (index, response) in [first, generated, finish].into_iter().enumerate() {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let input = request(&mut socket).await;
+            assert_eq!(input["model"], "agent-fixture");
+            if index == 1 {
+                started.notify_one();
+                release.notified().await;
+            }
+            let body =
+                json!({"choices":[{"message":{"content":response.to_string()}}]}).to_string();
+            let _ = socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await;
+        }
+    });
+    (endpoint, task)
+}
+
+async fn five_minute_agent_case(workflow: &str, cancel_after_240_seconds: bool) {
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    let owner = engine
+        .create_and_save_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Owner draft"),
+            "# Owner draft\n\nThe recorded tradition varies across regional practice.",
+            None,
+            None,
+        )
+        .unwrap()
+        .artifact;
+    let owner_before = serde_json::to_value(&owner).unwrap();
+    let mirror_path = engine.vault_dir().join(owner.file_path.as_ref().unwrap());
+    let mirror_before = std::fs::read(&mirror_path).unwrap();
+    let started = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let (url, server) = five_minute_agent_fixture(workflow, started.clone(), release.clone()).await;
+    configure(&engine, &url, &["agent", workflow], true);
+    let run = engine.create_agent_run(goal(None, None, false)).unwrap();
+    let worker_engine = engine.clone();
+    let run_id = run.id.clone();
+    let token = CancellationToken::new();
+    let worker_token = token.clone();
+    let worker = tokio::spawn(async move {
+        worker_engine
+            .execute_agent_run(&run_id, &worker_token)
+            .await
+    });
+    started.notified().await;
+    // Only the held inference request runs while the virtual clock advances.
+    // Resume real time before releasing loopback HTTP, avoiding I/O auto-advance.
+    tokio::time::pause();
+    tokio::time::advance(std::time::Duration::from_secs(240)).await;
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    tokio::time::resume();
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    let active = engine.agent_run(&run.id).unwrap();
+    assert_eq!(
+        active.status, "running",
+        "{workflow} must still be generating at240seconds: {:?}",
+        active.error
+    );
+    assert_eq!(
+        count(&engine, "artifacts"),
+        1,
+        "Generation cannot publish before review"
+    );
+    assert_eq!(count(&engine, "synthesis_template_runs"), 0);
+    assert!(active.steps.iter().all(|step| step.state != "pending"));
+    if cancel_after_240_seconds {
+        engine.cancel_agent_run(&run.id).unwrap();
+        token.cancel();
+    }
+    release.notify_one();
+    let finished = tokio::time::timeout(std::time::Duration::from_secs(5), worker)
+        .await
+        .expect("Controlled generation should finish or cancel promptly")
+        .unwrap()
+        .unwrap();
+    if cancel_after_240_seconds {
+        server.abort();
+        assert_eq!(finished.status, "cancelled", "{:?}", finished.error);
+        assert!(
+            finished.steps.iter().all(|step| step.state != "pending"),
+            "A late response must not produce a proposal after cancellation"
+        );
+    } else {
+        server.await.unwrap();
+        assert_eq!(finished.status, "review", "{:?}", finished.error);
+        assert!(finished.error.is_none());
+        let pending = finished
+            .steps
+            .iter()
+            .filter(|step| step.state == "pending")
+            .collect::<Vec<_>>();
+        assert_eq!(
+            pending.len(),
+            1,
+            "Exactly one slow generated packet must await review"
+        );
+        assert_eq!(pending[0].result["packet"]["operation"], workflow);
+        assert!(!pending[0].result["packet"]["content_md"]
+            .as_str()
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            finished.steps.len(),
+            2,
+            "The ordinary proposal and Finish action budget is unchanged"
+        );
+    }
+    assert_eq!(count(&engine, "artifacts"), 1);
+    assert_eq!(count(&engine, "synthesis_template_runs"), 0);
+    assert_eq!(
+        serde_json::to_value(engine.get_artifact(&owner.id).unwrap()).unwrap(),
+        owner_before
+    );
+    assert_eq!(std::fs::read(&mirror_path).unwrap(), mirror_before);
+    let expected = serde_json::to_value(&finished).unwrap();
+    drop(engine);
+    let reopened = open(temp.path());
+    assert_eq!(
+        serde_json::to_value(reopened.agent_run(&run.id).unwrap()).unwrap(),
+        expected
+    );
+}
+
+#[tokio::test]
+async fn five_minute_agent_research_accepts_a_240_second_synthesis_without_publishing() {
+    five_minute_agent_case("research", false).await;
+}
+
+#[tokio::test]
+async fn five_minute_agent_plan_accepts_a_240_second_synthesis_without_publishing() {
+    five_minute_agent_case("plan", false).await;
+}
+
+#[tokio::test]
+async fn five_minute_agent_generation_still_cancels_after_the_previous_limit() {
+    for workflow in ["research", "plan"] {
+        five_minute_agent_case(workflow, true).await;
+    }
+}

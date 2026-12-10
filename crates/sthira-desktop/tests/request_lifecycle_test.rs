@@ -649,14 +649,14 @@ fn setup_test_engine(endpoint: &str) -> (tempfile::TempDir, Arc<Engine>) {
 }
 
 // ---------------------------------------------------------------------------
-// Test A: A response taking longer than 60s succeeds within new budget
+// Test A: A response taking longer than three minutes succeeds within new budget
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
-async fn test_a_slow_response_beyond_60s_succeeds_within_new_budget() {
+async fn test_a_slow_response_beyond_three_minutes_succeeds_within_five_minute_budget() {
     let fixture = LifecycleFixture::start(LifecycleResponse::ValidRefine {
-        delay: Duration::from_secs(75),
-        content: "# Refined Document\n\nSuccessfully generated in 75s.".into(),
+        delay: Duration::from_secs(240),
+        content: "# Refined Document\n\nSuccessfully generated in 240s.".into(),
         blocks: vec![],
     })
     .await;
@@ -688,17 +688,17 @@ async fn test_a_slow_response_beyond_60s_succeeds_within_new_budget() {
     // Synchronize: wait until request reaches server
     fixture.wait_for_request().await;
 
-    // Advance virtual time by 76 seconds (past old 60s limit, well within 180s budget)
-    advance_deadline(Duration::from_secs(76)).await;
+    // Advance virtual time by 241 seconds (past the old 180s limit, within the five-minute budget)
+    advance_deadline(Duration::from_secs(241)).await;
 
     let res = io_ready(handle).await.expect("join handle");
     assert!(
         res.is_ok(),
-        "Must succeed at 75s under new budget, got error: {:?}",
+        "Must succeed at 240s under new budget, got error: {:?}",
         res.err()
     );
     let refined = res.unwrap();
-    assert!(refined.contains("Successfully generated in 75s"));
+    assert!(refined.contains("Successfully generated in 240s"));
 
     // Verify persisted content in SQLite and vault mirror
     let updated = engine.get_artifact(&art.id).unwrap();
@@ -707,7 +707,7 @@ async fn test_a_slow_response_beyond_60s_succeeds_within_new_budget() {
     assert!(mirror_path.exists());
     assert!(std::fs::read_to_string(mirror_path)
         .unwrap()
-        .contains("Successfully generated in 75s"));
+        .contains("Successfully generated in 240s"));
 }
 
 // ---------------------------------------------------------------------------
@@ -741,15 +741,15 @@ async fn test_b_request_exceeding_overall_deadline_fails_honestly_without_persis
 
     fixture.wait_for_request().await;
 
-    // Advance virtual time past the 185s standard workflow deadline
-    advance_deadline(Duration::from_secs(186)).await;
+    // Advance virtual time past the 305s standard workflow deadline
+    advance_deadline(Duration::from_secs(306)).await;
 
     let res = io_ready(handle).await.expect("join handle");
     assert!(res.is_err(), "Must fail when deadline expires");
     let err = res.unwrap_err();
     assert!(
-        err.contains("Refinement timed out after 185 seconds")
-            || err.contains("Refinement timed out after 180 seconds"),
+        err.contains("Refinement timed out after 305 seconds")
+            || err.contains("Refinement timed out after 300 seconds"),
         "Error must truthfully indicate the configured timeout, got: {err}"
     );
     assert!(
@@ -918,14 +918,14 @@ async fn test_d_request_accepted_synchronization_before_virtual_advance() {
     );
 
     // Advance virtual time past the workflow deadline
-    advance_deadline(Duration::from_secs(186)).await;
+    advance_deadline(Duration::from_secs(306)).await;
 
     let res = io_ready(handle).await.expect("join handle");
     assert!(res.is_err(), "Must fail on provider hang");
     let err = res.unwrap_err();
     assert!(
-        err.contains("Derivation timed out after 185 seconds")
-            || err.contains("Derivation timed out after 180 seconds"),
+        err.contains("Derivation timed out after 305 seconds")
+            || err.contains("Derivation timed out after 300 seconds"),
         "Must state derivation timeout, got: {err}"
     );
     assert!(
@@ -2525,10 +2525,10 @@ async fn test_s3_streaming_stalled_body_after_first_chunk_times_out() {
 }
 
 #[tokio::test]
-async fn test_s4_streaming_continuous_heartbeats_past_185s_overall_cap() {
+async fn test_s4_streaming_continuous_heartbeats_past_305s_overall_cap() {
     let fixture = LifecycleFixture::start(LifecycleResponse::StreamContinuousHeartbeats {
         interval: Duration::from_secs(5),
-        count: 50, // 50 * 5s = 250s, well past 185s overall deadline
+        count: 80, // 80 * 5s = 400s, past the 305s overall deadline
     })
     .await;
     let (_tmp, engine) = setup_test_engine(&fixture.base);
@@ -2551,7 +2551,7 @@ async fn test_s4_streaming_continuous_heartbeats_past_185s_overall_cap() {
 
     // Prove ongoing delivery before the overall deadline. A single large jump
     // would also expire TTFT and would not exercise continuous heartbeats.
-    for _ in 0..36 {
+    for _ in 0..60 {
         advance_deadline(Duration::from_secs(5)).await;
         assert_eq!(next_token(&mut receiver).await, " ");
     }
@@ -2560,11 +2560,11 @@ async fn test_s4_streaming_continuous_heartbeats_past_185s_overall_cap() {
     let res = io_ready(task).await.expect("join task");
     assert!(
         res.is_err(),
-        "Streaming must terminate at 185s deadline despite continuous heartbeats"
+        "Streaming must terminate at 305s deadline despite continuous heartbeats"
     );
     let err = res.unwrap_err();
     assert!(
-        err.contains("185 seconds"),
+        err.contains("305 seconds"),
         "Must report overall workflow timeout, got: {err}"
     );
 }

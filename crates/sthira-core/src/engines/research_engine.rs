@@ -16,7 +16,8 @@ const QUOTE_EXTRACTION_TIMEOUT: Duration = Duration::from_secs(45);
 const SYNTHESIS_RESERVE: Duration = Duration::from_secs(70);
 /// Do not start another model extraction with less than this remaining after the reserve.
 const MIN_EXTRACTION_BUDGET: Duration = Duration::from_secs(5);
-const RESEARCH_WORKFLOW_BUDGET: Duration = Duration::from_secs(180);
+const RESEARCH_WORKFLOW_BUDGET: Duration =
+    crate::llm::lifecycle::RequestPolicy::standard().generation_budget;
 
 fn extraction_budget(budget: Option<Duration>, sources: usize) -> Duration {
     let total = budget.unwrap_or(RESEARCH_WORKFLOW_BUDGET);

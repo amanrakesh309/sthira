@@ -1443,6 +1443,7 @@ impl Engine {
             )?;
             self.with_model(std::sync::Arc::clone(&resolved.provider))
         };
+        let generation_budget = RequestPolicy::standard().generation_budget;
         let mut search_provider_name: Option<String> = None;
         let mut search_provider_id: Option<String> = None;
         let (packet, compact) = match action {
@@ -1497,7 +1498,7 @@ impl Engine {
                 let progress = |stage: crate::engines::research_engine::ResearchStage| {
                     let _ = self.set_agent_progress(&run.id, token, &stage.stage, &stage.message);
                 };
-                let research_budget = Some(std::time::Duration::from_secs(180));
+                let research_budget = Some(generation_budget);
                 let future = crate::engines::research_engine::execute_agent_research(
                     &run_engine,
                     query,
@@ -1517,12 +1518,13 @@ impl Engine {
                     _ = token.wait_for_cancellation() => {
                         return Err(error("Agent stopped during research. No proposal was saved."));
                     }
-                    outcome = tokio::time::timeout(std::time::Duration::from_secs(180), future) => {
+                    outcome = tokio::time::timeout(generation_budget, future) => {
                         match outcome {
                             Ok(value) => value?,
-                            Err(_) => return Err(error(
-                                "Research exceeded its three-minute limit. Start a new run to narrow the question.",
-                            )),
+                            Err(_) => return Err(error(&format!(
+                                "Research exceeded its {}-second limit. Start a new run to narrow the question.",
+                                generation_budget.as_secs(),
+                            ))),
                         }
                     }
                 };
@@ -1684,12 +1686,13 @@ impl Engine {
                     _ = token.wait_for_cancellation() => {
                         return Err(error("Agent stopped during planning. No proposal was saved."));
                     }
-                    outcome = tokio::time::timeout(std::time::Duration::from_secs(180), future) => {
+                    outcome = tokio::time::timeout(generation_budget, future) => {
                         match outcome {
                             Ok(value) => value?,
-                            Err(_) => return Err(error(
-                                "Planning exceeded its three-minute limit. Start a new run to narrow the goal.",
-                            )),
+                            Err(_) => return Err(error(&format!(
+                                "Planning exceeded its {}-second limit. Start a new run to narrow the goal.",
+                                generation_budget.as_secs(),
+                            ))),
                         }
                     }
                 };

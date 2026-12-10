@@ -35,6 +35,12 @@ isolated opt-in component does not authorize rewiring its callers. Preserve the
 owner's current defaults, drafts, source scope, grants and data. A deadline never
 substitutes for approval or executed acceptance.
 
+## Generation deadlines and recovery
+
+Research, Plan, refinement and derivation use a five-minute (300-second) standard model-request budget. The standard workflow deadline is 305 seconds, retaining a five-second completion buffer. Research and Plan generation actions inside Agent use the standard 300-second generation bound; the whole Agent run remains capped at 480 seconds and eight actions. Derive nested limits from this policy and respect the caller's remaining time rather than restarting a full budget at each stage.
+
+Quick metadata generation remains 45 seconds, connection establishment 10 seconds, streaming inactivity 30 seconds and initial streaming response 60 seconds. These guards remain independent of the longer normal generation budget. Timeout, failure and Stop preserve existing drafts, receipts and review packets; they cannot create false completion. Recheck cancellation and source identity before publication, preserve newer edits, and report the actual outcome once an atomic commit has begun.
+
 ## Planned agent and migration roadmap
 
 The original five **Agent Extension phases AE1–AE5** remain separate from historical phases 1–25, as described in [the extension plan](../agent-extension-plan.md). The initial AE1 shared-memory foundation is described in [Shared memory](../features/shared-memory.md); the initial AE2 native agent is described in [Workspace agent](../features/workspace-agent.md). AE3 now has a [local CLI/MCP foundation](../features/cli-and-mcp.md); AE4 now has [explicit saved cross-agent handoffs](../features/cross-agent-continuity.md); AE5 now has a [reviewed local-export migration foundation](../features/migration.md), and implementation does not certify every execution layer. The AE5 migration-agent/review batch is now implemented. UX1 follows it, then coworking, with native/live acceptance gaps tracked separately.

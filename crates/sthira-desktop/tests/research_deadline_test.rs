@@ -73,7 +73,7 @@ async fn direct_research_counts_planning_time_in_its_overall_deadline_and_keeps_
                 json!({"findings":[{"statement":"The source describes shared watering.","exact_quote":QUOTE}]})
             } else if text.contains("contradictions_and_evolution") {
                 synthesis.notify_one();
-                // Hold this request past the overall deadline. Its own 180-second
+                // Hold this request past the overall deadline. Its own 300-second
                 // inference limit starts only after the 40 seconds spent planning.
                 std::future::pending::<()>().await;
                 unreachable!()
@@ -204,25 +204,26 @@ async fn direct_research_counts_planning_time_in_its_overall_deadline_and_keeps_
     tokio::time::advance(std::time::Duration::from_secs(40)).await;
     release_planning.notify_one();
     synthesis_received.notified().await;
-    tokio::time::advance(std::time::Duration::from_secs(144)).await;
+    tokio::time::advance(std::time::Duration::from_secs(264)).await;
     for _ in 0..20 {
         tokio::task::yield_now().await;
     }
     assert!(
         !worker.is_finished(),
-        "The overall deadline must not fire before 185 seconds"
+        "The overall deadline must not fire before 305 seconds"
     );
-    tokio::time::advance(std::time::Duration::from_secs(1)).await;
+    // Cross the timer boundary rather than sampling its exact millisecond tick.
+    tokio::time::advance(std::time::Duration::from_secs(2)).await;
     for _ in 0..20 {
         tokio::task::yield_now().await;
     }
     assert!(
         worker.is_finished(),
-        "The 40 seconds spent planning must count toward the 185-second workflow limit"
+        "The 40 seconds spent planning must count toward the 305-second workflow limit"
     );
     let error = (&mut worker).await.unwrap().unwrap_err();
     assert!(
-        error.contains("Research workflow") && error.contains("185") && error.contains("unchanged"),
+        error.contains("Research workflow") && error.contains("305") && error.contains("unchanged"),
         "{error}"
     );
     let current = engine.get_artifact(&original.id).unwrap();

@@ -36,6 +36,7 @@ keyring = { version = "3.6.3", features = ["windows-native"] }
 
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 sthira-testkit = { workspace = true }
 tempfile = { workspace = true }
 proptest = { workspace = true }

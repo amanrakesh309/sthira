@@ -867,13 +867,13 @@ async fn test_refine_fails_honestly_on_deadline_timeout_without_mutations() {
     for _ in 0..5 {
         tokio::task::yield_now().await;
     }
-    tokio::time::advance(std::time::Duration::from_secs(186)).await;
+    tokio::time::advance(std::time::Duration::from_secs(306)).await;
 
     let result = handle.await.expect("task join failed");
     assert!(result.is_err(), "Must return error on timeout");
     let err = result.unwrap_err();
     assert!(
-        err.contains("timed out after 185 seconds") || err.contains("timed out after 180 seconds"),
+        err.contains("timed out after 305 seconds") || err.contains("timed out after 300 seconds"),
         "Error message must clearly state timeout, got: {err}"
     );
 
@@ -914,13 +914,13 @@ async fn test_derive_fails_honestly_on_deadline_timeout_without_mutations() {
     for _ in 0..5 {
         tokio::task::yield_now().await;
     }
-    tokio::time::advance(std::time::Duration::from_secs(186)).await;
+    tokio::time::advance(std::time::Duration::from_secs(306)).await;
 
     let result = handle.await.expect("task join failed");
     assert!(result.is_err(), "Must return error on timeout");
     let err = result.unwrap_err();
     assert!(
-        err.contains("timed out after 185 seconds") || err.contains("timed out after 180 seconds"),
+        err.contains("timed out after 305 seconds") || err.contains("timed out after 300 seconds"),
         "Error message must clearly state timeout, got: {err}"
     );
 
