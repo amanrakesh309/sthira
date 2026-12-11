@@ -512,6 +512,8 @@ export interface WebResearchResult {
   search_queries_used: string[];
   documents: ScrapedWebDocument[];
   findings: WebResearchFinding[];
+  evidence_gaps?: string[];
+  open_questions?: string[];
   synthesized_markdown: string;
   /** Which evidence path actually ran (local vault vs. live web). */
   mode_used: WebSearchMode;

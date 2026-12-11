@@ -1,4 +1,5 @@
 pub mod research_engine;
+pub(crate) mod research_evidence;
 pub mod router_engine;
 pub mod scheduled_runner;
 pub mod streaming_engine;

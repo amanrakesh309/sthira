@@ -23,29 +23,50 @@ use serde::{
 };
 use serde_json::Value;
 
-// serde_json::Value sorts property names. Ollama's native grammar can choose
-// an optional-field action before it sees the discriminator; keep the complete
-// schema while emitting each validated AgentAction tag first on the wire.
+// serde_json::Value sorts property names. Local structured grammars can choose
+// an optional-field action before seeing the discriminator. Keep the complete
+// schema and emit each validated AgentAction tag first on the selected local wire.
 #[derive(Clone, Copy)]
-enum NativeSchemaPosition {
+enum SchemaPosition {
     Unchanged,
+    OpenAiRequest,
+    ResponseFormat,
+    JsonSchema,
     ActionRoot,
     Variants,
     Variant,
     Properties,
 }
-struct OllamaNativeSchema<'a> {
+struct DiscriminatorFirstJson<'a> {
     value: &'a Value,
-    position: NativeSchemaPosition,
+    position: SchemaPosition,
 }
-impl<'a> OllamaNativeSchema<'a> {
+impl<'a> DiscriminatorFirstJson<'a> {
     fn new(value: &'a Value) -> Self {
         Self {
             value,
             position: if is_tagged_agent_action_schema(value) {
-                NativeSchemaPosition::ActionRoot
+                SchemaPosition::ActionRoot
             } else {
-                NativeSchemaPosition::Unchanged
+                SchemaPosition::Unchanged
+            },
+        }
+    }
+    fn openai_request(value: &'a Value, local: bool) -> Self {
+        let structured_action = local
+            && value
+                .pointer("/response_format/type")
+                .and_then(Value::as_str)
+                == Some("json_schema")
+            && value
+                .pointer("/response_format/json_schema/schema")
+                .is_some_and(is_tagged_agent_action_schema);
+        Self {
+            value,
+            position: if structured_action {
+                SchemaPosition::OpenAiRequest
+            } else {
+                SchemaPosition::Unchanged
             },
         }
     }
@@ -90,9 +111,9 @@ fn is_tagged_agent_action_schema(schema: &Value) -> bool {
         name.is_some_and(|name| !name.is_empty() && tags.insert(name))
     })
 }
-impl Serialize for OllamaNativeSchema<'_> {
+impl Serialize for DiscriminatorFirstJson<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        use NativeSchemaPosition::*;
+        use SchemaPosition::*;
         if matches!(self.position, Unchanged) {
             return self.value.serialize(serializer);
         }
@@ -125,6 +146,9 @@ impl Serialize for OllamaNativeSchema<'_> {
                 continue;
             }
             let position = match (self.position, key.as_str()) {
+                (OpenAiRequest, "response_format") => ResponseFormat,
+                (ResponseFormat, "json_schema") => JsonSchema,
+                (JsonSchema, "schema") => ActionRoot,
                 (ActionRoot, "oneOf") => Variants,
                 (Variant, "properties") => Properties,
                 _ => Unchanged,
@@ -137,7 +161,7 @@ impl Serialize for OllamaNativeSchema<'_> {
 #[derive(Serialize)]
 struct OllamaStructuredRequest<'a> {
     // Keep the request's prior key order; only the format properties order changes.
-    format: OllamaNativeSchema<'a>,
+    format: DiscriminatorFirstJson<'a>,
     model: &'a str,
     options: Value,
     prompt: &'a str,
@@ -264,7 +288,7 @@ impl ModelProvider for OllamaProvider {
         );
 
         let req_body = OllamaStructuredRequest {
-            format: OllamaNativeSchema::new(schema),
+            format: DiscriminatorFirstJson::new(schema),
             model: &self.model_name,
             options: serde_json::json!({ "temperature": 0 }),
             prompt: user_prompt,
@@ -467,7 +491,22 @@ fn is_loopback_model_endpoint(endpoint: &str) -> bool {
 
 #[cfg(test)]
 mod local_endpoint_tests {
-    use super::is_loopback_model_endpoint;
+    use super::{is_loopback_model_endpoint, DiscriminatorFirstJson};
+    #[test]
+    fn remote_response_format_serialization_stays_byte_identical() {
+        let schema = serde_json::json!({"title":"AgentAction","oneOf":[{"type":"object","additionalProperties":false,"properties":{"summary":{"type":"string"},"type":{"type":"string","enum":["finish"]}},"required":["type","summary"]}]});
+        for response_format in [
+            serde_json::json!({"type":"json_object"}),
+            serde_json::json!({"type":"json_schema","json_schema":{"name":"unchanged","schema":schema}}),
+        ] {
+            let body = serde_json::json!({"model":"remote-selected-model","messages":[{"role":"user","content":"Unchanged message"}],"response_format":response_format});
+            assert_eq!(
+                serde_json::to_string(&DiscriminatorFirstJson::openai_request(&body, false))
+                    .unwrap(),
+                serde_json::to_string(&body).unwrap()
+            );
+        }
+    }
     #[test]
     fn local_generation_options_are_limited_to_actual_loopback_hosts() {
         for endpoint in [
@@ -528,7 +567,10 @@ impl ModelProvider for OpenAiCompatibleProvider {
             local_body["max_tokens"] = serde_json::json!(8192);
         }
         let request = |body: &Value| {
-            let mut req = self.client.post(&url).json(body);
+            let mut req = self
+                .client
+                .post(&url)
+                .json(&DiscriminatorFirstJson::openai_request(body, local_schema));
             if !self.api_key.is_empty() {
                 req = req.header("Authorization", format!("Bearer {}", self.api_key));
             }

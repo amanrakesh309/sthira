@@ -38,7 +38,9 @@ fn output() -> WebResearchResult {
         "stages":[{"stage":"partial_search_failure","message":"One source retained after provider rate limiting."}],
         "sources":[{"index":1,"url":"https://rust-lang.org/","domain":"rust-lang.org","title":"Rust","favicon_url":""}],
         "template_snapshot":{"id":"research-source-brief","name":"Source brief","target_mode":"research","version":5,"skeleton_md":"## Summary\n\n## Evidence","guidance":"Separate evidence from suggestions.","is_builtin":false},
-        "search_provider":"Keenable", "search_diagnostics":{"attempted_queries":["Rust official documentation"],"skipped_query_count":2,"terminal_error":"RateLimited","retry_after_seconds":120}
+        "search_provider":"Keenable", "search_diagnostics":{"attempted_queries":["Rust official documentation"],"skipped_query_count":2,"terminal_error":"RateLimited","retry_after_seconds":120},
+        "evidence_gaps":["The requested primary source was not retrieved.","No runtime measurement was supplied."],
+        "open_questions":["Which platform should be evaluated next?","Does the documented limit apply per account?"]
     })).unwrap()
 }
 fn receipt<'a>(
@@ -85,6 +87,27 @@ fn metadata(reply: &str) -> Value {
     .unwrap()
 }
 
+fn assert_evidence_limits_and_questions(reply: &str, result: &WebResearchResult) {
+    let data = metadata(reply);
+    assert_eq!(
+        data["research"]["evidence_gaps"],
+        json!(result.evidence_gaps)
+    );
+    assert_eq!(
+        data["research"]["open_questions"],
+        json!(result.open_questions)
+    );
+    let prose = reply.rsplit_once("```json\n").unwrap().0;
+    assert!(prose.contains("Host evidence limits"), "{prose}");
+    assert!(prose.contains("Model open questions"), "{prose}");
+    for gap in &result.evidence_gaps {
+        assert!(prose.contains(gap), "{prose}");
+    }
+    for question in &result.open_questions {
+        assert!(prose.contains(question), "{prose}");
+    }
+}
+
 #[test]
 fn saved_receipt_survives_reopen_without_replacing_owner_model_or_history() {
     let temp = tempfile::tempdir().unwrap();
@@ -107,6 +130,8 @@ fn saved_receipt_survives_reopen_without_replacing_owner_model_or_history() {
     let mut later = output();
     later.search_provider = Some("Should not relabel history".into());
     later.synthesized_markdown = "Unrelated later result".into();
+    later.evidence_gaps = vec!["A later gap must not rewrite the receipt.".into()];
+    later.open_questions = vec!["A later question must not rewrite the receipt?".into()];
     assert!(!record(
         &engine,
         &receipt(&basis, &later, "research-run-1"),
@@ -134,6 +159,7 @@ fn saved_receipt_survives_reopen_without_replacing_owner_model_or_history() {
     assert!(saved.change_set_id.is_none());
     assert_eq!(saved.model_id.as_deref(), Some("qa-model"));
     assert_eq!(saved.provider_name.as_deref(), Some("QA runtime"));
+    assert_evidence_limits_and_questions(saved.reply.as_deref().unwrap(), &result);
     let data = metadata(saved.reply.as_deref().unwrap());
     assert_eq!(data["kind"], "research_generation");
     assert_eq!(data["status"], "saved");
@@ -201,6 +227,7 @@ fn recovered_result_keeps_full_draft_and_refuses_a_newer_title_only_edit() {
     let reply = turn.reply.as_deref().unwrap();
     assert!(reply.contains("not applied"));
     assert!(reply.contains("# Captured research"));
+    assert_evidence_limits_and_questions(reply, &result);
     let data = metadata(reply);
     assert_eq!(data["status"], "recovered");
     assert_eq!(data["basis"]["version"], basis.version);
@@ -229,15 +256,87 @@ fn recovered_result_keeps_full_draft_and_refuses_a_newer_title_only_edit() {
     engine
         .decide_document_edit(&basis.id, &turn.id, false)
         .unwrap();
-    assert_eq!(
-        engine
-            .document_conversation(&basis.id, None, "")
+    let dismissed = engine
+        .document_conversation(&basis.id, None, "")
+        .unwrap()
+        .unwrap();
+    assert_eq!(dismissed.turns[0].proposal_state, "dismissed");
+    assert_eq!(dismissed.turns[0].reply.as_deref(), Some(reply));
+    assert_evidence_limits_and_questions(dismissed.turns[0].reply.as_deref().unwrap(), &result);
+}
+
+#[test]
+fn historical_json_without_evidence_limits_or_questions_remains_readable_and_unchanged() {
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    let basis = page(&engine);
+    let mut legacy_research = serde_json::to_value(output()).unwrap();
+    legacy_research
+        .as_object_mut()
+        .unwrap()
+        .remove("evidence_gaps");
+    legacy_research
+        .as_object_mut()
+        .unwrap()
+        .remove("open_questions");
+    let legacy_result: WebResearchResult = serde_json::from_value(legacy_research.clone()).unwrap();
+    assert!(legacy_result.evidence_gaps.is_empty());
+    assert!(legacy_result.open_questions.is_empty());
+    for document in legacy_research["documents"].as_array_mut().unwrap() {
+        let body = document
+            .as_object_mut()
             .unwrap()
-            .unwrap()
-            .turns[0]
-            .proposal_state,
-        "dismissed"
+            .remove("content_md")
+            .unwrap();
+        document["content_hash"] = json!(sthira_core::vault::compute_content_hash(
+            body.as_str().unwrap()
+        ));
+    }
+    let historical = json!({
+        "kind":"research_generation", "version":1, "generation_key":"historical-research", "artifact_id":basis.id,
+        "status":"saved", "basis":{"version":basis.version,"content_hash":basis.content_hash},
+        "model":{"id":"old-model","name":"Historical model","provider_id":"old-provider","provider_name":"Historical provider"},
+        "template_mode":"explicit", "research":legacy_research,
+    });
+    let reply = format!(
+        "Research saved.\n\n```json\n{}\n```",
+        serde_json::to_string_pretty(&historical).unwrap()
     );
+    engine
+        .document_conversation(&basis.id, Some("research"), "Historical inquiry")
+        .unwrap();
+    engine.db().writer().execute("INSERT INTO document_conversation_turns(id,artifact_id,user_text,reply,basis_content_md,proposal_state,created_at) VALUES('historical-research',?1,'Historical inquiry',?2,?3,'applied',1)",rusqlite::params![basis.id,reply,basis.content_md]).unwrap();
+    let result = output();
+    assert!(record(
+        &engine,
+        &receipt(&basis, &result, "new-research"),
+        ResearchGenerationDisposition::Saved
+    ));
+    drop(engine);
+    let reopened = open(temp.path());
+    let conversation = reopened
+        .document_conversation(&basis.id, None, "")
+        .unwrap()
+        .unwrap();
+    let old = conversation
+        .turns
+        .iter()
+        .find(|turn| turn.id == "historical-research")
+        .unwrap();
+    assert_eq!(old.reply.as_deref(), Some(reply.as_str()));
+    assert_eq!(metadata(old.reply.as_deref().unwrap()), historical);
+    assert!(metadata(old.reply.as_deref().unwrap())["research"]
+        .get("evidence_gaps")
+        .is_none());
+    assert!(metadata(old.reply.as_deref().unwrap())["research"]
+        .get("open_questions")
+        .is_none());
+    let new = conversation
+        .turns
+        .iter()
+        .find(|turn| turn.id == "new-research")
+        .unwrap();
+    assert_evidence_limits_and_questions(new.reply.as_deref().unwrap(), &result);
 }
 
 #[test]

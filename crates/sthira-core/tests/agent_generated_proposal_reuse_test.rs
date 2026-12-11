@@ -553,7 +553,15 @@ async fn ordinary_invalid_finish_gets_plain_prose_recovery_without_changing_prio
     );
     assert_eq!(reviewed.status, "review", "{:?}", reviewed.error);
     assert_eq!(reviewed.summary.as_deref(), Some(corrected_summary));
-    assert_eq!(reviewed.handoff.as_deref(), Some(corrected_handoff));
+    let carry_forward = reviewed.handoff.as_deref().unwrap();
+    assert!(carry_forward.contains("Generation already prepared the content"));
+    assert!(carry_forward.contains("not recorded blockers or commitments"));
+    let finish = reviewed.steps.last().unwrap();
+    assert_eq!(
+        serde_json::to_value(&finish.action).unwrap()["handoff"],
+        corrected_handoff
+    );
+    assert_eq!(finish.result["handoff_origin"], "host_review_guidance");
     assert_eq!(generations.load(Ordering::SeqCst), 1);
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     let original = &reviewed.steps[0];
@@ -587,5 +595,10 @@ async fn ordinary_invalid_finish_gets_plain_prose_recovery_without_changing_prio
         rejected_summary
     );
     assert_eq!(saved.summary.as_deref(), Some(corrected_summary));
+    assert_eq!(saved.handoff, reviewed.handoff);
+    assert_eq!(
+        serde_json::to_value(&saved.steps.last().unwrap().action).unwrap(),
+        serde_json::to_value(&finish.action).unwrap()
+    );
     assert_eq!(snapshot(&reopened, &owner.id), before);
 }

@@ -865,7 +865,20 @@ async fn fetch_and_clean_url_with_resolver(
         ));
     }
 
-    let (title, content_md) = clean_html_to_markdown(&html, destination.url.as_str());
+    let (title, content_md) = if content_type.starts_with("text/plain") {
+        // Plain text may contain literal HTML examples, ABNF angle brackets,
+        // entities and significant whitespace. It is already source text, not HTML.
+        let title = destination
+            .url
+            .path()
+            .rsplit('/')
+            .find(|part| !part.is_empty())
+            .unwrap_or_else(|| destination.url.host_str().unwrap_or("Web Document"))
+            .to_string();
+        (title, html)
+    } else {
+        clean_html_to_markdown(&html, destination.url.as_str())
+    };
 
     Ok(ScrapedWebDocument {
         url: destination.url.to_string(),

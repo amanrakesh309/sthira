@@ -159,27 +159,65 @@ impl VerifiedQuote {
         }
 
         // Build line-by-line regions to forbid blockquotes and code fences
-        let mut in_code_fence = false;
+        let mut code_fence: Option<(char, usize)> = None;
         let mut byte_offset = 0;
         let mut forbidden_spans: Vec<(usize, usize, QuoteError)> = Vec::new();
 
-        for line in artifact_body.lines() {
-            let line_len = line.len();
+        for raw_line in artifact_body.split_inclusive('\n') {
+            let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
             let line_start = byte_offset;
-            let line_end = byte_offset + line_len;
+            let line_end = byte_offset + line.len();
             let trimmed = line.trim();
 
-            if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-                in_code_fence = !in_code_fence;
+            if let Some((marker, opening_length)) = code_fence {
                 forbidden_spans.push((line_start, line_end, QuoteError::InsideCodeBlock));
-            } else if in_code_fence {
+                let closing_length = trimmed
+                    .chars()
+                    .take_while(|character| *character == marker)
+                    .count();
+                if closing_length >= opening_length
+                    && trimmed[closing_length..].chars().all(char::is_whitespace)
+                {
+                    code_fence = None;
+                }
+            } else if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+                let marker = trimmed.chars().next().unwrap();
+                let opening_length = trimmed
+                    .chars()
+                    .take_while(|character| *character == marker)
+                    .count();
+                code_fence = Some((marker, opening_length));
                 forbidden_spans.push((line_start, line_end, QuoteError::InsideCodeBlock));
             } else if trimmed.starts_with('>') {
                 forbidden_spans.push((line_start, line_end, QuoteError::InsideBlockquote));
             }
 
-            // +1 for newline character in lines()
-            byte_offset = line_end + 1;
+            // Use original bytes: lines() drops CR in CRLF and shifts later guards.
+            byte_offset += raw_line.len();
+        }
+
+        // Preserve contiguous wrapped prose when the claimed bytes exist exactly.
+        // This path retains every existing forbidden-span guard and never joins
+        // separated lines or normalizes a changed quote into a match.
+        let raw_claimed = claimed.trim();
+        if raw_claimed.contains('\n') {
+            if let Some(pos) = artifact_body.find(raw_claimed) {
+                let end_pos = pos + raw_claimed.len();
+                for &(f_start, f_end, ref err) in &forbidden_spans {
+                    if pos < f_end && end_pos > f_start {
+                        return Err(err.clone());
+                    }
+                }
+                let mut hasher = Sha256::new();
+                hasher.update(raw_claimed.as_bytes());
+                return Ok(Self {
+                    text: raw_claimed.to_string(),
+                    start: pos,
+                    end: end_pos,
+                    quote_hash: format!("{:x}", hasher.finalize()),
+                    basis_hash: basis_hash.to_string(),
+                });
+            }
         }
 
         // Exact match check first
@@ -207,10 +245,10 @@ impl VerifiedQuote {
         }
 
         // If not exact byte-for-byte, search via sliding normalized line window
-        let lines: Vec<&str> = artifact_body.lines().collect();
         let mut line_offset = 0;
 
-        for line in &lines {
+        for raw_line in artifact_body.split_inclusive('\n') {
+            let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
             let line_len = line.len();
             let norm_line = normalize_quote_text(line);
 
@@ -237,7 +275,7 @@ impl VerifiedQuote {
                 });
             }
 
-            line_offset += line_len + 1;
+            line_offset += raw_line.len();
         }
 
         // Deterministic Sentence-Bounded Quote Snap
@@ -318,7 +356,8 @@ fn collect_candidate_sentences<'a>(
     let mut sentences = Vec::new();
     let mut byte_offset = 0;
 
-    for line in artifact_body.lines() {
+    for raw_line in artifact_body.split_inclusive('\n') {
+        let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
         let line_len = line.len();
         let line_start = byte_offset;
         let line_end = byte_offset + line_len;
@@ -387,7 +426,7 @@ fn collect_candidate_sentences<'a>(
             }
         }
 
-        byte_offset = line_end + 1;
+        byte_offset += raw_line.len();
     }
 
     sentences

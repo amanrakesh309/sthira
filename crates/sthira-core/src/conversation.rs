@@ -112,6 +112,8 @@ pub fn record_research_generation_tx(
             "search_queries_used": result.search_queries_used,
             "documents": documents,
             "findings": result.findings,
+            "evidence_gaps": result.evidence_gaps,
+            "open_questions": result.open_questions,
             "synthesized_markdown": result.synthesized_markdown,
             "mode_used": result.mode_used,
             "search_status": result.search_status,
@@ -160,6 +162,18 @@ pub fn record_research_generation_tx(
         ));
     } else {
         reply.push_str("Template: none.\n");
+    }
+    if !result.evidence_gaps.is_empty() {
+        reply.push_str("\n## Host evidence limits\n\n");
+        for gap in &result.evidence_gaps {
+            reply.push_str(&format!("- {gap}\n"));
+        }
+    }
+    if !result.open_questions.is_empty() {
+        reply.push_str("\n## Model open questions\n\n");
+        for question in &result.open_questions {
+            reply.push_str(&format!("- {question}\n"));
+        }
     }
     if !result.sources.is_empty() {
         reply.push_str("\nSources:\n");

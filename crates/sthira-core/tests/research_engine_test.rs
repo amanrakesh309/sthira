@@ -335,7 +335,14 @@ async fn test_query_without_url_drives_autonomous_search_and_grounded_citations(
     let stage_names: Vec<&str> = stages.iter().map(|s| s.stage.as_str()).collect();
     assert_eq!(
         stage_names,
-        vec!["searching", "fetching", "scraped", "synthesizing"],
+        vec![
+            "searching",
+            "fetching",
+            "partial_extraction",
+            "scraped",
+            "partial_evidence",
+            "synthesizing",
+        ],
         "stages must be emitted at their true moments"
     );
     assert!(
@@ -344,11 +351,31 @@ async fn test_query_without_url_drives_autonomous_search_and_grounded_citations(
         stages[0].message
     );
     assert!(
-        stages[2].message.contains("Scraped 2 sources"),
+        stages[3].message.contains("Scraped 2 sources"),
         "scrape banner must report the count: {}",
-        stages[2].message
+        stages[3].message
     );
-    assert!(stages[3].message.contains("Synthesizing"));
+    assert!(stages[5].message.contains("Synthesizing"));
+    assert!(result
+        .findings
+        .iter()
+        .all(|finding| finding.source_url != CUDA_URL));
+    assert!(
+        result
+            .evidence_gaps
+            .iter()
+            .any(|gap| gap.contains(CUDA_URL)),
+        "Unrelated CUDA source must remain an explicit evidence limit"
+    );
+    let nvme = result
+        .findings
+        .iter()
+        .find(|finding| finding.source_url == NVME_URL)
+        .expect("Focused NVMe evidence must remain verified");
+    assert_eq!(
+        &NVME_BODY[nvme.quote_start.unwrap()..nvme.quote_end.unwrap()],
+        nvme.quote
+    );
 
     // 3. Grounded evidence with numbered [Source N] citations + favicons.
     let md = &result.synthesized_markdown;
@@ -2348,4 +2375,256 @@ async fn multi_query_source_selection_interleaves_ranks_and_deduplicates_before_
         );
         sthira_core::engines::research_engine::validate_research_sources(&result).unwrap();
     }
+}
+
+struct RedirectArticleFixture {
+    origin: String,
+    requests: Arc<Mutex<Vec<String>>>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    server: Option<std::thread::JoinHandle<()>>,
+}
+impl RedirectArticleFixture {
+    fn start() -> Self {
+        use std::io::{Read, Write};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::time::{Duration, Instant};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let requests = Arc::new(Mutex::new(vec![]));
+        let observed = requests.clone();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopping = stop.clone();
+        let server = std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(8);
+            let mut actual_reads = 0;
+            while !stopping.load(Ordering::Relaxed) && Instant::now() < deadline {
+                let (mut socket, _) = match listener.accept() {
+                    Ok(connection) => connection,
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(2));
+                        continue;
+                    }
+                    Err(error) => panic!("isolated article accept failed: {error}"),
+                };
+                // Accepted sockets can inherit the listener's nonblocking mode
+                // on macOS. Read complete requests with the explicit timeout.
+                socket.set_nonblocking(false).unwrap();
+                socket
+                    .set_read_timeout(Some(Duration::from_secs(2)))
+                    .unwrap();
+                socket
+                    .set_write_timeout(Some(Duration::from_secs(2)))
+                    .unwrap();
+                let mut request = vec![];
+                let mut buffer = [0; 2048];
+                while request.len() < 8192 && !request.windows(4).any(|bytes| bytes == b"\r\n\r\n")
+                {
+                    let read = socket.read(&mut buffer).unwrap();
+                    if read == 0 {
+                        break;
+                    }
+                    request.extend_from_slice(&buffer[..read]);
+                }
+                let request = String::from_utf8(request).unwrap();
+                let path = request.split_whitespace().nth(1).unwrap().to_string();
+                observed.lock().unwrap().push(path.clone());
+                let response = if matches!(path.as_str(), "/a" | "/b") {
+                    "HTTP/1.1 302 Found\r\nLocation: /actual\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
+                } else {
+                    let (status, title, paragraph) = match path.as_str() {
+                        "/actual" => {
+                            actual_reads += 1;
+                            ("200 OK", "Garden evidence", if actual_reads == 1 {
+                                "The first garden record requires watering only on Monday mornings."
+                            } else {
+                                "The later garden revision instead requires watering every evening."
+                            })
+                        }
+                        "/other" => ("200 OK", "Distinct garden evidence", "The other garden record recommends watering every third morning after planting."),
+                        _ => ("404 Not Found", "Unexpected target", "No additional selected target should be fetched for this fixture."),
+                    };
+                    let body = format!("<html><head><title>{title}</title></head><body><article><p>{paragraph}</p></article></body></html>");
+                    format!("HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+                };
+                socket.write_all(response.as_bytes()).unwrap();
+            }
+        });
+        Self {
+            origin,
+            requests,
+            stop,
+            server: Some(server),
+        }
+    }
+    fn finish(&mut self) -> Vec<String> {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.server.take().unwrap().join().unwrap();
+        self.requests.lock().unwrap().clone()
+    }
+}
+impl Drop for RedirectArticleFixture {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(server) = self.server.take() {
+            let _ = server.join();
+        }
+    }
+}
+struct RedirectSourceModel {
+    extraction_prompts: Mutex<Vec<String>>,
+}
+#[async_trait]
+impl sthira_core::ModelProvider for RedirectSourceModel {
+    fn id(&self) -> &str {
+        "redirect-source-fixture"
+    }
+    fn locality(&self) -> sthira_core::Locality {
+        sthira_core::Locality::Local
+    }
+    async fn generate_json(
+        &self,
+        schema: &serde_json::Value,
+        _system: &str,
+        user: &str,
+    ) -> Result<String, CoreError> {
+        let schema = schema.to_string();
+        let response = if schema.contains("contradictions_and_evolution") {
+            serde_json::json!({"synthesis":"Distinct garden records retain their scoped watering conditions [Source 1] [Source 2].","contradictions_and_evolution":[],"open_questions":[]})
+        } else if schema.contains("queries") {
+            serde_json::json!({"queries":["first garden record","second garden record","distinct garden record"]})
+        } else if schema.contains("findings") {
+            self.extraction_prompts
+                .lock()
+                .unwrap()
+                .push(user.to_owned());
+            serde_json::json!({"findings":[]})
+        } else {
+            serde_json::json!({"title":"Distinct garden watering evidence"})
+        };
+        Ok(response.to_string())
+    }
+    async fn embed(&self, _texts: &[String]) -> Result<Vec<Vec<f32>>, CoreError> {
+        panic!("No embeddings are needed for this web-only fixture")
+    }
+}
+struct RedirectSourceSearch {
+    origin: String,
+    calls: Mutex<Vec<(String, usize)>>,
+}
+#[async_trait]
+impl SearchProvider for RedirectSourceSearch {
+    async fn search(
+        &self,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<SearchResultItem>, SearchError> {
+        self.calls.lock().unwrap().push((query.to_owned(), limit));
+        let paths: &[&str] = match query {
+            "first garden record" => &["/a", "/extra"],
+            "second garden record" => &["/b"],
+            "distinct garden record" => &["/other"],
+            _ => panic!("Unexpected extra search query"),
+        };
+        Ok(paths
+            .iter()
+            .map(|path| SearchResultItem {
+                title: "Garden search result".into(),
+                url: format!("{}{path}", self.origin),
+                snippet: String::new(),
+                score: 1.0,
+            })
+            .collect())
+    }
+}
+#[tokio::test]
+async fn redirected_search_aliases_preserve_first_document_and_unique_source_numbers() {
+    let directory = tempdir().unwrap();
+    let mut fixture = RedirectArticleFixture::start();
+    let model = Arc::new(RedirectSourceModel {
+        extraction_prompts: Mutex::new(vec![]),
+    });
+    let engine = Engine::open_with_credential_store(
+        directory.path().join("sthira.db"),
+        directory.path().join("vault"),
+        Arc::new(FakeClock::new(1_700_000_000_000)),
+        model.clone(),
+        sthira_testkit::test_credential_store(),
+    )
+    .unwrap();
+    engine.db().writer().execute("INSERT INTO search_providers(id,display_name,provider_type,endpoint_url,is_enabled,is_default,created_at) VALUES('redirect-local','Redirect fixture','searxng',?1,1,1,0)", [&fixture.origin]).unwrap();
+    let provider = RedirectSourceSearch {
+        origin: fixture.origin.clone(),
+        calls: Mutex::new(vec![]),
+    };
+    let result = execute_multi_query_research_with_snapshot(
+        &engine,
+        "Compare garden watering records and their distinct conditions.",
+        &provider,
+        3,
+        WebSearchCapability::EngineAugmentedOnly,
+        None,
+        None,
+        None,
+        None,
+    )
+    .await
+    .expect("controlled redirect research should produce a draft");
+    let requests = fixture.finish();
+    assert_eq!(
+        requests,
+        ["/a", "/actual", "/b", "/actual", "/other"],
+        "Three selected targets are fetched; deduplication must not backfill another target"
+    );
+    assert_eq!(
+        result.documents.len(),
+        2,
+        "Redirect aliases are one final source, not two independent documents"
+    );
+    assert_eq!(result.external_sources_count, 2);
+    let actual = format!("{}/actual", fixture.origin);
+    let other = format!("{}/other", fixture.origin);
+    assert_eq!(
+        result
+            .documents
+            .iter()
+            .map(|doc| &doc.url)
+            .collect::<Vec<_>>(),
+        [&actual, &other]
+    );
+    assert!(result.documents[0]
+        .content_md
+        .contains("first garden record"));
+    assert!(
+        !result.documents[0]
+            .content_md
+            .contains("later garden revision"),
+        "The first ranked document's full bytes win"
+    );
+    assert_eq!(
+        result
+            .sources
+            .iter()
+            .map(|source| (source.index, source.url.as_str()))
+            .collect::<Vec<_>>(),
+        [(1, actual.as_str()), (2, other.as_str())]
+    );
+    let extraction = model.extraction_prompts.lock().unwrap();
+    assert_eq!(
+        extraction.len(),
+        2,
+        "Only unique final documents are extracted"
+    );
+    assert!(extraction[0].contains(&actual));
+    assert!(extraction[0].contains("first garden record"));
+    assert!(!extraction[0].contains("later garden revision"));
+    assert!(extraction[1].contains(&other));
+    assert_eq!(
+        *provider.calls.lock().unwrap(),
+        [
+            ("first garden record".into(), 3),
+            ("second garden record".into(), 3),
+            ("distinct garden record".into(), 3)
+        ]
+    );
 }

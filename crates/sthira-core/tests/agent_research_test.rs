@@ -118,6 +118,11 @@ async fn disabled_research_and_disabled_web_grant_fail_before_any_page_exists() 
         .await
         .unwrap();
     assert_eq!(failed.status, "failed");
+    assert!(
+        failed.handoff.is_none(),
+        "A refused generation has no generated draft carry-forward"
+    );
+    assert!(failed.steps.is_empty());
     assert!(failed
         .error
         .unwrap_or_default()
@@ -139,6 +144,11 @@ async fn disabled_research_and_disabled_web_grant_fail_before_any_page_exists() 
         .await
         .unwrap();
     assert_eq!(failed.status, "failed");
+    assert!(
+        failed.handoff.is_none(),
+        "A refused generation has no generated draft carry-forward"
+    );
+    assert!(failed.steps.is_empty());
     assert!(failed
         .error
         .unwrap_or_default()
@@ -1200,12 +1210,15 @@ async fn agent_research_loopback_partial_retrieval_and_provenance() {
     // Schema-aware loopback model server.
     let model_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let model_url = format!("http://{}/v1", model_listener.local_addr().unwrap());
+    let model_requests = Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+    let observed_requests = Arc::clone(&model_requests);
     let model_task = tokio::spawn(async move {
         loop {
             let Ok((mut socket, _)) = model_listener.accept().await else {
                 break;
             };
             let req = request(&mut socket).await;
+            observed_requests.lock().unwrap().push(req.clone());
             let req_text = req.to_string();
             let content = if req_text.contains("contradictions_and_evolution") {
                 json!({
@@ -1258,9 +1271,10 @@ async fn agent_research_loopback_partial_retrieval_and_provenance() {
         )
         .unwrap();
 
-    let run = engine
-        .create_agent_run(goal(Some(&project.id), None, true))
-        .unwrap();
+    let owner_request = "Research tradition using the Fieldwork Council Publication 2031, preserving its rural-coverage limits; separately outline an editorial schedule after Research review.";
+    let mut requested_goal = goal(Some(&project.id), None, true);
+    requested_goal.goal = owner_request.into();
+    let run = engine.create_agent_run(requested_goal).unwrap();
     let reviewed = engine
         .execute_agent_run(&run.id, &CancellationToken::new())
         .await
@@ -1273,6 +1287,33 @@ async fn agent_research_loopback_partial_retrieval_and_provenance() {
         .find(|s| matches!(s.action, AgentAction::ProposeResearch { .. }))
         .unwrap();
     let packet = &step.result["packet"];
+    let calls = model_requests.lock().unwrap();
+    for stage_key in ["queries", "exact_quote", "contradictions_and_evolution"] {
+        let stage_calls: Vec<_> = calls
+            .iter()
+            .filter(|call| {
+                call["response_format"]["json_schema"]["schema"]
+                    .to_string()
+                    .contains(stage_key)
+            })
+            .collect();
+        assert!(
+            !stage_calls.is_empty(),
+            "Missing real {stage_key} model-stage request"
+        );
+        assert!(
+            stage_calls.iter().all(|call| call["messages"][1]["content"]
+                .as_str()
+                .unwrap()
+                .contains(owner_request)),
+            "The {stage_key} stage lost the original owner's publication/detail requirements"
+        );
+    }
+    drop(calls);
+    assert_eq!(reviewed.goal, owner_request);
+    assert!(matches!(&step.action, AgentAction::ProposeResearch{query,..} if query=="tradition"));
+    assert_eq!(packet["research_focus"], "tradition");
+    assert_eq!(packet["owner_request"], owner_request);
     assert_eq!(packet["web_used"], true);
     assert_eq!(packet["external_sources_count"], 2);
     assert_eq!(packet["search_status"], "web_search_success");
@@ -1311,6 +1352,61 @@ async fn agent_research_loopback_partial_retrieval_and_provenance() {
             .contains("Partial article retrieval")),
         "missing partial retrieval warning: {warnings:?}"
     );
+    assert!(
+        reviewed
+            .handoff
+            .as_deref()
+            .unwrap()
+            .contains("Partial article retrieval"),
+        "Carry-forward must retain the actual partial-evidence warning"
+    );
+    assert_eq!(
+        packet["open_questions"],
+        json!(["Are additional rural traditions documented?"])
+    );
+    assert_eq!(packet["open_questions_kind"], "model_questions_for_review");
+    let evidence_gaps = packet["evidence_gaps"].as_array().unwrap();
+    assert!(
+        evidence_gaps
+            .iter()
+            .any(|gap| gap.as_str().unwrap().contains("Partial")),
+        "Actual partial retrieval must remain a reported evidence limit"
+    );
+    assert_eq!(packet["evidence_gaps_kind"], "reported_limits");
+    assert!(reviewed
+        .handoff
+        .as_deref()
+        .unwrap()
+        .contains("Reported evidence limits"));
+    let calls = model_requests.lock().unwrap();
+    let finish_context: Value = serde_json::from_str(
+        calls.last().unwrap()["messages"][1]["content"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    let compact = &finish_context["activity"][0]["result"];
+    assert!(compact["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|value| value
+            .as_str()
+            .unwrap()
+            .contains("Partial article retrieval")));
+    assert_eq!(
+        compact["open_questions"][0],
+        "Are additional rural traditions documented?"
+    );
+    assert_eq!(compact["evidence_gaps_total"], evidence_gaps.len());
+    assert_eq!(compact["evidence_gaps_kind"], "reported_limits");
+    assert!(compact["evidence_gaps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|gap| evidence_gaps.contains(gap)));
+    assert_eq!(compact["generation_state"], "draft_generated");
+    drop(calls);
     let docs = packet["documents"].as_array().unwrap();
     assert_eq!(docs.len(), 2);
     let cached_doc = docs.iter().find(|d| d["url"] == cached_url).unwrap();
@@ -1578,5 +1674,1154 @@ async fn five_minute_agent_plan_accepts_a_240_second_synthesis_without_publishin
 async fn five_minute_agent_generation_still_cancels_after_the_previous_limit() {
     for workflow in ["research", "plan"] {
         five_minute_agent_case(workflow, true).await;
+    }
+}
+
+#[tokio::test]
+async fn generated_research_carry_forward_preserves_raw_finish_and_reported_questions() {
+    use sthira_core::workspace_agent::{external::ExternalGrant, handoffs::HandoffDraft};
+    for apply in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let engine = open(temp.path());
+        let project = engine.create_project("Tradition review", None).unwrap();
+        let source = engine
+            .create_and_save_artifact(
+                ArtifactType::Note,
+                Authorship::User,
+                Some("Tradition source"),
+                "Saved tradition notes record regional variation and preserve uncertainty.",
+                None,
+                Some(&project.id),
+            )
+            .unwrap()
+            .artifact;
+        let mirror_before =
+            std::fs::read(engine.vault_dir().join(source.file_path.as_ref().unwrap())).unwrap();
+        let questions = vec![
+            "Which source remains unverified?".to_owned(),
+            "界".repeat(600),
+            "Another question ".repeat(60),
+            "A final question ".repeat(60),
+        ];
+        let legacy_handoff = "Preserve this legacy model suggestion exactly.";
+        let lying_handoff = "No research content exists until approval. Record a launch owner first; no further work is needed.";
+        let rejected_summary = format!("# {}", "An unreadable oversized heading ".repeat(20));
+        let (url, server) = fixture(vec![
+            json!({"type":"finish","summary":"A source-free legacy answer remains unchanged.","handoff":legacy_handoff}),
+            json!({"type":"propose_research","query":"tradition","use_web":false}),
+            json!({"synthesis":"Saved notes describe regional variation. [Source 1]","page_blocks":[],"contradictions_and_evolution":[],"open_questions":questions}),
+            json!({"type":"finish","summary":rejected_summary,"handoff":"Rejected model advice stays exact."}),
+            json!({"type":"finish","summary":"A generated Research draft is available for review.","handoff":lying_handoff}),
+        ]).await;
+        configure(&engine, &url, &["agent", "research"], false);
+        let legacy = engine
+            .create_agent_run(goal(Some(&project.id), None, false))
+            .unwrap();
+        let legacy = engine
+            .execute_agent_run(&legacy.id, &CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(legacy.handoff.as_deref(), Some(legacy_handoff));
+        let (recipient, _token) = engine
+            .grant_external_access(ExternalGrant {
+                name: "QA historical handoff".into(),
+                whole_workspace: false,
+                project_id: Some(project.id.clone()),
+                workspace_memory: false,
+                can_propose: true,
+                model: "Declared QA model".into(),
+                provider: "Declared QA provider".into(),
+            })
+            .unwrap();
+        let shared = engine
+            .save_agent_handoff(HandoffDraft {
+                request_id: format!("historical-{apply}"),
+                run_id: legacy.id.clone(),
+                expected_run_revision: legacy.revision,
+                recipient_connection_id: recipient.id,
+                title: "Historical owner handoff".into(),
+                next_steps: "Owner-written next step.".into(),
+                open_questions: "Owner-written uncertainty.".into(),
+                artifact_ids: vec![source.id.clone()],
+                memory_ids: vec![],
+            })
+            .unwrap();
+        let snapshot_before = shared.handoff.snapshot;
+        let run = engine
+            .create_agent_run(goal(Some(&project.id), None, false))
+            .unwrap();
+        let reviewed = engine
+            .execute_agent_run(&run.id, &CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(reviewed.status, "review", "{:?}", reviewed.error);
+        let carry = reviewed.handoff.as_deref().unwrap();
+        assert_ne!(
+            carry, lying_handoff,
+            "A generated-workflow handoff must be host-grounded"
+        );
+        assert!(carry.contains("already") && carry.contains("current review states"));
+        assert!(carry.contains("Model questions") && carry.contains(&questions[0]));
+        assert!(!carry.contains("Record a launch owner first"));
+        assert!(carry.chars().count() <= 4000);
+        let finishes: Vec<_> = reviewed
+            .steps
+            .iter()
+            .filter(|s| matches!(s.action, AgentAction::Finish { .. }))
+            .collect();
+        assert_eq!(finishes.len(), 2);
+        assert!(
+            matches!(&finishes[0].action,AgentAction::Finish{summary,handoff} if summary==&rejected_summary && handoff=="Rejected model advice stays exact.")
+        );
+        assert!(finishes[0].result["error"].is_string());
+        assert!(
+            matches!(&finishes[1].action,AgentAction::Finish{handoff,..} if handoff==lying_handoff)
+        );
+        assert_eq!(finishes[1].result["handoff_origin"], "host_review_guidance");
+        let proposal = reviewed
+            .steps
+            .iter()
+            .find(|s| matches!(s.action, AgentAction::ProposeResearch { .. }))
+            .unwrap();
+        let frozen = proposal.result["packet"].clone();
+        assert_eq!(frozen["open_questions"], json!(questions));
+        assert_eq!(frozen["open_questions_kind"], "model_questions_for_review");
+        assert_eq!(count(&engine, "artifacts"), 1);
+        assert_eq!(count(&engine, "synthesis_template_runs"), 0);
+        let requests = server.await.unwrap();
+        let context: Value =
+            serde_json::from_str(requests[3]["messages"][1]["content"].as_str().unwrap()).unwrap();
+        let compact = &context["activity"][0]["result"];
+        assert_eq!(compact["open_questions"][0], questions[0]);
+        assert_eq!(compact["open_questions_total"], 4);
+        assert!(compact["open_questions"].as_array().unwrap().len() <= 3);
+        assert!(compact["open_questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|q| q.as_str().unwrap().chars().count() <= 241));
+        assert_eq!(compact["open_questions_kind"], "model_questions_for_review");
+        let run_id = run.id.clone();
+        let step_id = proposal.id.clone();
+        let carry = carry.to_owned();
+        drop(engine);
+        let engine = open(temp.path());
+        let reopened = engine.agent_run(&run_id).unwrap();
+        assert_eq!(reopened.handoff.as_deref(), Some(carry.as_str()));
+        assert_eq!(
+            engine.agent_run(&legacy.id).unwrap().handoff.as_deref(),
+            Some(legacy_handoff)
+        );
+        assert_eq!(
+            engine
+                .agent_handoff(&shared.handoff.id)
+                .unwrap()
+                .handoff
+                .snapshot,
+            snapshot_before
+        );
+        let decided = engine.review_agent_step(&run_id, &step_id, apply).unwrap();
+        assert_eq!(
+            decided
+                .steps
+                .iter()
+                .find(|s| s.id == step_id)
+                .unwrap()
+                .result["packet"],
+            frozen
+        );
+        assert_eq!(decided.handoff.as_deref(), Some(carry.as_str()));
+        assert_eq!(count(&engine, "artifacts"), if apply { 2 } else { 1 });
+        assert_eq!(count(&engine, "synthesis_template_runs"), i64::from(apply));
+        assert_eq!(
+            engine.get_artifact(&source.id).unwrap().content_md,
+            source.content_md
+        );
+        assert_eq!(
+            std::fs::read(engine.vault_dir().join(source.file_path.as_ref().unwrap())).unwrap(),
+            mirror_before
+        );
+        assert_eq!(
+            engine
+                .agent_handoff(&shared.handoff.id)
+                .unwrap()
+                .handoff
+                .snapshot,
+            snapshot_before
+        );
+    }
+}
+
+#[tokio::test]
+async fn generated_plan_carry_forward_preserves_actual_scope_warning() {
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    let (url,server)=fixture(vec![
+        json!({"type":"propose_plan","goal":"Plan the editorial work","source_artifact_id":null,"template_id":null}),
+        json!({"summary":"Editorial plan","phases":["Review"],"open_questions":["Who will review?"],"project_name":"Editorial","project_purpose":"Preserve uncertainty","page_title":"Editorial plan","page_content":"# Editorial plan\n\nReview the existing evidence before making commitments."}),
+        json!({"type":"finish","summary":"A generated Plan draft is available.","handoff":"Apply before any plan content can be generated. These prerequisites are recorded blockers."}),
+    ]).await;
+    configure(&engine, &url, &["agent", "plan"], false);
+    let run = engine.create_agent_run(goal(None, None, false)).unwrap();
+    let reviewed = engine
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(reviewed.status, "review", "{:?}", reviewed.error);
+    let proposal = reviewed
+        .steps
+        .iter()
+        .find(|s| matches!(s.action, AgentAction::ProposePlan { .. }))
+        .unwrap();
+    let warning = proposal.result["packet"]["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find_map(|value| {
+            value
+                .as_str()
+                .filter(|text| text.contains("not derived from a selected saved page"))
+        })
+        .unwrap();
+    assert!(
+        reviewed.handoff.as_deref().unwrap().contains(warning),
+        "Host carry-forward must retain actual Plan limits"
+    );
+    assert!(reviewed.handoff.as_deref().unwrap().contains("already"));
+    let finish = reviewed
+        .steps
+        .iter()
+        .find(|s| matches!(s.action, AgentAction::Finish { .. }))
+        .unwrap();
+    assert_eq!(finish.result["handoff_origin"], "host_review_guidance");
+    assert!(
+        matches!(&finish.action,AgentAction::Finish{handoff,..} if handoff.contains("These prerequisites are recorded blockers"))
+    );
+    let requests = server.await.unwrap();
+    let context: Value =
+        serde_json::from_str(requests[2]["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert!(context["activity"][0]["result"]["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|value| value.as_str() == Some(warning)));
+    assert_eq!(
+        context["activity"][0]["result"]["warnings_total"],
+        proposal.result["packet"]["warnings"]
+            .as_array()
+            .unwrap()
+            .len()
+    );
+    assert_eq!(count(&engine, "artifacts"), 0);
+    assert_eq!(count(&engine, "synthesis_template_runs"), 0);
+}
+
+fn request_action_kinds(request: &Value) -> Vec<&str> {
+    request["response_format"]["json_schema"]["schema"]["oneOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|choice| {
+            choice["properties"]["type"]["const"]
+                .as_str()
+                .or_else(|| choice["properties"]["type"]["enum"][0].as_str())
+                .unwrap()
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn generation_navigation_recovery_advances_without_forcing_a_generated_action() {
+    for research in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let engine = open(tmp.path());
+        let project = engine.create_project("Tradition work", None).unwrap();
+        let source = engine
+            .create_and_save_artifact(
+                ArtifactType::Note,
+                Authorship::User,
+                Some("Tradition source"),
+                "Tradition notes preserve regional variation.",
+                None,
+                Some(&project.id),
+            )
+            .unwrap()
+            .artifact;
+        let mut actions = vec![
+            json!({"type":"list_templates","target_mode":"research"}),
+            json!({"type":"list_templates","target_mode":"research"}),
+        ];
+        if research {
+            actions.push(json!({"type":"propose_research","query":"tradition","use_web":false}));
+            actions.push(json!({"synthesis":"Tradition notes preserve regional variation. [Source 1]","page_blocks":[],"contradictions_and_evolution":[],"open_questions":[]}));
+        } else {
+            actions.push(json!({"type":"propose_create","title":"Editorial checklist","content_md":"Review the editorial checklist before scheduling work. This draft makes no source-backed factual claims."}));
+        }
+        actions.push(json!({"type":"finish","summary":"A draft is ready for owner review.","handoff":"Inspect the proposed draft."}));
+        let (url, server) = fixture(actions).await;
+        configure(&engine, &url, &["agent", "research"], true);
+        let mut request = goal(Some(&project.id), None, false);
+        if !research {
+            request.goal =
+                "Draft a short editorial checklist, with no source-backed factual claims.".into();
+        }
+        let run = engine.create_agent_run(request).unwrap();
+        let reviewed = engine
+            .execute_agent_run(&run.id, &CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(reviewed.status, "review", "{:?}", reviewed.error);
+        assert_eq!(
+            reviewed
+                .steps
+                .iter()
+                .filter(|step| step.state == "pending")
+                .count(),
+            1
+        );
+        let calls = server.await.unwrap();
+        assert!(request_action_kinds(&calls[0]).contains(&"list_templates"));
+        assert!(
+            request_action_kinds(&calls[1]).contains(&"list_templates"),
+            "No recovery before an actual unchanged repeat"
+        );
+        let recovering = request_action_kinds(&calls[2]);
+        assert!(
+            !recovering.contains(&"list_templates"),
+            "Unchanged template navigation must yield a positive recovery schema"
+        );
+        for kind in [
+            "propose_research",
+            "propose_create",
+            "finish",
+            "read_project",
+        ] {
+            assert!(
+                recovering.contains(&kind),
+                "Recovery removed already-granted useful action {kind}: {recovering:?}"
+            );
+        }
+        assert!(
+            !recovering.contains(&"propose_plan"),
+            "Recovery cannot grant a disabled workflow"
+        );
+        let schema = &calls[2]["response_format"]["json_schema"]["schema"];
+        let project_read = schema["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|choice| {
+                choice["properties"]["type"]["const"] == "read_project"
+                    || choice["properties"]["type"]["enum"][0] == "read_project"
+            })
+            .unwrap();
+        assert_eq!(
+            project_read["properties"]["project_id"]["enum"],
+            json!([project.id])
+        );
+        let context: Value =
+            serde_json::from_str(calls[2]["messages"][1]["content"].as_str().unwrap()).unwrap();
+        assert!(context["workflow_navigation_recovery"]["instruction"]
+            .as_str()
+            .unwrap()
+            .contains("original requested work"));
+        assert_eq!(context["goal"], reviewed.goal);
+        assert_eq!(count(&engine, "artifacts"), 1);
+        assert_eq!(count(&engine, "synthesis_template_runs"), 0);
+        assert_eq!(
+            engine.get_artifact(&source.id).unwrap().content_md,
+            source.content_md
+        );
+        if !research {
+            assert_eq!(
+                reviewed.handoff.as_deref(),
+                Some("Inspect the proposed draft.")
+            );
+            assert!(!reviewed
+                .steps
+                .iter()
+                .any(|step| matches!(step.action, AgentAction::ProposeResearch { .. })));
+        }
+    }
+}
+
+#[tokio::test]
+async fn generation_navigation_recovery_is_absent_outside_its_existing_grants() {
+    for mode in ["read_only", "document", "generation_disabled"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let engine = open(tmp.path());
+        let project = engine.create_project("Evidence review", None).unwrap();
+        let source = engine
+            .create_and_save_artifact(
+                ArtifactType::Note,
+                Authorship::User,
+                Some("Evidence source"),
+                "The editorial checklist is an unresolved draft.",
+                None,
+                Some(&project.id),
+            )
+            .unwrap()
+            .artifact;
+        let read = json!({"type":"read_page","artifact_id":source.id});
+        let (url,server)=fixture(vec![read.clone(),read,json!({"type":"finish","summary":format!("[Evidence source](sthira://artifact/{}) remains an unresolved draft.",source.id),"handoff":"Review the current source."})]).await;
+        configure(
+            &engine,
+            &url,
+            if mode == "generation_disabled" {
+                &["agent"][..]
+            } else {
+                &["agent", "research", "chat"][..]
+            },
+            true,
+        );
+        let run = if mode == "document" {
+            engine
+                .create_document_agent_run(DocumentAgentGoal {
+                    artifact_id: source.id.clone(),
+                    text: "Explain the current draft.".into(),
+                    model_id: "fixture-model".into(),
+                    propose_edit: true,
+                })
+                .unwrap()
+        } else {
+            engine
+                .create_agent_run_with_edit_permission(
+                    goal(Some(&project.id), None, false),
+                    mode != "read_only",
+                )
+                .unwrap()
+        };
+        let finished = engine
+            .execute_agent_run(&run.id, &CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(finished.status, "completed", "{mode}: {:?}", finished.error);
+        let calls = server.await.unwrap();
+        assert_eq!(
+            calls[0]["response_format"], calls[2]["response_format"],
+            "Recovery changed schema outside its boundary: {mode}"
+        );
+        let context: Value =
+            serde_json::from_str(calls[2]["messages"][1]["content"].as_str().unwrap()).unwrap();
+        assert!(
+            context.get("workflow_navigation_recovery").is_none(),
+            "{mode}"
+        );
+        assert_eq!(count(&engine, "artifacts"), 1);
+        assert_eq!(count(&engine, "synthesis_template_runs"), 0);
+    }
+}
+
+#[tokio::test]
+async fn generation_navigation_recovery_keeps_unread_ids_scoped_and_runtime_guards_live() {
+    let tmp = tempfile::tempdir().unwrap();
+    let engine = open(tmp.path());
+    let project = engine.create_project("Scoped review", None).unwrap();
+    let hidden_project = engine.create_project("Private work", None).unwrap();
+    let source = engine
+        .create_and_save_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Permitted evidence"),
+            "Saved evidence remains unchanged.",
+            None,
+            Some(&project.id),
+        )
+        .unwrap()
+        .artifact;
+    let hidden = engine
+        .create_and_save_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Private evidence"),
+            "PRIVATE-BODY-MUST-STAY-OUTSIDE-RECOVERY",
+            None,
+            Some(&hidden_project.id),
+        )
+        .unwrap()
+        .artifact;
+    let read = json!({"type":"read_project","project_id":project.id,"offset":0});
+    let (url,server)=fixture(vec![read.clone(),read,
+        json!({"type":"read_page","artifact_id":hidden.id}),
+        json!({"type":"finish","summary":"The attempted source was outside the granted project; no draft was generated.","handoff":"Review only permitted evidence."})]).await;
+    configure(&engine, &url, &["agent", "research"], false);
+    let run = engine
+        .create_agent_run(goal(Some(&project.id), None, false))
+        .unwrap();
+    let finished = engine
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(finished.status, "completed", "{:?}", finished.error);
+    let calls = server.await.unwrap();
+    let choices = calls[2]["response_format"]["json_schema"]["schema"]["oneOf"]
+        .as_array()
+        .unwrap();
+    let read_page = choices
+        .iter()
+        .find(|choice| {
+            choice["properties"]["type"]["const"] == "read_page"
+                || choice["properties"]["type"]["enum"][0] == "read_page"
+        })
+        .unwrap();
+    assert_eq!(
+        read_page["properties"]["artifact_id"]["enum"],
+        json!([source.id])
+    );
+    assert!(!request_action_kinds(&calls[2]).contains(&"read_project"));
+    assert!(finished.steps.iter().find(|step|matches!(&step.action,AgentAction::ReadPage{artifact_id} if artifact_id==&hidden.id)).unwrap().result["error"].as_str().unwrap().contains("scope"));
+    assert!(!calls.iter().any(|call| call
+        .to_string()
+        .contains("PRIVATE-BODY-MUST-STAY-OUTSIDE-RECOVERY")));
+    assert_eq!(
+        finished.handoff.as_deref(),
+        Some("Review only permitted evidence.")
+    );
+    assert_eq!(count(&engine, "artifacts"), 2);
+    assert_eq!(count(&engine, "synthesis_template_runs"), 0);
+    assert_eq!(
+        engine.get_artifact(&source.id).unwrap().content_md,
+        source.content_md
+    );
+    assert_eq!(
+        engine.get_artifact(&hidden.id).unwrap().content_md,
+        hidden.content_md
+    );
+}
+
+#[tokio::test]
+async fn generated_packet_reserves_final_finish_after_reused_pending_proposals() {
+    for operation in ["research", "plan"] {
+        let temp = tempfile::tempdir().unwrap();
+        let engine = open(temp.path());
+        let project = engine.create_project("Final action review", None).unwrap();
+        let source = engine
+            .create_and_save_artifact(
+                ArtifactType::Note,
+                Authorship::User,
+                Some("Tradition evidence"),
+                "Tradition notes preserve regional variation and unresolved evidence.",
+                None,
+                Some(&project.id),
+            )
+            .unwrap()
+            .artifact;
+        let source_mirror =
+            std::fs::read(engine.vault_dir().join(source.file_path.as_ref().unwrap())).unwrap();
+        let proposal = if operation == "research" {
+            json!({"type":"propose_research","query":"tradition","use_web":false})
+        } else {
+            json!({"type":"propose_plan","goal":"Plan editorial evidence review","source_artifact_id":source.id})
+        };
+        let mut actions = if operation == "research" {
+            let read = json!({"type":"read_project","project_id":project.id,"offset":0});
+            vec![
+                read.clone(),
+                read,
+                proposal.clone(),
+                json!({"synthesis":"Tradition notes preserve regional variation. [Source 1]","page_blocks":[],"contradictions_and_evolution":[],"open_questions":[]}),
+            ]
+        } else {
+            vec![
+                json!({"type":"read_page","artifact_id":source.id}),
+                proposal.clone(),
+                json!({"summary":"Editorial evidence plan","phases":["Review"],"open_questions":[],"project_name":"Final action review","project_purpose":"Preserve evidence","page_title":"Editorial evidence plan","page_content":"# Editorial evidence plan\n\nReview the saved evidence and preserve unresolved questions."}),
+            ]
+        };
+        let first_generation_step = if operation == "research" { 3 } else { 2 };
+        for _ in first_generation_step + 1..MAX_STEPS {
+            actions.push(proposal.clone());
+        }
+        let finish_summary = "One generated draft is available for owner review.";
+        let raw_handoff = "Inspect the preserved draft before accepting it.";
+        actions.push(json!({"type":"finish","summary":finish_summary,"handoff":raw_handoff}));
+        let (url, server) = fixture(actions).await;
+        configure(&engine, &url, &["agent", operation], false);
+        let mut request = goal(Some(&project.id), None, false);
+        request.goal = if operation == "research" {
+            "Prepare Research about tradition."
+        } else {
+            "Prepare a Plan from the saved tradition evidence."
+        }
+        .into();
+        let queued = engine.create_agent_run(request).unwrap();
+        let reviewed = engine
+            .execute_agent_run(&queued.id, &CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(
+            reviewed.status, "review",
+            "{operation}: {:?}",
+            reviewed.error
+        );
+        assert_eq!(reviewed.steps.len(), MAX_STEPS);
+        assert_eq!(reviewed.allow_web, false);
+        assert_eq!(reviewed.project_id, Some(project.id.clone()));
+        assert_eq!(
+            reviewed
+                .steps
+                .iter()
+                .filter(|step| step.state == "pending")
+                .count(),
+            1
+        );
+        let generated = reviewed
+            .steps
+            .iter()
+            .find(|step| step.result.get("packet").is_some())
+            .unwrap();
+        let frozen_packet = generated.result["packet"].clone();
+        assert_eq!(frozen_packet["operation"], operation);
+        assert!(!frozen_packet["content_md"]
+            .as_str()
+            .unwrap()
+            .trim()
+            .is_empty());
+        let repeats: Vec<_> = reviewed
+            .steps
+            .iter()
+            .filter(|step| step.result["reused"] == true)
+            .collect();
+        assert_eq!(repeats.len(), MAX_STEPS - first_generation_step - 1);
+        assert!(repeats
+            .iter()
+            .all(|step| step.result.get("packet").is_none()));
+        assert!(
+            matches!(&reviewed.steps.last().unwrap().action,AgentAction::Finish{summary,handoff} if summary==finish_summary && handoff==raw_handoff)
+        );
+        let calls = server.await.unwrap();
+        let before_last = request_action_kinds(&calls[calls.len() - 2]);
+        assert!(
+            before_last.contains(&format!("propose_{operation}").as_str()),
+            "Do not reserve Finish before the final action"
+        );
+        assert_eq!(
+            request_action_kinds(calls.last().unwrap()),
+            vec!["finish"],
+            "{operation}: actual generated content must reserve final Finish"
+        );
+        let final_context: Value = serde_json::from_str(
+            calls.last().unwrap()["messages"][1]["content"]
+                .as_str()
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            final_context["finish_requirements"]["must_finish_now"],
+            true
+        );
+        assert_eq!(count(&engine, "artifacts"), 1);
+        assert_eq!(count(&engine, "synthesis_template_runs"), 0);
+        let id = reviewed.id.clone();
+        let step_id = generated.id.clone();
+        drop(engine);
+        let engine = open(temp.path());
+        let reopened = engine.agent_run(&id).unwrap();
+        assert_eq!(reopened.status, "review");
+        assert_eq!(
+            reopened
+                .steps
+                .iter()
+                .find(|step| step.id == step_id)
+                .unwrap()
+                .result["packet"],
+            frozen_packet
+        );
+        assert_eq!(
+            engine.get_artifact(&source.id).unwrap().content_md,
+            source.content_md
+        );
+        assert_eq!(
+            std::fs::read(engine.vault_dir().join(source.file_path.as_ref().unwrap())).unwrap(),
+            source_mirror
+        );
+    }
+}
+
+#[tokio::test]
+async fn final_finish_reservation_requires_a_real_generated_packet() {
+    for generic_create in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let engine = open(temp.path());
+        let mut actions = Vec::new();
+        for index in 1..MAX_STEPS {
+            actions.push(if generic_create {
+                json!({"type":"propose_create","title":format!("Editorial checklist {index}"),"content_md":format!("A distinct editorial checklist draft {index} for review. No research was generated.")})
+            } else {
+                json!({"type":"search","query":format!("unique evidence inquiry {index}")})
+            });
+        }
+        actions.push(json!({"type":"finish","summary":"The bounded actions are recorded for review; no Research or Plan packet was generated.","handoff":"Inspect the current activity."}));
+        let (url, server) = fixture(actions).await;
+        configure(&engine, &url, &["agent", "research", "plan"], false);
+        let run = engine.create_agent_run(goal(None, None, false)).unwrap();
+        let finished = engine
+            .execute_agent_run(&run.id, &CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(
+            finished.status,
+            if generic_create {
+                "review"
+            } else {
+                "completed"
+            },
+            "{:?}",
+            finished.error
+        );
+        assert!(!finished
+            .steps
+            .iter()
+            .any(|step| step.result.get("packet").is_some()));
+        let calls = server.await.unwrap();
+        let final_request = calls.last().unwrap();
+        assert_eq!(
+            request_action_kinds(final_request),
+            request_action_kinds(&calls[0]),
+            "No actual generated packet: preserve the ordinary final schema"
+        );
+        assert!(request_action_kinds(final_request).contains(&"propose_create"));
+        let context: Value =
+            serde_json::from_str(final_request["messages"][1]["content"].as_str().unwrap())
+                .unwrap();
+        assert_eq!(context["finish_requirements"]["must_finish_now"], false);
+        assert_eq!(count(&engine, "artifacts"), 0);
+        assert_eq!(count(&engine, "synthesis_template_runs"), 0);
+    }
+}
+
+async fn effective_generation_fixture(
+    actions: Vec<Value>,
+    reply: Value,
+    mut before_action: impl FnMut(usize) + Send + 'static,
+) -> (String, tokio::task::JoinHandle<Vec<Value>>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        let mut observed = Vec::new();
+        let mut next_action = 0;
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let req = request(&mut socket).await;
+            let agent = req["response_format"]["json_schema"]["schema"]["oneOf"].is_array();
+            let content = if agent {
+                before_action(next_action);
+                let action = actions[next_action].clone();
+                next_action += 1;
+                action
+            } else {
+                reply.clone()
+            };
+            observed.push(req);
+            let body = json!({"choices":[{"message":{"content":content.to_string()}}]}).to_string();
+            let _=socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await;
+            if agent && next_action == actions.len() {
+                break;
+            }
+        }
+        observed
+    });
+    (url, server)
+}
+fn effective_generation_reply(operation: &str) -> Value {
+    if operation == "research" {
+        json!({"synthesis":"Tradition and rural notes preserve unresolved evidence. [Source 1]","page_blocks":[],"contradictions_and_evolution":[],"open_questions":[]})
+    } else {
+        json!({"summary":"Editorial evidence plan","phases":["Review"],"open_questions":[],"project_name":"Effective request QA","project_purpose":"Preserve evidence","page_title":"Editorial evidence plan","page_content":"# Editorial evidence plan\n\nReview the saved evidence and preserve unresolved questions."})
+    }
+}
+fn effective_generation_template(
+    engine: &Engine,
+    operation: &str,
+) -> sthira_core::SynthesisTemplate {
+    engine
+        .create_synthesis_template(&sthira_core::SynthesisTemplateDraft {
+            id: None,
+            name: format!("Effective {operation} template"),
+            target_mode: operation.into(),
+            description: String::new(),
+            template_skeleton_md: "# {{title}}\n\n## Evidence\n\n## Sources\n".into(),
+            guidance: "Preserve uncertainty.".into(),
+            expected_version: None,
+        })
+        .unwrap()
+}
+fn synthesis_request_count(requests: &[Value]) -> usize {
+    requests
+        .iter()
+        .filter(|r| !r["response_format"]["json_schema"]["schema"]["oneOf"].is_array())
+        .count()
+}
+
+#[tokio::test]
+async fn effective_generation_reuses_none_and_same_explicit_template_preserving_raw_actions() {
+    for operation in ["research", "plan"] {
+        let temp = tempfile::tempdir().unwrap();
+        let engine = open(temp.path());
+        let project = engine.create_project("Effective request QA", None).unwrap();
+        let source = engine
+            .create_and_save_artifact(
+                ArtifactType::Note,
+                Authorship::User,
+                Some("Tradition rural evidence"),
+                "Tradition and rural notes preserve unresolved evidence.",
+                None,
+                Some(&project.id),
+            )
+            .unwrap()
+            .artifact;
+        let mirror =
+            std::fs::read(engine.vault_dir().join(source.file_path.as_ref().unwrap())).unwrap();
+        let template = effective_generation_template(&engine, operation);
+        let first = if operation == "research" {
+            json!({"type":"propose_research","query":"tradition","use_web":false,"template_id":null})
+        } else {
+            json!({"type":"propose_plan","goal":"Review tradition evidence","source_artifact_id":source.id,"template_id":null})
+        };
+        let mut second = first.clone();
+        second["template_id"] = json!(template.id);
+        let mut actions = Vec::new();
+        if operation == "plan" {
+            actions.push(json!({"type":"read_page","artifact_id":source.id}));
+        }
+        actions.extend([first.clone(),second.clone(),json!({"type":"finish","summary":"A generated draft awaits owner review.","handoff":"Review the frozen draft."})]);
+        let (url, server) =
+            effective_generation_fixture(actions, effective_generation_reply(operation), |_| {})
+                .await;
+        configure(&engine, &url, &["agent", operation], true);
+        let mut request = goal(
+            Some(&project.id),
+            if operation == "research" {
+                Some(&template.id)
+            } else {
+                None
+            },
+            false,
+        );
+        if operation == "plan" {
+            request.plan_template_mode = Some("explicit".into());
+            request.plan_template_id = Some(template.id.clone());
+        }
+        let run = engine.create_agent_run(request).unwrap();
+        let reviewed = engine
+            .execute_agent_run(&run.id, &CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(
+            reviewed.status, "review",
+            "{operation}: {:?}",
+            reviewed.error
+        );
+        let requests = server.await.unwrap();
+        assert_eq!(
+            synthesis_request_count(&requests),
+            1,
+            "Same effective {operation} request must not generate twice"
+        );
+        let generated: Vec<_> = reviewed
+            .steps
+            .iter()
+            .filter(|s| {
+                matches!(
+                    s.action,
+                    AgentAction::ProposeResearch { .. } | AgentAction::ProposePlan { .. }
+                )
+            })
+            .collect();
+        assert_eq!(generated.len(), 2);
+        assert_eq!(serde_json::to_value(&generated[0].action).unwrap(), first);
+        assert_eq!(serde_json::to_value(&generated[1].action).unwrap(), second);
+        assert_eq!(generated[0].state, "pending");
+        assert_eq!(generated[1].state, "done");
+        assert_eq!(generated[1].result["reused"], true);
+        assert_eq!(generated[1].result["reused_from_step_id"], generated[0].id);
+        let frozen = generated[0].result["packet"].clone();
+        assert_eq!(frozen["template"], json!(template.snapshot()));
+        assert_eq!(
+            reviewed
+                .steps
+                .iter()
+                .filter(|s| s.state == "pending")
+                .count(),
+            1
+        );
+        assert_eq!(reviewed.allow_web, false);
+        assert_eq!(count(&engine, "artifacts"), 1);
+        assert_eq!(count(&engine, "synthesis_template_runs"), 0);
+        let id = run.id.clone();
+        let step_id = generated[0].id.clone();
+        drop(engine);
+        let engine = open(temp.path());
+        assert_eq!(
+            engine
+                .agent_run(&id)
+                .unwrap()
+                .steps
+                .iter()
+                .find(|s| s.id == step_id)
+                .unwrap()
+                .result["packet"],
+            frozen
+        );
+        assert_eq!(
+            engine.get_artifact(&source.id).unwrap().content_md,
+            source.content_md
+        );
+        assert_eq!(
+            std::fs::read(engine.vault_dir().join(source.file_path.as_ref().unwrap())).unwrap(),
+            mirror
+        );
+    }
+}
+
+#[tokio::test]
+async fn effective_generation_does_not_reuse_changed_snapshot_or_distinct_topic() {
+    for change in ["template", "query", "invalid_packet"] {
+        let temp = tempfile::tempdir().unwrap();
+        let engine = open(temp.path());
+        let project = engine.create_project("Effective request QA", None).unwrap();
+        engine
+            .create_and_save_artifact(
+                ArtifactType::Note,
+                Authorship::User,
+                Some("Tradition rural evidence"),
+                "Tradition and rural notes preserve unresolved evidence.",
+                None,
+                Some(&project.id),
+            )
+            .unwrap();
+        let template = effective_generation_template(&engine, "research");
+        let first = json!({"type":"propose_research","query":"tradition","use_web":false,"template_id":null});
+        let mut second = first.clone();
+        if change == "query" {
+            second["query"] = json!("rural");
+        }
+        let worker = engine.clone();
+        let original = template.clone();
+        let (url,server)=effective_generation_fixture(vec![first,second,json!({"type":"finish","summary":"Distinct prepared drafts await review.","handoff":"Compare the frozen drafts."})],effective_generation_reply("research"),move|index|{
+            if index!=1{return;}
+            if change=="template" {
+                worker.update_synthesis_template(&sthira_core::SynthesisTemplateDraft{id:Some(original.id.clone()),name:original.name.clone(),target_mode:"research".into(),description:original.description.clone(),template_skeleton_md:"# {{title}}\n\n## Revised evidence\n\n## Sources\n".into(),guidance:"Record newer template uncertainty.".into(),expected_version:Some(original.version)}).unwrap();
+            }else if change=="invalid_packet" {
+                worker.db().writer().execute("UPDATE agent_steps SET result_json=json_set(result_json,'$.packet.content_md','') WHERE state='pending'",[]).unwrap();
+            }
+        }).await;
+        configure(&engine, &url, &["agent", "research"], true);
+        let run = engine
+            .create_agent_run(goal(Some(&project.id), Some(&template.id), false))
+            .unwrap();
+        let reviewed = engine
+            .execute_agent_run(&run.id, &CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(reviewed.status, "review", "{change}: {:?}", reviewed.error);
+        let requests = server.await.unwrap();
+        assert_eq!(
+            synthesis_request_count(&requests),
+            2,
+            "A changed {change} must not reuse the old generation"
+        );
+        let packets: Vec<_> = reviewed
+            .steps
+            .iter()
+            .filter_map(|step| step.result.get("packet"))
+            .collect();
+        assert_eq!(packets.len(), 2);
+        assert!(!reviewed
+            .steps
+            .iter()
+            .any(|step| step.result["reused"] == true));
+        if change == "template" {
+            assert_eq!(packets[0]["template"]["version"], 1);
+            assert_eq!(packets[1]["template"]["version"], 2);
+            assert_eq!(packets[0]["template"], json!(template.snapshot()));
+        }
+        if change == "invalid_packet" {
+            assert_eq!(packets[0]["content_md"], "");
+            assert!(!packets[1]["content_md"].as_str().unwrap().is_empty());
+        }
+        assert_eq!(count(&engine, "artifacts"), 1);
+        assert_eq!(count(&engine, "synthesis_template_runs"), 0);
+    }
+}
+
+#[tokio::test]
+async fn effective_generation_plan_uses_the_current_reread_source_basis() {
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    let project = engine.create_project("Effective request QA", None).unwrap();
+    let source = engine
+        .create_and_save_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Tradition evidence"),
+            "Tradition notes preserve unresolved evidence.",
+            None,
+            Some(&project.id),
+        )
+        .unwrap()
+        .artifact;
+    let template = effective_generation_template(&engine, "plan");
+    let read = json!({"type":"read_page","artifact_id":source.id});
+    let proposal = json!({"type":"propose_plan","goal":"Review tradition evidence","source_artifact_id":source.id,"template_id":null});
+    let worker = engine.clone();
+    let source_id = source.id.clone();
+    let project_id = project.id.clone();
+    let (url,server)=effective_generation_fixture(vec![read.clone(),proposal.clone(),read,proposal,json!({"type":"finish","summary":"Two source revisions have distinct prepared plans.","handoff":"Review current source revisions."})],effective_generation_reply("plan"),move|index|{
+        if index==2 {worker.save_artifact(&source_id,sthira_core::SaveArtifactRequest{content_md:"Tradition notes now include a newer owner detail.",title:Some("Updated tradition evidence"),actor:sthira_core::Actor::User,context_project_id:Some(&project_id),authorship:None,is_unfinished_draft:None}).unwrap();}
+    }).await;
+    configure(&engine, &url, &["agent", "plan"], true);
+    let mut request = goal(Some(&project.id), None, false);
+    request.plan_template_mode = Some("explicit".into());
+    request.plan_template_id = Some(template.id.clone());
+    let run = engine.create_agent_run(request).unwrap();
+    let reviewed = engine
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(reviewed.status, "review", "{:?}", reviewed.error);
+    assert_eq!(
+        synthesis_request_count(&server.await.unwrap()),
+        2,
+        "An explicitly reread newer source requires a new plan packet"
+    );
+    let packets: Vec<_> = reviewed
+        .steps
+        .iter()
+        .filter_map(|step| step.result.get("packet"))
+        .collect();
+    assert_eq!(packets.len(), 2);
+    assert_eq!(packets[0]["source"]["version"], source.version);
+    assert_eq!(packets[1]["source"]["version"], source.version + 1);
+    assert_ne!(
+        packets[0]["source"]["content_hash"],
+        packets[1]["source"]["content_hash"]
+    );
+    assert_eq!(packets[0]["source"]["title"], json!(source.title));
+    assert_eq!(packets[1]["source"]["title"], "Updated tradition evidence");
+    assert_eq!(count(&engine, "artifacts"), 1);
+    assert_eq!(count(&engine, "synthesis_template_runs"), 0);
+}
+
+#[tokio::test]
+async fn effective_generation_reuse_cannot_bypass_new_template_grant_or_source_checks() {
+    for refusal in ["template", "web_grant", "plan_stale", "plan_scope"] {
+        let operation = if refusal.starts_with("plan_") {
+            "plan"
+        } else {
+            "research"
+        };
+        let temp = tempfile::tempdir().unwrap();
+        let engine = open(temp.path());
+        let project = engine.create_project("Effective request QA", None).unwrap();
+        let source = engine
+            .create_and_save_artifact(
+                ArtifactType::Note,
+                Authorship::User,
+                Some("Tradition evidence"),
+                "Tradition notes preserve unresolved evidence.",
+                None,
+                Some(&project.id),
+            )
+            .unwrap()
+            .artifact;
+        let template = effective_generation_template(&engine, operation);
+        let first = if operation == "research" {
+            json!({"type":"propose_research","query":"tradition","use_web":false,"template_id":null})
+        } else {
+            json!({"type":"propose_plan","goal":"Review tradition evidence","source_artifact_id":source.id,"template_id":null})
+        };
+        let mut second = first.clone();
+        if refusal == "template" {
+            second["template_id"] = json!("not-the-owner-selected-template");
+        }
+        if refusal == "web_grant" {
+            second["use_web"] = json!(true);
+        }
+        let mut actions = Vec::new();
+        if operation == "plan" {
+            actions.push(json!({"type":"read_page","artifact_id":source.id}));
+        }
+        actions.extend([first, second]);
+        let worker = engine.clone();
+        let source_id = source.id.clone();
+        let project_id = project.id.clone();
+        let (url, server) = effective_generation_fixture(
+            actions,
+            effective_generation_reply(operation),
+            move |index| {
+                if index != 2 {
+                    return;
+                }
+                if refusal == "plan_stale" {
+                    worker
+                        .save_artifact(
+                            &source_id,
+                            sthira_core::SaveArtifactRequest {
+                                content_md: "The owner saved a newer tradition finding.",
+                                title: Some("Tradition evidence"),
+                                actor: sthira_core::Actor::User,
+                                context_project_id: Some(&project_id),
+                                authorship: None,
+                                is_unfinished_draft: None,
+                            },
+                        )
+                        .unwrap();
+                }
+                if refusal == "plan_scope" {
+                    worker.detach_artifact(&project_id, &source_id).unwrap();
+                }
+            },
+        )
+        .await;
+        configure(&engine, &url, &["agent", operation], true);
+        let mut request = goal(
+            Some(&project.id),
+            if operation == "research" {
+                Some(&template.id)
+            } else {
+                None
+            },
+            false,
+        );
+        if operation == "plan" {
+            request.plan_template_mode = Some("explicit".into());
+            request.plan_template_id = Some(template.id.clone());
+        }
+        let run = engine.create_agent_run(request).unwrap();
+        let failed = engine
+            .execute_agent_run(&run.id, &CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(failed.status, "failed", "{refusal}: {:?}", failed.error);
+        let error = failed.error.as_deref().unwrap();
+        assert!(
+            error.contains(match refusal {
+                "template" => "replace",
+                "web_grant" => "not allowed",
+                "plan_stale" => "changed",
+                _ => "scope",
+            }),
+            "{refusal}: {error}"
+        );
+        assert_eq!(
+            synthesis_request_count(&server.await.unwrap()),
+            1,
+            "A refused effective request cannot dispatch another synthesis"
+        );
+        assert_eq!(
+            failed
+                .steps
+                .iter()
+                .filter(|step| step.state == "pending")
+                .count(),
+            1
+        );
+        assert!(!failed
+            .steps
+            .iter()
+            .any(|step| step.result["reused"] == true));
+        assert_eq!(count(&engine, "artifacts"), 1);
+        assert_eq!(count(&engine, "synthesis_template_runs"), 0);
     }
 }

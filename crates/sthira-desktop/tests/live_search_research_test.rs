@@ -207,20 +207,63 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
             && url.username().is_empty()
             && url.password().is_none()
             && url.query().is_none()
+            && url.fragment().is_none()
+            && matches!(url.scheme(), "http" | "https")
     );
-    let metadata: Value = reqwest::Client::new()
-        .post(format!("{}/api/show", endpoint.trim_end_matches('/')))
-        .json(&json!({"model":model}))
+    let protocol = std::env::var("STHIRA_LIVE_PROTOCOL").unwrap_or_else(|_| "ollama".into());
+    assert!(matches!(protocol.as_str(), "ollama" | "openai_compatible"));
+    let provider_name = if protocol == "ollama" {
+        "Isolated Ollama QA"
+    } else {
+        "Isolated Rapid MLX QA"
+    };
+    // Only an explicitly supplied QA token file is read; never owner Settings or keyring.
+    let key = std::env::var_os("STHIRA_LIVE_API_KEY_FILE").map(|path| {
+        let path = PathBuf::from(path);
+        assert!(path.is_absolute());
+        let metadata = std::fs::symlink_metadata(&path).expect("Cannot inspect QA token file");
+        assert!(metadata.is_file() && metadata.len() <= 8192);
+        let value = std::fs::read_to_string(path).expect("Cannot read QA token file");
+        let value = value.trim().to_owned();
+        assert!(!value.is_empty() && value.bytes().all(|c| (b'!'..=b'~').contains(&c)));
+        value
+    });
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    let mut discovery = if protocol == "ollama" {
+        client
+            .post(sthira_core::llm::endpoints::ollama_api_url(
+                &endpoint, "show",
+            ))
+            .json(&json!({"model":model}))
+    } else {
+        client.get(format!("{}/models", endpoint.trim_end_matches('/')))
+    }
+    .timeout(std::time::Duration::from_secs(10));
+    if let Some(key) = &key {
+        discovery = discovery.bearer_auth(key);
+    }
+    let metadata: Value = discovery
         .send()
         .await
-        .unwrap()
+        .expect("QA model discovery failed")
         .error_for_status()
-        .unwrap()
+        .expect("QA model discovery refused the request")
         .json()
         .await
-        .unwrap();
+        .expect("QA model discovery returned invalid JSON");
+    if protocol == "openai_compatible" {
+        assert!(
+            metadata["data"]
+                .as_array()
+                .is_some_and(|models| models.iter().any(|entry| entry["id"] == model)),
+            "Requested model must already be present in Rapid MLX"
+        );
+    }
     save(&root.join("model-metadata.json"), &metadata);
-    let mut report = json!({"model_identifier":model,"model_endpoint":endpoint,"question":QUESTION,"layer":"live model+live Keenable+engine/SQLite/filesystem; not native GUI","cases":[]});
+    let mut report = json!({"model_identifier":model,"model_endpoint":endpoint,"model_protocol":protocol,"question":QUESTION,"layer":"live model+live Keenable+engine/SQLite/filesystem; not native GUI","cases":[]});
     let selected = std::env::var("STHIRA_LIVE_CASES").ok();
     let requested: Vec<&str> = selected
         .as_deref()
@@ -244,10 +287,10 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
         let engine = open(&vault);
         let provider = ProviderEntry {
             id: "qa-local".into(),
-            display_name: "Isolated Ollama QA".into(),
-            provider_type: "ollama".into(),
+            display_name: provider_name.into(),
+            provider_type: protocol.clone(),
             base_url: endpoint.clone(),
-            has_api_key: false,
+            has_api_key: key.is_some(),
             is_enabled: true,
             models: vec![ProviderModelEntry {
                 id: "qa-local:model".into(),
@@ -262,7 +305,7 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
             }],
         };
         engine
-            .save_provider_with_credentials(&provider, None)
+            .save_provider_with_credentials(&provider, key.as_deref())
             .unwrap();
         for workflow in ["research", "agent"] {
             sthira_desktop::workflow_settings::save_workflow_setting(
@@ -391,7 +434,7 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
                             assert_eq!(receipt["model"]["id"], "qa-local:model");
                             assert_eq!(receipt["model"]["name"], model);
                             assert_eq!(receipt["model"]["provider_id"], "qa-local");
-                            assert_eq!(receipt["model"]["provider_name"], "Isolated Ollama QA");
+                            assert_eq!(receipt["model"]["provider_name"], provider_name);
                             assert_eq!(receipt["template_mode"], "explicit");
                             let expected = serde_json::to_value(&research).unwrap();
                             for field in [
@@ -401,6 +444,8 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
                                 "search_diagnostics",
                                 "sources",
                                 "findings",
+                                "evidence_gaps",
+                                "open_questions",
                                 "template_snapshot",
                             ] {
                                 assert_eq!(
@@ -498,6 +543,39 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
             {
                 errors.push("Agent must leave exactly the requested one pending proposal".into());
             }
+            // A rejected Finish is retained in activity too. Review acceptance needs
+            // exactly one successful Finish and the separately attributed host handoff.
+            let finishes: Vec<_> = completed
+                .steps
+                .iter()
+                .filter(|step| {
+                    step.state == "done" && matches!(step.action, AgentAction::Finish { .. })
+                })
+                .collect();
+            if finishes.len() != 1 {
+                errors.push("Generated Research must have exactly one successful Finish".into());
+            }
+            let frozen_finish = finishes.first().map(|step| {
+                if step.result["finished"] != true
+                    || step.result["handoff_origin"] != "host_review_guidance"
+                {
+                    errors.push("Generated Finish lacks attributed host review guidance".into());
+                }
+                if let AgentAction::Finish { summary, .. } = &step.action {
+                    if completed.summary.as_deref() != Some(summary.as_str()) {
+                        errors
+                            .push("Saved Agent summary differs from its raw Finish action".into());
+                    }
+                }
+                if completed
+                    .handoff
+                    .as_deref()
+                    .is_none_or(|handoff| handoff.trim().is_empty())
+                {
+                    errors.push("Generated Research lacks a durable review handoff".into());
+                }
+                (step.id.clone(), serde_json::to_value(step).unwrap())
+            });
             let pending = completed.steps.iter().find(|s| {
                 s.state == "pending" && matches!(s.action, AgentAction::ProposeResearch { .. })
             });
@@ -579,6 +657,15 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
                         }
                     }
                     let reviewed = engine.review_agent_step(&run.id, &step_id, apply).unwrap();
+                    assert_eq!(reviewed.summary, completed.summary);
+                    assert_eq!(reviewed.handoff, completed.handoff);
+                    let (finish_id, finish_before) = frozen_finish.as_ref().unwrap();
+                    let finish = reviewed
+                        .steps
+                        .iter()
+                        .find(|step| &step.id == finish_id)
+                        .unwrap();
+                    assert_eq!(serde_json::to_value(finish).unwrap(), *finish_before);
                     let reviewed_step = reviewed.steps.iter().find(|s| s.id == step_id).unwrap();
                     assert_eq!(reviewed_step.result["packet"], packet_before);
                     assert_eq!(count(&engine, "artifacts"), before_count + i64::from(apply));
@@ -618,6 +705,14 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
                     drop(engine);
                     let reopened = open(&vault);
                     let receipt = reopened.agent_run(&run.id).unwrap();
+                    assert_eq!(receipt.summary, completed.summary);
+                    assert_eq!(receipt.handoff, completed.handoff);
+                    let finish = receipt
+                        .steps
+                        .iter()
+                        .find(|step| &step.id == finish_id)
+                        .unwrap();
+                    assert_eq!(serde_json::to_value(finish).unwrap(), *finish_before);
                     let step = receipt.steps.iter().find(|s| s.id == step_id).unwrap();
                     assert_eq!(step.result["packet"], packet_before);
                     assert_eq!(step.state, if apply { "applied" } else { "dismissed" });
