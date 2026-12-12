@@ -19,9 +19,16 @@ const MIN_EXTRACTION_BUDGET: Duration = Duration::from_secs(5);
 const RESEARCH_WORKFLOW_BUDGET: Duration =
     crate::llm::lifecycle::RequestPolicy::standard().generation_budget;
 
-fn extraction_budget(budget: Option<Duration>, sources: usize) -> Duration {
-    let total = budget.unwrap_or(RESEARCH_WORKFLOW_BUDGET);
-    let available = total.saturating_sub(SYNTHESIS_RESERVE);
+fn research_deadline(budget: Option<Duration>) -> tokio::time::Instant {
+    tokio::time::Instant::now() + budget.unwrap_or(RESEARCH_WORKFLOW_BUDGET)
+}
+
+fn remaining_research_budget(deadline: tokio::time::Instant) -> Duration {
+    deadline.saturating_duration_since(tokio::time::Instant::now())
+}
+
+fn extraction_budget(remaining: Duration, sources: usize) -> Duration {
+    let available = remaining.saturating_sub(SYNTHESIS_RESERVE);
     let per_source = available / u32::try_from(sources.max(1)).unwrap_or(u32::MAX);
     per_source.min(QUOTE_EXTRACTION_TIMEOUT)
 }
@@ -478,6 +485,7 @@ pub async fn execute_multi_query_research_with_snapshot(
     cancellation: Option<&CancellationToken>,
     budget: Option<Duration>,
 ) -> Result<WebResearchResult, CoreError> {
+    let deadline = research_deadline(budget);
     execute_multi_query_research_with_diagnostics(
         engine,
         inquiry,
@@ -488,7 +496,7 @@ pub async fn execute_multi_query_research_with_snapshot(
         template_snapshot,
         on_stage,
         cancellation,
-        budget,
+        deadline,
         &mut SearchDiagnostics::default(),
     )
     .await
@@ -505,7 +513,7 @@ async fn execute_multi_query_research_with_diagnostics(
     template_snapshot: Option<&SynthesisTemplateSnapshot>,
     on_stage: Option<&(dyn Fn(ResearchStage) + Send + Sync)>,
     cancellation: Option<&CancellationToken>,
-    budget: Option<Duration>,
+    deadline: tokio::time::Instant,
     diagnostics: &mut SearchDiagnostics,
 ) -> Result<WebResearchResult, CoreError> {
     let now_ms = engine.clock().now_ms();
@@ -513,6 +521,12 @@ async fn execute_multi_query_research_with_diagnostics(
         if cancellation.is_some_and(CancellationToken::is_cancelled) {
             return Err(CoreError::Request(
                 crate::llm::lifecycle::RequestErrorKind::Cancelled,
+            ));
+        }
+        if remaining_research_budget(deadline).is_zero() {
+            return Err(CoreError::Model(
+                "The research deadline expired before generation finished. No generated report was saved."
+                    .into(),
             ));
         }
         Ok(())
@@ -771,7 +785,7 @@ async fn execute_multi_query_research_with_diagnostics(
     let mut extraction_warnings: Vec<String> = Vec::new();
     let mut extraction_affected_sources = 0usize;
 
-    for doc in &documents {
+    for (source_index, doc) in documents.iter().enumerate() {
         check_cancelled()?;
         let content_hash = vault::compute_content_hash(&doc.content_md);
         let domain = extract_domain_from_url(&doc.url);
@@ -801,7 +815,10 @@ async fn execute_multi_query_research_with_diagnostics(
 
         let mut extracted_for_doc = false;
         let mut extraction_problem: Option<String> = None;
-        let source_extraction_budget = extraction_budget(budget, documents.len());
+        let source_extraction_budget = extraction_budget(
+            remaining_research_budget(deadline),
+            documents.len() - source_index,
+        );
         if source_extraction_budget < MIN_EXTRACTION_BUDGET {
             extraction_problem = Some(format!(
                 "{}: skipped model extraction to preserve synthesis time",
@@ -986,7 +1003,7 @@ async fn execute_multi_query_research_with_diagnostics(
         template_skeleton.as_deref(),
         template_guidance.as_deref(),
         &evidence_gaps,
-        budget,
+        deadline,
     )
     .await?;
 
@@ -1175,7 +1192,7 @@ async fn synthesize_with_temporal_grounding(
     template_skeleton: Option<&str>,
     template_guidance: Option<&str>,
     evidence_gaps: &[String],
-    budget: Option<Duration>,
+    deadline: tokio::time::Instant,
 ) -> Result<ResearchSynthesisOutput, CoreError> {
     let mut context = String::new();
     for (i, doc) in documents.iter().enumerate() {
@@ -1250,21 +1267,19 @@ async fn synthesize_with_temporal_grounding(
     let schema = schemars::schema_for!(ResearchSynthesisOutput);
     let schema_val = serde_json::to_value(&schema).unwrap_or_default();
     let policy = crate::llm::lifecycle::RequestPolicy::standard();
-    let synthesis_timeout = budget
-        .map(|total| {
-            total
-                .saturating_sub(Duration::from_secs(2))
-                .min(policy.workflow_deadline)
-        })
-        .unwrap_or(policy.workflow_deadline);
+    let synthesis_deadline = deadline
+        .checked_sub(Duration::from_secs(2))
+        .unwrap_or(deadline)
+        .min(tokio::time::Instant::now() + policy.workflow_deadline);
+    let synthesis_timeout = remaining_research_budget(synthesis_deadline);
     if synthesis_timeout < Duration::from_secs(2) {
         return Err(CoreError::Model(
             "The research deadline expired before synthesis. No generated report was saved.".into(),
         ));
     }
 
-    match tokio::time::timeout(
-        synthesis_timeout,
+    match tokio::time::timeout_at(
+        synthesis_deadline,
         engine
             .model()
             .generate_json(&schema_val, &system_prompt, &user_prompt),
@@ -2082,7 +2097,7 @@ async fn execute_local_vault_research(
     template_snapshot: Option<&SynthesisTemplateSnapshot>,
     stages: &mut Vec<ResearchStage>,
     on_stage: Option<&(dyn Fn(ResearchStage) + Send + Sync)>,
-    budget: Option<Duration>,
+    deadline: tokio::time::Instant,
 ) -> Result<WebResearchResult, CoreError> {
     let retrieved = if engine.retrieval_enabled() {
         Some(
@@ -2242,7 +2257,7 @@ async fn execute_local_vault_research(
         template_skeleton.as_deref(),
         template_snapshot.map(|snapshot| snapshot.guidance.as_str()),
         &evidence_gaps,
-        budget,
+        deadline,
     )
     .await?;
     if let Some(retrieved) = &retrieved {
@@ -2476,6 +2491,7 @@ async fn execute_research_with_owner_request(
     options: ResearchRunOptions<'_>,
     owner_request: Option<&str>,
 ) -> Result<WebResearchResult, CoreError> {
+    let deadline = research_deadline(options.budget);
     let mode = options.mode;
     let search_provider = options.search_provider;
     let provider_label = options.provider_label;
@@ -2487,7 +2503,6 @@ async fn execute_research_with_owner_request(
     let scope_project_id = options.scope_project_id;
     let on_stage = options.on_stage;
     let cancellation = options.cancellation;
-    let budget = options.budget;
 
     let template_snapshot = match explicit_template_snapshot {
         Some(snapshot) => Some(snapshot),
@@ -2573,7 +2588,7 @@ async fn execute_research_with_owner_request(
             template_snapshot.as_ref(),
             &mut stages,
             on_stage,
-            budget,
+            deadline,
         )
         .await?;
         res.search_status = "unsupported_model".to_string();
@@ -2620,7 +2635,7 @@ async fn execute_research_with_owner_request(
             template_snapshot.as_ref(),
             &mut stages,
             on_stage,
-            budget,
+            deadline,
         )
         .await?;
         if mode != WebSearchMode::LocalVaultOnly {
@@ -2640,7 +2655,7 @@ async fn execute_research_with_owner_request(
             template_snapshot.as_ref(),
             &mut stages,
             on_stage,
-            budget,
+            deadline,
         )
         .await;
     }
@@ -2674,7 +2689,7 @@ async fn execute_research_with_owner_request(
         template_snapshot.as_ref(),
         Some(&labelled),
         cancellation,
-        budget,
+        deadline,
         &mut search_diagnostics,
     )
     .await;
@@ -2777,7 +2792,7 @@ async fn execute_research_with_owner_request(
                 template_snapshot.as_ref(),
                 &mut stages,
                 on_stage,
-                budget,
+                deadline,
             )
             .await?;
             vault_res.search_status = "web_search_failed".to_string();
@@ -2826,7 +2841,7 @@ async fn execute_research_with_owner_request(
                 template_snapshot.as_ref(),
                 &mut stages,
                 on_stage,
-                budget,
+                deadline,
             )
             .await?;
             vault_res.search_status = "web_search_failed".to_string();
@@ -4771,7 +4786,7 @@ mod query_fallback_tests {
             None,
             None,
             None,
-            None,
+            research_deadline(None),
             &mut diagnostics,
         )
         .await;

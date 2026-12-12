@@ -1,4 +1,4 @@
-//! Direct desktop Research deadline with controlled loopback HTTP and a paused clock.
+//! Direct desktop Research shared synthesis deadline with loopback HTTP and a paused clock.
 //! No live model/provider, owner vault, or shortened production deadline is used.
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -51,7 +51,7 @@ impl Drop for AbortTask {
 }
 
 #[tokio::test]
-async fn direct_research_counts_planning_time_in_its_overall_deadline_and_keeps_the_draft() {
+async fn direct_research_counts_planning_time_in_synthesis_deadline_and_keeps_the_draft() {
     let model_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let model_url = format!("http://{}/v1", model_listener.local_addr().unwrap());
     let planning_received = Arc::new(Notify::new());
@@ -77,8 +77,9 @@ async fn direct_research_counts_planning_time_in_its_overall_deadline_and_keeps_
                 json!({"title":"Controlled watering evidence"})
             } else if text.contains("contradictions_and_evolution") {
                 synthesis.notify_one();
-                // Hold this request past the overall deadline. Its own 300-second
-                // inference limit starts only after the 40 seconds spent planning.
+                // Hold this request beyond the shared synthesis allowance. The
+                // 40 seconds spent planning and two-second finalization buffer
+                // must be deducted before this request starts.
                 std::future::pending::<()>().await;
                 unreachable!()
             } else {
@@ -212,13 +213,13 @@ async fn direct_research_counts_planning_time_in_its_overall_deadline_and_keeps_
         outcome = &mut model_task.0 => panic!("Controlled provider ended before synthesis: {outcome:?}"),
         outcome = &mut worker => panic!("Research ended before the controlled synthesis request: {outcome:?}"),
     }
-    tokio::time::advance(std::time::Duration::from_secs(264)).await;
+    tokio::time::advance(std::time::Duration::from_secs(262)).await;
     for _ in 0..20 {
         tokio::task::yield_now().await;
     }
     assert!(
         !worker.is_finished(),
-        "The overall deadline must not fire before 305 seconds"
+        "Shared synthesis time must remain available before elapsed 303 seconds"
     );
     // Cross the timer boundary rather than sampling its exact millisecond tick.
     tokio::time::advance(std::time::Duration::from_secs(2)).await;
@@ -227,11 +228,12 @@ async fn direct_research_counts_planning_time_in_its_overall_deadline_and_keeps_
     }
     assert!(
         worker.is_finished(),
-        "The 40 seconds spent planning must count toward the 305-second workflow limit"
+        "Planning must count toward synthesis time, retaining the two-second completion buffer"
     );
     let error = (&mut worker).await.unwrap().unwrap_err();
     assert!(
-        error.contains("Research workflow") && error.contains("305") && error.contains("unchanged"),
+        error.contains("timed out during synthesis")
+            && error.contains("Retrieved evidence was not replaced with template text"),
         "{error}"
     );
     let current = engine.get_artifact(&original.id).unwrap();

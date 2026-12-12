@@ -1725,6 +1725,149 @@ async fn five_minute_agent_research_accepts_a_240_second_synthesis_without_publi
 }
 
 #[tokio::test]
+async fn agent_research_reserves_synthesis_from_the_parent_runs_remaining_time() {
+    use tokio::sync::{mpsc, Notify};
+
+    let action_release = Arc::new(Notify::new());
+    let planning_release = Arc::new(Notify::new());
+    let synthesis_release = Arc::new(Notify::new());
+    let (events, mut received) = mpsc::unbounded_channel();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}/v1", listener.local_addr().unwrap());
+    let action = action_release.clone();
+    let planning = planning_release.clone();
+    let synthesis = synthesis_release.clone();
+    let mut model_server = tokio::spawn(async move {
+        let actions = Arc::new(AtomicUsize::new(0));
+        let mut handlers = tokio::task::JoinSet::new();
+        loop {
+            tokio::select! {
+                connection = listener.accept() => {
+                    let (mut socket, _) = connection.unwrap();
+                    let action = action.clone();
+                    let planning = planning.clone();
+                    let synthesis = synthesis.clone();
+                    let events = events.clone();
+                    let actions = actions.clone();
+                    handlers.spawn(async move {
+                        let input = request(&mut socket).await;
+                        let text = input.to_string();
+                        let response = if text.contains("Generate 2-3 search queries") {
+                            events.send("planning").unwrap();
+                            planning.notified().await;
+                            json!({"queries":["garden watering"]})
+                        } else if text.contains("exact_quote") {
+                            events.send("extraction").unwrap();
+                            std::future::pending::<Value>().await
+                        } else if text.contains("Summarize the following research goal") {
+                            json!({"title":"Garden watering evidence"})
+                        } else if text.contains("contradictions_and_evolution") {
+                            events.send("synthesis").unwrap();
+                            synthesis.notified().await;
+                            json!({"synthesis":"The garden records a seasonal watering schedule. [Source 1]","contradictions_and_evolution":[],"open_questions":[]})
+                        } else if actions.fetch_add(1, Ordering::SeqCst) == 0 {
+                            events.send("action").unwrap();
+                            action.notified().await;
+                            json!({"type":"propose_research","query":"garden watering","use_web":true,"template_id":null})
+                        } else {
+                            json!({"type":"finish","summary":"A source-backed garden draft awaits review.","handoff":"Review the proposed draft and its evidence limits."})
+                        };
+                        let body = json!({"choices":[{"message":{"content":response.to_string()}}]}).to_string();
+                        let _ = socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await;
+                    });
+                },
+                result = handlers.join_next(), if !handlers.is_empty() => {
+                    result.unwrap().unwrap();
+                },
+            }
+        }
+    });
+    let search_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let search_endpoint = format!("http://{}", search_listener.local_addr().unwrap());
+    let search_server = tokio::spawn(async move {
+        let (mut socket, _) = search_listener.accept().await.unwrap();
+        let mut bytes = [0; 8192];
+        assert!(socket.read(&mut bytes).await.unwrap() > 0);
+        let body = json!({"results":[{"url":"https://garden.example.test/parent-budget","title":"Garden watering","content":"The garden records a seasonal watering schedule."}]}).to_string();
+        socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await.unwrap();
+    });
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    configure(&engine, &endpoint, &["agent", "research"], false);
+    engine.db().writer().execute("INSERT INTO search_providers(id,display_name,provider_type,endpoint_url,is_enabled,is_default,created_at) VALUES('parent-budget','Parent budget search','searxng',?1,1,1,0)",[search_endpoint]).unwrap();
+    search_repo::save_cached_web_document(
+        &engine.db().writer(),
+        &ScrapedWebDocument {
+            url: "https://garden.example.test/parent-budget".into(),
+            title: "Garden watering".into(),
+            content_md: "The garden records a seasonal watering schedule.".into(),
+            published_date: None,
+            fetched_at: None,
+            from_cache: false,
+        },
+        engine.clock().now_ms(),
+    )
+    .unwrap();
+    let run = engine.create_agent_run(goal(None, None, true)).unwrap();
+    let worker_engine = engine.clone();
+    let run_id = run.id.clone();
+    let mut worker = tokio::spawn(async move {
+        worker_engine
+            .execute_agent_run(&run_id, &CancellationToken::new())
+            .await
+    });
+    macro_rules! next_event {
+        () => {
+            tokio::select! {
+                event = received.recv() => event.expect("Provider event channel closed"),
+                result = &mut model_server => panic!("Controlled model ended: {result:?}"),
+                result = &mut worker => panic!("Agent ended before the next model phase: {result:?}"),
+            }
+        };
+    }
+    assert_eq!(next_event!(), "action");
+    tokio::time::pause();
+    // Loopback I/O must not auto-advance the virtual clock between explicit steps.
+    let clock_guard = tokio::spawn(async {
+        loop {
+            tokio::task::yield_now().await;
+        }
+    });
+    tokio::time::advance(std::time::Duration::from_secs(270)).await;
+    action_release.notify_one();
+    assert_eq!(next_event!(), "planning");
+    tokio::time::advance(std::time::Duration::from_secs(140)).await;
+    planning_release.notify_one();
+    let phase = next_event!();
+    if phase == "extraction" {
+        // The original fresh 300-second child budget wastes 45 seconds here.
+        tokio::time::advance(std::time::Duration::from_secs(46)).await;
+        assert_eq!(next_event!(), "synthesis");
+    } else {
+        assert_eq!(phase, "synthesis");
+    }
+    tokio::time::advance(std::time::Duration::from_secs(60)).await;
+    synthesis_release.notify_one();
+    let finished = tokio::select! {
+        result = &mut worker => result.unwrap().unwrap(),
+        result = &mut model_server => panic!("Controlled model ended: {result:?}"),
+    };
+    clock_guard.abort();
+    model_server.abort();
+    search_server.await.unwrap();
+    assert_eq!(finished.status, "review", "{:?}", finished.error);
+    let pending = finished
+        .steps
+        .iter()
+        .filter(|step| step.state == "pending")
+        .collect::<Vec<_>>();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].result["packet"]["operation"], "research");
+    assert_eq!(count(&engine, "artifacts"), 0);
+    assert_eq!(count(&engine, "synthesis_template_runs"), 0);
+}
+
+#[tokio::test]
 async fn five_minute_agent_plan_accepts_a_240_second_synthesis_without_publishing() {
     five_minute_agent_case("plan", false).await;
 }

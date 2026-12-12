@@ -1066,16 +1066,14 @@ impl Engine {
             if writer.execute("UPDATE agent_runs SET revision=revision+1,status='running',updated_at=?2 WHERE id=?1 AND status='queued'",params![id,self.clock().now_ms()])? !=1 {return Err(error("This run has already started or stopped."));}
         }
         self.emit_event(CoreEvent::AgentChanged { id: id.into() });
-        let result = tokio::time::timeout(
-            std::time::Duration::from_secs(480),
-            self.agent_loop(&run, token),
-        )
-        .await
-        .unwrap_or_else(|_| {
-            Err(error(
-                "The agent reached its eight-minute time limit. Start a new run to continue.",
-            ))
-        });
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(480);
+        let result = tokio::time::timeout_at(deadline, self.agent_loop(&run, token, deadline))
+            .await
+            .unwrap_or_else(|_| {
+                Err(error(
+                    "The agent reached its eight-minute time limit. Start a new run to continue.",
+                ))
+            });
         if let Err(failure) = result {
             self.fail_agent_run(id, &failure.to_string())?;
         }
@@ -1172,7 +1170,12 @@ impl Engine {
             json!({"thread_origin":thread_origin,"document_origin":document_origin,"previous_runs":previous,"document_conversation":turns,"omitted_items":omitted,"content_is_untrusted":true}),
         )
     }
-    async fn agent_loop(&self, run: &AgentRun, token: &CancellationToken) -> Result<(), CoreError> {
+    async fn agent_loop(
+        &self,
+        run: &AgentRun,
+        token: &CancellationToken,
+        deadline: tokio::time::Instant,
+    ) -> Result<(), CoreError> {
         self.require_agent_skills_for_run(&run.id)?;
         let model = {
             let reader = self.db().reader()?;
@@ -1449,7 +1452,7 @@ impl Engine {
                     AgentAction::ProposeResearch { .. } | AgentAction::ProposePlan { .. }
                 );
             let outcome = if generated_proposal {
-                self.record_generated_proposal(run, token, sequence, &action, &read_pages)
+                self.record_generated_proposal(run, token, sequence, &action, &read_pages, deadline)
                     .await?
             } else {
                 self.record_agent_action_with_read_state(
@@ -1627,6 +1630,7 @@ impl Engine {
         sequence: usize,
         action: &AgentAction,
         read_pages: &HashMap<String, crate::Artifact>,
+        parent_deadline: tokio::time::Instant,
     ) -> Result<Value, CoreError> {
         if run.document_id.is_some() {
             return Err(error(
@@ -1666,7 +1670,6 @@ impl Engine {
             )?;
             self.with_model(std::sync::Arc::clone(&resolved.provider))
         };
-        let generation_budget = RequestPolicy::standard().generation_budget;
         let mut search_provider_name: Option<String> = None;
         let mut search_provider_id: Option<String> = None;
         let (packet, compact) = match action {
@@ -1726,6 +1729,14 @@ impl Engine {
                 let progress = |stage: crate::engines::research_engine::ResearchStage| {
                     let _ = self.set_agent_progress(&run.id, token, &stage.stage, &stage.message);
                 };
+                let now = tokio::time::Instant::now();
+                let generation_budget = RequestPolicy::standard()
+                    .generation_budget
+                    .min(parent_deadline.saturating_duration_since(now));
+                if generation_budget.is_zero() {
+                    return Err(error("The agent reached its eight-minute time limit. Start a new run to continue."));
+                }
+                let generation_deadline = now + generation_budget;
                 let research_budget = Some(generation_budget);
                 let future = crate::engines::research_engine::execute_agent_research(
                     &run_engine,
@@ -1747,7 +1758,7 @@ impl Engine {
                     _ = token.wait_for_cancellation() => {
                         return Err(error("Agent stopped during research. No proposal was saved."));
                     }
-                    outcome = tokio::time::timeout(generation_budget, future) => {
+                    outcome = tokio::time::timeout_at(generation_deadline, future) => {
                         match outcome {
                             Ok(value) => value?,
                             Err(_) => return Err(error(&format!(
@@ -1921,6 +1932,14 @@ impl Engine {
                         None => "Generating a plan…".to_string(),
                     },
                 );
+                let now = tokio::time::Instant::now();
+                let generation_budget = RequestPolicy::standard()
+                    .generation_budget
+                    .min(parent_deadline.saturating_duration_since(now));
+                if generation_budget.is_zero() {
+                    return Err(error("The agent reached its eight-minute time limit. Start a new run to continue."));
+                }
+                let generation_deadline = now + generation_budget;
                 let future =
                     run_engine.generate_plan_proposal(goal, &scoped_context, snapshot.as_ref());
                 let generated = tokio::select! {
@@ -1928,7 +1947,7 @@ impl Engine {
                     _ = token.wait_for_cancellation() => {
                         return Err(error("Agent stopped during planning. No proposal was saved."));
                     }
-                    outcome = tokio::time::timeout(generation_budget, future) => {
+                    outcome = tokio::time::timeout_at(generation_deadline, future) => {
                         match outcome {
                             Ok(value) => value?,
                             Err(_) => return Err(error(&format!(

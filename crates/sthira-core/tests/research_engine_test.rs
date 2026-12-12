@@ -4,8 +4,8 @@ use sthira_core::{
     db::search_repo,
     engines::research_engine::{
         clean_smart_title, execute_multi_query_research_with_snapshot, execute_research,
-        fallback_title_from_query, generate_smart_title, inquiry_keywords, search_local_vault,
-        ResearchStage, WebSearchMode,
+        execute_research_with_options, fallback_title_from_query, generate_smart_title,
+        inquiry_keywords, search_local_vault, ResearchRunOptions, ResearchStage, WebSearchMode,
     },
     llm::models::WebSearchCapability,
     search::{ScrapedWebDocument, SearchError, SearchProvider, SearchResultItem},
@@ -2146,6 +2146,211 @@ async fn slow_extraction_reserves_deadline_time_for_synthesis() {
         .iter()
         .any(|stage| stage.stage == "partial_extraction"));
     assert_eq!(result.documents.len(), 2);
+}
+
+struct SharedDeadlineModel {
+    synthesis_started: Mutex<Vec<tokio::time::Instant>>,
+    synthesis_delay: Option<std::time::Duration>,
+}
+
+#[async_trait]
+impl sthira_core::ModelProvider for SharedDeadlineModel {
+    fn id(&self) -> &str {
+        "shared-deadline-fixture"
+    }
+    fn locality(&self) -> sthira_core::Locality {
+        sthira_core::Locality::Local
+    }
+    async fn generate_json(
+        &self,
+        schema: &serde_json::Value,
+        _system: &str,
+        _user: &str,
+    ) -> Result<String, CoreError> {
+        let schema = schema.to_string();
+        if schema.contains("queries") {
+            tokio::time::sleep(std::time::Duration::from_secs(200)).await;
+            return Ok(serde_json::json!({"queries":["garden waiting interval"]}).to_string());
+        }
+        if schema.contains("exact_quote") {
+            return std::future::pending().await;
+        }
+        if schema.contains("contradictions_and_evolution") {
+            self.synthesis_started
+                .lock()
+                .unwrap()
+                .push(tokio::time::Instant::now());
+            match self.synthesis_delay {
+                Some(delay) => tokio::time::sleep(delay).await,
+                None => return std::future::pending().await,
+            }
+            return Ok(serde_json::json!({
+                "synthesis":"The retained garden evidence specifies when the waiting interval begins [Source 1].",
+                "contradictions_and_evolution":[],
+                "open_questions":[]
+            }).to_string());
+        }
+        if schema.contains("title") {
+            return Ok(serde_json::json!({"title":"Garden waiting interval"}).to_string());
+        }
+        panic!("Unexpected generation schema: {schema}");
+    }
+    async fn embed(&self, _texts: &[String]) -> Result<Vec<Vec<f32>>, CoreError> {
+        panic!("Web-only budget regression must not request embeddings")
+    }
+}
+
+struct SharedDeadlineSearch {
+    return_sources: bool,
+}
+
+#[async_trait]
+impl SearchProvider for SharedDeadlineSearch {
+    async fn search(
+        &self,
+        _query: &str,
+        _limit: usize,
+    ) -> Result<Vec<SearchResultItem>, SearchError> {
+        if !self.return_sources {
+            return Ok(Vec::new());
+        }
+        Ok(vec![SearchResultItem {
+            title: "Garden waiting interval".into(),
+            url: "https://garden.example.test/budget-source".into(),
+            snippet: "A recorded garden waiting interval.".into(),
+            score: 1.0,
+        }])
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn planning_time_cannot_consume_the_synthesis_reserve() {
+    let tmp = tempdir().unwrap();
+    let model = Arc::new(SharedDeadlineModel {
+        synthesis_started: Mutex::new(Vec::new()),
+        synthesis_delay: Some(std::time::Duration::from_secs(60)),
+    });
+    let engine = Engine::open(
+        tmp.path().join("shared-deadline.db"),
+        tmp.path().join("vault"),
+        Arc::new(FakeClock::new(1_700_000_000_000)),
+        Arc::clone(&model) as _,
+    )
+    .unwrap();
+    seed_doc(
+        &engine,
+        "https://garden.example.test/budget-source",
+        "Garden waiting interval",
+        "A garden waiting interval begins at receipt of the recorded response.",
+    );
+    let started = tokio::time::Instant::now();
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(300),
+        execute_multi_query_research_with_snapshot(
+            &engine,
+            "Explain the garden waiting interval",
+            &SharedDeadlineSearch {
+                return_sources: true,
+            },
+            4,
+            WebSearchCapability::EngineAugmentedOnly,
+            None,
+            None,
+            None,
+            Some(std::time::Duration::from_secs(300)),
+        ),
+    )
+    .await
+    .expect("Planning and extraction must leave time to finish synthesis within 300 seconds")
+    .expect("The retained source must produce a research draft");
+
+    assert!(started.elapsed() <= std::time::Duration::from_secs(300));
+    assert!(
+        model.synthesis_started.lock().unwrap()[0] - started <= std::time::Duration::from_secs(230),
+        "Synthesis must retain its 70-second reserve after planning"
+    );
+    assert_eq!(result.documents.len(), 1);
+    assert!(result
+        .stages
+        .iter()
+        .any(|stage| stage.stage == "partial_extraction"));
+    assert!(result
+        .synthesized_markdown
+        .contains("retained garden evidence"));
+}
+
+async fn pending_synthesis_deadline_case(web_sources: bool) {
+    let tmp = tempdir().unwrap();
+    let model = Arc::new(SharedDeadlineModel {
+        synthesis_started: Mutex::new(Vec::new()),
+        synthesis_delay: None,
+    });
+    let engine = Engine::open(
+        tmp.path().join("pending-synthesis.db"),
+        tmp.path().join("vault"),
+        Arc::new(FakeClock::new(1_700_000_000_000)),
+        Arc::clone(&model) as _,
+    )
+    .unwrap();
+    if web_sources {
+        seed_doc(
+            &engine,
+            "https://garden.example.test/budget-source",
+            "Garden waiting interval",
+            "A garden waiting interval begins at receipt of the recorded response.",
+        );
+    } else {
+        engine
+            .create_artifact(
+                ArtifactType::Note,
+                Authorship::User,
+                Some("Garden waiting interval"),
+                "A garden waiting interval begins at receipt of the recorded response.",
+                None,
+            )
+            .unwrap();
+    }
+    let search = SharedDeadlineSearch {
+        return_sources: web_sources,
+    };
+    let started = tokio::time::Instant::now();
+    let result = execute_research_with_options(
+        &engine,
+        "Explain the garden waiting interval",
+        ResearchRunOptions {
+            mode: WebSearchMode::AlwaysSearch,
+            search_provider: Some(&search),
+            provider_label: "Budget fixture",
+            limit_docs: 4,
+            capability: Some(WebSearchCapability::EngineAugmentedOnly),
+            template_id: None,
+            template_snapshot: None,
+            exclude_artifact_id: None,
+            scope_project_id: None,
+            on_stage: None,
+            cancellation: None,
+            budget: Some(std::time::Duration::from_secs(300)),
+        },
+    )
+    .await;
+
+    assert!(matches!(result, Err(CoreError::Model(_))), "{result:?}");
+    assert!(
+        started.elapsed() <= std::time::Duration::from_secs(300),
+        "A pending synthesis must not restart the original budget: {:?}",
+        started.elapsed()
+    );
+    assert_eq!(model.synthesis_started.lock().unwrap().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn pending_web_synthesis_uses_only_the_remaining_workflow_time() {
+    pending_synthesis_deadline_case(true).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn web_to_local_fallback_cannot_restart_the_workflow_budget() {
+    pending_synthesis_deadline_case(false).await;
 }
 
 #[tokio::test]
