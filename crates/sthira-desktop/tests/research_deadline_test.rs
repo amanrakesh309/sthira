@@ -60,7 +60,7 @@ async fn direct_research_counts_planning_time_in_its_overall_deadline_and_keeps_
     let planning = planning_received.clone();
     let release = release_planning.clone();
     let synthesis = synthesis_received.clone();
-    let _model_task = AbortTask(tokio::spawn(async move {
+    let mut model_task = AbortTask(tokio::spawn(async move {
         loop {
             let (mut socket, _) = model_listener.accept().await.unwrap();
             let input = request(&mut socket).await;
@@ -71,6 +71,10 @@ async fn direct_research_counts_planning_time_in_its_overall_deadline_and_keeps_
                 json!({"queries":["garden controlled evidence"]})
             } else if text.contains("exact_quote") {
                 json!({"findings":[{"statement":"The source describes shared watering.","exact_quote":QUOTE}]})
+            } else if text.contains("Summarize the following research goal") {
+                // The resolved title is now shared by template rendering and its
+                // audit before synthesis. This metadata call consumes no extra time.
+                json!({"title":"Controlled watering evidence"})
             } else if text.contains("contradictions_and_evolution") {
                 synthesis.notify_one();
                 // Hold this request past the overall deadline. Its own 300-second
@@ -203,7 +207,11 @@ async fn direct_research_counts_planning_time_in_its_overall_deadline_and_keeps_
     }));
     tokio::time::advance(std::time::Duration::from_secs(40)).await;
     release_planning.notify_one();
-    synthesis_received.notified().await;
+    tokio::select! {
+        _ = synthesis_received.notified() => {},
+        outcome = &mut model_task.0 => panic!("Controlled provider ended before synthesis: {outcome:?}"),
+        outcome = &mut worker => panic!("Research ended before the controlled synthesis request: {outcome:?}"),
+    }
     tokio::time::advance(std::time::Duration::from_secs(264)).await;
     for _ in 0..20 {
         tokio::task::yield_now().await;

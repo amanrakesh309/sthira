@@ -137,11 +137,23 @@ async fn publication_formats_are_deduplicated_before_the_existing_document_cap()
         vec![1, 2]
     );
     assert_eq!(result.findings.len(), 2);
+    // The fixture deliberately returns no model findings. Deduplication still
+    // leaves both publications covered, while fallback must disclose that origin.
+    assert_eq!(result.evidence_gaps.len(), 1, "{:?}", result.evidence_gaps);
+    let extraction_limit = &result.evidence_gaps[0];
     assert!(
-        result.evidence_gaps.is_empty(),
-        "{:?}",
-        result.evidence_gaps
+        extraction_limit.contains("2 of 2 sources"),
+        "{extraction_limit}"
     );
+    for source_url in [text, garden] {
+        assert!(extraction_limit.contains(source_url), "{extraction_limit}");
+    }
+    assert!(result.findings.iter().all(|finding| finding.extraction_origin
+        == Some(sthira_core::engines::research_engine::ResearchExtractionOrigin::DeterministicExcerpt)));
+    assert!(result
+        .stages
+        .iter()
+        .any(|stage| stage.stage == "partial_extraction"));
     let representations = result
         .stages
         .iter()

@@ -2,6 +2,7 @@
 use crate::{Actor, Artifact, CoreEvent, Engine, EventType, Materiality};
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 /// Dispatch-time identities and the exact generated draft for a direct Research run.
 pub struct ResearchGenerationReceipt<'a> {
@@ -27,7 +28,8 @@ pub enum ResearchGenerationDisposition {
 /// Record a direct Research result in its caller's artifact-save transaction.
 ///
 /// The receipt preserves every result field losslessly except fetched article bodies:
-/// documents retain their URL, title, publication/fetch time, cache origin and body hash.
+/// documents retain URL, title, publication/fetch time, cache origin, and both
+/// normalized and exact raw-text body hashes.
 /// Exact generated Markdown, findings (including verified quotes and offsets), sources,
 /// search diagnostics, stages and the frozen template remain available after reopening.
 /// Existing history and the owner's current model preference are never rewritten.
@@ -84,6 +86,7 @@ pub fn record_research_generation_tx(
                 "fetched_at": document.fetched_at,
                 "from_cache": document.from_cache,
                 "content_hash": crate::vault::compute_content_hash(&document.content_md),
+                "raw_content_sha256": format!("{:x}", Sha256::digest(document.content_md.as_bytes())),
             })
         })
         .collect::<Vec<_>>();

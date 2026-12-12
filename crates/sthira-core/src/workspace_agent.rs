@@ -11,6 +11,7 @@ use crate::{
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 
 mod action_response;
@@ -1787,8 +1788,10 @@ impl Engine {
                         "published_date": doc.published_date,
                         "fetched_at": doc.fetched_at,
                         "from_cache": doc.from_cache,
+                        "raw_content_sha256": format!("{:x}", Sha256::digest(doc.content_md.as_bytes())),
                     })).collect::<Vec<_>>(),
                     "findings_count": result.findings.len(),
+                    "findings": result.findings,
                     "evidence_mode": result.mode_used.as_str(),
                     "search_status": result.search_status,
                     "search_provider": result.search_provider,

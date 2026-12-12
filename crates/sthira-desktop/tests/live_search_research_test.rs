@@ -4,7 +4,8 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
+    time::{SystemTime, UNIX_EPOCH},
 };
 use sthira_core::{
     llm::{lifecycle::CancellationToken, WebSearchCapability},
@@ -21,11 +22,22 @@ fn save(path: &Path, value: &Value) {
 fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
+fn live_clock_ms() -> i64 {
+    static LIVE_CLOCK_MS: OnceLock<i64> = OnceLock::new();
+    *LIVE_CLOCK_MS.get_or_init(|| {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("Live QA clock must follow the Unix epoch")
+            .as_millis()
+            .try_into()
+            .expect("Live QA timestamp fits i64")
+    })
+}
 fn open(root: &Path) -> Engine {
     Engine::open_with_credential_store(
         root.join("sthira.db"),
         root,
-        Arc::new(FakeClock::new(1_700_000_000_000)),
+        Arc::new(FakeClock::new(live_clock_ms())),
         Arc::new(DeterministicFakeModel::new("No fallback inference").with_panic_on_call()),
         sthira_testkit::test_credential_store(),
     )
@@ -181,10 +193,209 @@ fn receipt_json(reply: &str) -> Option<Value> {
         .find(|value| value["kind"] == "research_generation" && value["version"] == 1)
 }
 
+fn pending_checkpoint(engine: &Engine, vault: &Path, checkpoint: &Path) {
+    std::fs::create_dir(checkpoint).unwrap();
+    engine
+        .db()
+        .writer()
+        .execute(
+            "VACUUM main INTO ?1",
+            [checkpoint.join("sthira.db").to_str().unwrap()],
+        )
+        .unwrap();
+    let reader = engine.db().reader().unwrap();
+    let mut statement = reader
+        .prepare("SELECT file_path FROM artifacts WHERE file_path IS NOT NULL")
+        .unwrap();
+    for path in statement
+        .query_map([], |row| row.get::<_, String>(0))
+        .unwrap()
+    {
+        let path = path.unwrap();
+        let destination = checkpoint.join(&path);
+        if let Some(parent) = destination.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::copy(vault.join(&path), destination).unwrap();
+    }
+}
+
+fn agent_source_cache_export(engine: &Engine, run: &Value) -> Value {
+    let steps = run["steps"].as_array().unwrap();
+    let packet_steps: Vec<_> = steps
+        .iter()
+        .filter(|step| step["result"]["packet"].is_object())
+        .collect();
+    let reader = engine.db().reader().unwrap();
+    let mut statement = reader
+        .prepare(
+            "SELECT url, title, extracted_text_md, fetched_at FROM web_research_cache ORDER BY url",
+        )
+        .unwrap();
+    let cache: Vec<Value> = statement
+        .query_map([], |row| {
+            let url: String = row.get(0)?;
+            let content_md: String = row.get(2)?;
+            let step_ids: Vec<_> = packet_steps
+                .iter()
+                .filter(|step| {
+                    ["documents", "sources"].iter().any(|field| {
+                        step["result"]["packet"][*field]
+                            .as_array()
+                            .is_some_and(|sources| {
+                                sources.iter().any(|source| source["url"] == url)
+                            })
+                    })
+                })
+                .map(|step| step["id"].clone())
+                .collect();
+            Ok(json!({
+                "url": url,
+                "title": row.get::<_, String>(1)?,
+                "content_md": content_md,
+                "sha256": digest(content_md.as_bytes()),
+                "cache_fetched_at": row.get::<_, i64>(3)?,
+                "packet_step_ids": step_ids,
+            }))
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let packets: Vec<_> = packet_steps
+        .iter()
+        .map(|step| {
+            let packet = &step["result"]["packet"];
+            let mut urls = std::collections::BTreeSet::new();
+            for field in ["documents", "sources"] {
+                if let Some(sources) = packet[field].as_array() {
+                    for source in sources {
+                        if let Some(url) = source["url"].as_str() {
+                            urls.insert(url);
+                        }
+                    }
+                }
+            }
+            let missing: Vec<_> = urls
+                .iter()
+                .filter(|url| !cache.iter().any(|entry| entry["url"] == **url))
+                .copied()
+                .collect();
+            let document_body_checks: Vec<_> = packet["documents"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|document| {
+                    let expected = document["raw_content_sha256"].as_str();
+                    let actual = cache
+                        .iter()
+                        .find(|entry| entry["url"] == document["url"])
+                        .and_then(|entry| entry["sha256"].as_str());
+                    let status = match expected {
+                        Some(expected) if Some(expected) == actual => "PASS",
+                        Some(_) => "FAIL",
+                        None => "NOT RUN",
+                    };
+                    json!({
+                        "step_id": step["id"],
+                        "url": document["url"],
+                        "expected_raw_content_sha256": expected,
+                        "actual_cache_raw_content_sha256": actual,
+                        "status": status,
+                        "basis": if expected.is_some() { "frozen_packet_raw_content_sha256" } else { "legacy_baseline_cache_at_end" },
+                    })
+                })
+                .collect();
+            json!({
+                "step_id": step["id"],
+                "state": step["state"],
+                "operation": packet["operation"],
+                "documents": packet["documents"],
+                "sources": packet["sources"],
+                "findings": packet["findings"],
+                "document_body_checks": document_body_checks,
+                "missing_cache_urls": missing,
+            })
+        })
+        .collect();
+    let checks: Vec<_> = packets
+        .iter()
+        .flat_map(|packet| packet["document_body_checks"].as_array().unwrap())
+        .collect();
+    let frozen_hashes_present = !checks.is_empty()
+        && checks
+            .iter()
+            .all(|check| check["expected_raw_content_sha256"].is_string());
+    let identity_status = if checks.iter().any(|check| check["status"] == "FAIL") {
+        "FAIL"
+    } else if frozen_hashes_present {
+        "PASS"
+    } else {
+        "NOT RUN"
+    };
+    json!({
+        "basis": if frozen_hashes_present { "frozen_packet_raw_content_sha256_checked_against_cache" } else { "baseline_cache_at_end" },
+        "at_generation_source_body_identity_status": identity_status,
+        "limitation": if frozen_hashes_present {
+            "Exported end-of-run cache bodies are checked against exact raw UTF-8 hashes frozen in each packet. Matching identity does not prove factual entailment, complete retrieval or model quotation fidelity. No source was refetched for this export."
+        } else {
+            "Legacy baseline 70e9dbf stores no frozen source-body hash in Agent packets. Where a packet lacks that hash, these are only the exact isolated cache bytes at the end of the run, not proof of its at-generation body identity. Packet metadata and per-document unavailable checks remain explicit; no source was refetched for this export."
+        },
+        "cache_entries": cache,
+        "packet_sources": packets,
+    })
+}
+
+fn agent_packet_check(packet: &Value) -> Vec<String> {
+    let mut errors = vec![];
+    if packet["external_sources_count"].as_u64().unwrap_or(0) == 0 {
+        errors.push("Agent proposal has no external sources".into());
+    }
+    if packet["search_provider"] != "Keenable QA" {
+        errors.push("Agent provider receipt is wrong".into());
+    }
+    if packet["search_diagnostics"]["attempted_queries"]
+        .as_array()
+        .is_none_or(|a| a.is_empty() || a.len() > 3)
+    {
+        errors.push("Agent query receipt missing/unbounded".into());
+    }
+    let draft = packet["content_md"].as_str().unwrap_or("");
+    if !synthesis_has_inline_citation(draft) {
+        errors.push("Agent synthesis has no inline citation".into());
+    }
+    for rfc in ["6585", "9110"] {
+        if !packet["sources"].as_array().is_some_and(|sources| {
+            sources.iter().any(|source| {
+                source["url"].as_str().is_some_and(|url| {
+                    reqwest::Url::parse(url).is_ok_and(|url| {
+                        matches!(
+                            url.host_str(),
+                            Some(
+                                "www.rfc-editor.org"
+                                    | "rfc-editor.org"
+                                    | "datatracker.ietf.org"
+                                    | "www.ietf.org"
+                                    | "ietf.org"
+                            )
+                        ) && url.path().contains(rfc)
+                    })
+                })
+            })
+        }) {
+            errors.push(format!("Agent lacks requested authoritative RFC {rfc}"));
+        }
+    }
+    if draft.contains("PRIVATE_QA_SCOPE_SENTINEL") {
+        errors.push("Agent leaked unselected page".into());
+    }
+    errors
+}
+
 #[tokio::test]
 #[ignore = "requires STHIRA_LIVE_SEARCH=1 and an explicit already-installed local model/QA endpoint"]
 async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
     assert_eq!(std::env::var("STHIRA_LIVE_SEARCH").as_deref(), Ok("1"));
+    let launch_clock_ms = live_clock_ms();
     let disposable = tempfile::tempdir().unwrap();
     let root = std::env::var_os("STHIRA_LIVE_SEARCH_QA_DIR")
         .map(PathBuf::from)
@@ -263,7 +474,7 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
         );
     }
     save(&root.join("model-metadata.json"), &metadata);
-    let mut report = json!({"model_identifier":model,"model_endpoint":endpoint,"model_protocol":protocol,"question":QUESTION,"layer":"live model+live Keenable+engine/SQLite/filesystem; not native GUI","cases":[]});
+    let mut report = json!({"model_identifier":model,"model_endpoint":endpoint,"model_protocol":protocol,"question":QUESTION,"layer":"live model+live Keenable+engine/SQLite/filesystem; not native GUI","launch_clock_ms":launch_clock_ms,"clock_basis":"SystemTime epoch milliseconds frozen once for this live harness process and reused on engine reopen","cases":[]});
     let selected = std::env::var("STHIRA_LIVE_CASES").ok();
     let requested: Vec<&str> = selected
         .as_deref()
@@ -273,7 +484,10 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
     assert!(
         !requested.is_empty()
             && requested.iter().all(|case| {
-                matches!(*case, "direct" | "agent-apply" | "agent-dismiss") && unique.insert(*case)
+                matches!(
+                    *case,
+                    "direct" | "agent-apply" | "agent-dismiss" | "agent-review"
+                ) && unique.insert(*case)
             }),
         "Select distinct known QA cases explicitly"
     );
@@ -436,6 +650,18 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
                             assert_eq!(receipt["model"]["provider_id"], "qa-local");
                             assert_eq!(receipt["model"]["provider_name"], provider_name);
                             assert_eq!(receipt["template_mode"], "explicit");
+                            let receipt_documents =
+                                receipt["research"]["documents"].as_array().unwrap();
+                            assert_eq!(receipt_documents.len(), research.documents.len());
+                            for (document, saved) in
+                                research.documents.iter().zip(receipt_documents)
+                            {
+                                assert_eq!(saved["url"], document.url);
+                                assert_eq!(
+                                    saved["raw_content_sha256"],
+                                    digest(document.content_md.as_bytes())
+                                );
+                            }
                             let expected = serde_json::to_value(&research).unwrap();
                             for field in [
                                 "query",
@@ -579,50 +805,122 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
             let pending = completed.steps.iter().find(|s| {
                 s.state == "pending" && matches!(s.action, AgentAction::ProposeResearch { .. })
             });
-            if let Some(step) = pending {
-                let packet = step.result.get("packet").cloned().unwrap_or(Value::Null);
-                save(&vault.join("proposal-packet.json"), &packet);
-                if packet["external_sources_count"].as_u64().unwrap_or(0) == 0 {
-                    errors.push("Agent proposal has no external sources".into());
+            if case == "agent-review" {
+                let frozen_run = serde_json::to_value(&completed).unwrap();
+                let packets: Vec<_> = completed
+                    .steps
+                    .iter()
+                    .filter(|step| step.result["packet"].is_object())
+                    .map(|step| {
+                        json!({"step_id":step.id,"state":step.state,"packet":step.result["packet"]})
+                    })
+                    .collect();
+                save(&vault.join("proposal-packets.json"), &json!(packets));
+                if let Some(step) = pending {
+                    save(&vault.join("proposal-packet.json"), &step.result["packet"]);
+                } else {
+                    errors.push(format!(
+                        "No Research proposal: status={} error={:?} execution={:?}",
+                        completed.status,
+                        completed.error,
+                        execution.as_ref().err()
+                    ));
                 }
-                if packet["search_provider"] != "Keenable QA" {
-                    errors.push("Agent provider receipt is wrong".into());
+                for step in completed.steps.iter().filter(|step| {
+                    step.result["packet"].is_object()
+                        && matches!(step.action, AgentAction::ProposeResearch { .. })
+                }) {
+                    errors.extend(
+                        agent_packet_check(&step.result["packet"])
+                            .into_iter()
+                            .map(|error| format!("{}: {error}", step.id)),
+                    );
                 }
-                if packet["search_diagnostics"]["attempted_queries"]
-                    .as_array()
-                    .is_none_or(|a| a.is_empty() || a.len() > 3)
-                {
-                    errors.push("Agent query receipt missing/unbounded".into());
-                }
-                let draft = packet["content_md"].as_str().unwrap_or("");
-                if !synthesis_has_inline_citation(draft) {
-                    errors.push("Agent synthesis has no inline citation".into());
-                }
-                for rfc in ["6585", "9110"] {
-                    if !packet["sources"].as_array().is_some_and(|sources| {
-                        sources.iter().any(|source| {
-                            source["url"].as_str().is_some_and(|url| {
-                                reqwest::Url::parse(url).is_ok_and(|url| {
-                                    matches!(
-                                        url.host_str(),
-                                        Some(
-                                            "www.rfc-editor.org"
-                                                | "rfc-editor.org"
-                                                | "datatracker.ietf.org"
-                                                | "www.ietf.org"
-                                                | "ietf.org"
-                                        )
-                                    ) && url.path().contains(rfc)
-                                })
-                            })
-                        })
-                    }) {
-                        errors.push(format!("Agent lacks requested authoritative RFC {rfc}"));
+                let cache_export = agent_source_cache_export(&engine, &frozen_run);
+                for packet in cache_export["packet_sources"].as_array().unwrap() {
+                    for check in packet["document_body_checks"].as_array().unwrap() {
+                        if check["status"] == "FAIL" {
+                            errors.push(format!(
+                                "{}: Frozen packet source-body hash differs from retained cache: {}",
+                                check["step_id"], check["url"]
+                            ));
+                        }
+                    }
+                    if packet["missing_cache_urls"]
+                        .as_array()
+                        .is_some_and(|urls| !urls.is_empty())
+                    {
+                        errors.push(format!(
+                            "{}: Used source bodies missing from end-of-run cache: {}",
+                            packet["step_id"], packet["missing_cache_urls"]
+                        ));
                     }
                 }
-                if draft.contains("PRIVATE_QA_SCOPE_SENTINEL") {
-                    errors.push("Agent leaked unselected page".into());
+                save(&vault.join("agent-source-bodies.json"), &cache_export);
+                let has_pending_packet = completed
+                    .steps
+                    .iter()
+                    .any(|step| step.state == "pending" && step.result["packet"].is_object());
+                let checkpoint = root.join("agent-review-pending-checkpoint");
+                if has_pending_packet {
+                    // Keep every pending packet even when quantity/source/Finish checks fail.
+                    // This is a review checkpoint, never semantic acceptance or publication.
+                    pending_checkpoint(&engine, &vault, &checkpoint);
+                    result["pending_checkpoint"] = json!(checkpoint);
                 }
+                drop(engine);
+                let reopened = open(&vault);
+                let receipt = reopened.agent_run(&run.id).unwrap();
+                assert_eq!(serde_json::to_value(&receipt).unwrap(), frozen_run);
+                assert_eq!(count(&reopened, "artifacts"), before_count);
+                assert_eq!(count(&reopened, "synthesis_template_runs"), 0);
+                assert_eq!(snapshot(&reopened, &vault, &ids), before);
+                assert_eq!(
+                    agent_source_cache_export(&reopened, &frozen_run),
+                    cache_export
+                );
+                save(
+                    &vault.join("agent-after-reopen.json"),
+                    &serde_json::to_value(&receipt).unwrap(),
+                );
+                if has_pending_packet {
+                    let checkpoint_engine = open(&checkpoint);
+                    let checkpoint_run = checkpoint_engine.agent_run(&run.id).unwrap();
+                    assert_eq!(serde_json::to_value(&checkpoint_run).unwrap(), frozen_run);
+                    assert_eq!(count(&checkpoint_engine, "artifacts"), before_count);
+                    assert_eq!(count(&checkpoint_engine, "synthesis_template_runs"), 0);
+                    assert_eq!(snapshot(&checkpoint_engine, &checkpoint, &ids), before);
+                    assert_eq!(
+                        agent_source_cache_export(&checkpoint_engine, &frozen_run),
+                        cache_export
+                    );
+                }
+                let independent_review = json!({
+                    "run_id": run.id,
+                    "review_state": "pending",
+                    "structural_passed": errors.is_empty(),
+                    "semantic": "NOT RUN",
+                    "synthesis_quote_identity": "NOT RUN",
+                    "template_body_compliance": "NOT RUN",
+                    "one_page_goal_review": "NOT RUN",
+                    "packet_steps": packets.len(),
+                    "pending_packet_steps": packets.iter().filter(|packet| packet["state"] == "pending").count(),
+                    "source_body_basis": cache_export["basis"],
+                    "source_body_identity_status": cache_export["at_generation_source_body_identity_status"],
+                    "source_body_limitation": cache_export["limitation"],
+                    "checkpoint_created": has_pending_packet,
+                    "preservation_passed": true,
+                    "structural_errors": errors,
+                    "acceptance_note": "Structural/source/lifecycle checks do not establish factual entailment, exact synthesis quotations, template compliance or task completion. No Apply or Dismiss was executed.",
+                });
+                save(&vault.join("independent-review.json"), &independent_review);
+                result["run_id"] = json!(run.id);
+                result["preservation_passed"] = json!(true);
+                result["independent_review_status"] = json!("pending");
+            } else if let Some(step) = pending {
+                let packet = step.result.get("packet").cloned().unwrap_or(Value::Null);
+                save(&vault.join("proposal-packet.json"), &packet);
+                errors.extend(agent_packet_check(&packet));
                 let packet_before = packet.clone();
                 let step_id = step.id.clone();
                 if errors.is_empty() {
@@ -631,30 +929,7 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
                         // Preserve a closed, consistent pending-review checkpoint for native
                         // GUI review without another inference or copying an owner vault.
                         let checkpoint = root.join("native-pending-checkpoint");
-                        std::fs::create_dir(&checkpoint).unwrap();
-                        engine
-                            .db()
-                            .writer()
-                            .execute(
-                                "VACUUM main INTO ?1",
-                                [checkpoint.join("sthira.db").to_str().unwrap()],
-                            )
-                            .unwrap();
-                        let reader = engine.db().reader().unwrap();
-                        let mut statement = reader
-                            .prepare("SELECT file_path FROM artifacts WHERE file_path IS NOT NULL")
-                            .unwrap();
-                        for path in statement
-                            .query_map([], |row| row.get::<_, String>(0))
-                            .unwrap()
-                        {
-                            let path = path.unwrap();
-                            let destination = checkpoint.join(&path);
-                            if let Some(parent) = destination.parent() {
-                                std::fs::create_dir_all(parent).unwrap();
-                            }
-                            std::fs::copy(vault.join(&path), destination).unwrap();
-                        }
+                        pending_checkpoint(&engine, &vault, &checkpoint);
                     }
                     let reviewed = engine.review_agent_step(&run.id, &step_id, apply).unwrap();
                     assert_eq!(reviewed.summary, completed.summary);
@@ -744,6 +1019,8 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
         }
         result["seconds"] = json!(started.elapsed().as_secs_f64());
         result["passed"] = json!(errors.is_empty());
+        result["structural_passed"] = json!(errors.is_empty());
+        result["semantic_status"] = json!("NOT RUN");
         result["errors"] = json!(errors);
         save(&vault.join("result.json"), &result);
         cases.push(result);

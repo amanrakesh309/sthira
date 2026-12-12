@@ -1,6 +1,7 @@
 //! Agent Research/Plan gating, scope, snapshot, and review barrier against loopback fixtures.
 //! These are deterministic local transports, not live-provider evidence.
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use sthira_core::{
@@ -1134,14 +1135,15 @@ async fn agent_research_loopback_partial_retrieval_and_provenance() {
     let cached_url = format!("{origin}/cached.html");
     let fresh_url = format!("{origin}/fresh.html");
     let broken_url = format!("{origin}/broken.html");
+    let cached_body =
+        "# Tradition One\r\n\r\nCached field notes record regional lantern designs.\r\n";
 
     search_repo::save_cached_web_document(
         &engine.db().writer(),
         &ScrapedWebDocument {
             url: cached_url.clone(),
             title: "Tradition &#039;One&#039; &amp; Cache".into(),
-            content_md: "# Tradition One\n\nCached field notes record regional lantern designs."
-                .into(),
+            content_md: cached_body.into(),
             published_date: None,
             fetched_at: None,
             from_cache: false,
@@ -1406,6 +1408,8 @@ async fn agent_research_loopback_partial_retrieval_and_provenance() {
         .iter()
         .all(|gap| evidence_gaps.contains(gap)));
     assert_eq!(compact["generation_state"], "draft_generated");
+    assert!(compact.get("findings").is_none());
+    assert!(compact.get("documents").is_none());
     drop(calls);
     let docs = packet["documents"].as_array().unwrap();
     assert_eq!(docs.len(), 2);
@@ -1415,6 +1419,44 @@ async fn agent_research_loopback_partial_retrieval_and_provenance() {
     assert!(cached_doc["fetched_at"].as_i64().is_some());
     assert_eq!(fresh_doc["from_cache"], false);
     assert!(docs.iter().all(|d| d["url"] != broken_url));
+    assert_eq!(
+        cached_doc["raw_content_sha256"],
+        format!("{:x}", Sha256::digest(cached_body.as_bytes()))
+    );
+    for document in docs {
+        let source = search_repo::get_cached_web_document(
+            &engine.db().reader().unwrap(),
+            document["url"].as_str().unwrap(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            document["raw_content_sha256"],
+            format!("{:x}", Sha256::digest(source.content_md.as_bytes()))
+        );
+        assert!(document.get("content_md").is_none());
+    }
+    let findings = packet["findings"].as_array().unwrap();
+    assert_eq!(
+        findings.len(),
+        packet["findings_count"].as_u64().unwrap() as usize
+    );
+    assert_eq!(findings.len(), 2);
+    for finding in findings {
+        let source = search_repo::get_cached_web_document(
+            &engine.db().reader().unwrap(),
+            finding["source_url"].as_str().unwrap(),
+        )
+        .unwrap()
+        .unwrap();
+        let start = finding["quote_start"].as_u64().unwrap() as usize;
+        let end = finding["quote_end"].as_u64().unwrap() as usize;
+        assert_eq!(
+            source.content_md.get(start..end),
+            finding["quote"].as_str(),
+            "Accepted findings must retain their exact raw-source offsets"
+        );
+    }
 
     let sources = packet["sources"].as_array().unwrap();
     assert_eq!(sources[0]["title"], "Tradition 'One' & Cache");
@@ -1422,6 +1464,23 @@ async fn agent_research_loopback_partial_retrieval_and_provenance() {
 
     search_task.abort();
     model_task.abort();
+    let frozen_packet = packet.clone();
+    let applied = engine.review_agent_step(&run.id, &step.id, true).unwrap();
+    let applied_step = applied
+        .steps
+        .iter()
+        .find(|saved| saved.id == step.id)
+        .unwrap();
+    assert_eq!(applied_step.result["packet"], frozen_packet);
+    drop(engine);
+    let reopened = open(tmp.path());
+    let retained = reopened.agent_run(&run.id).unwrap();
+    let retained_step = retained
+        .steps
+        .iter()
+        .find(|saved| saved.id == step.id)
+        .unwrap();
+    assert_eq!(retained_step.result["packet"], frozen_packet);
 }
 
 #[tokio::test]

@@ -33,6 +33,14 @@ const SYNTHESIS_PASSAGE_BUDGET: usize = 2_200;
 /// A single selected passage is trimmed to this size before being packed.
 const PASSAGE_BLOCK_BUDGET: usize = 1_200;
 
+/// How the host obtained the quoted evidence; neither origin proves claim entailment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResearchExtractionOrigin {
+    ModelExtraction,
+    DeterministicExcerpt,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WebResearchFinding {
     pub statement: String,
@@ -43,6 +51,9 @@ pub struct WebResearchFinding {
     pub favicon_url: String,
     pub quote_start: Option<usize>,
     pub quote_end: Option<usize>,
+    /// Absent for historical findings whose extraction path was not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extraction_origin: Option<ResearchExtractionOrigin>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -752,12 +763,13 @@ async fn execute_multi_query_research_with_diagnostics(
         None
     };
 
-    // 4. Ground findings using VerifiedQuote::verify() against the complete scraped
+    // 4. Ground findings using VerifiedQuote::verify_exact() against the complete scraped
     //    text. The model only sees relevance-selected passages, but verification always
     //    runs against the whole retrieved document so excerpts keep their provenance.
     let mut findings = Vec::new();
     let mut extraction_failures: Vec<String> = Vec::new();
     let mut extraction_warnings: Vec<String> = Vec::new();
+    let mut extraction_affected_sources = 0usize;
 
     for doc in &documents {
         check_cancelled()?;
@@ -813,36 +825,15 @@ async fn execute_multi_query_research_with_diagnostics(
             };
             match generated {
                 Ok(Ok(json_str)) => {
-                    if let Ok(grounded) =
-                        serde_json::from_str::<GroundedExtractionOutput>(&json_str)
-                    {
-                        for item in grounded.findings {
-                            if !substantive_quote(&doc.title, &item.exact_quote) {
-                                continue;
-                            }
-                            if let Ok(vq) = VerifiedQuote::verify(
-                                &doc.content_md,
-                                &content_hash,
-                                &item.exact_quote,
-                            ) {
-                                findings.push(WebResearchFinding {
-                                    statement: item.statement,
-                                    quote: vq.text,
-                                    source_url: doc.url.clone(),
-                                    domain: domain.clone(),
-                                    title: title.clone(),
-                                    favicon_url: favicon.clone(),
-                                    quote_start: Some(vq.start),
-                                    quote_end: Some(vq.end),
-                                });
-                                extracted_for_doc = true;
-                            }
-                        }
+                    let (accepted, warning) = collect_model_findings(doc, &json_str);
+                    extracted_for_doc = !accepted.is_empty();
+                    findings.extend(accepted);
+                    if let Some(warning) = warning {
+                        extraction_problem = Some(format!("{}: {warning}", doc.url));
                     }
                 }
                 Ok(Err(error)) => {
                     let problem = format!("{}: {error}", doc.url);
-                    extraction_warnings.push(problem.clone());
                     extraction_problem = Some(problem);
                 }
                 Err(_) => {
@@ -851,10 +842,14 @@ async fn execute_multi_query_research_with_diagnostics(
                         doc.url,
                         source_extraction_budget.as_secs()
                     );
-                    extraction_warnings.push(problem.clone());
                     extraction_problem = Some(problem);
                 }
             }
+        }
+
+        let extraction_had_problem = extraction_problem.is_some();
+        if let Some(problem) = &extraction_problem {
+            extraction_warnings.push(problem.clone());
         }
 
         // Deterministic fallback: extract a substantive sentence from the selected
@@ -891,17 +886,22 @@ async fn execute_multi_query_research_with_diagnostics(
                 );
             }
         }
+        if extraction_had_problem || !extracted_for_doc {
+            extraction_affected_sources += 1;
+        }
     }
 
     if !extraction_warnings.is_empty() || !extraction_failures.is_empty() {
         let mut notes = extraction_warnings;
         notes.extend(extraction_failures.iter().cloned());
+        notes.sort();
+        notes.dedup();
         emit(
             &mut stages,
             "partial_extraction",
             format!(
                 "⚠️ Verified evidence extraction was incomplete for {} of {} source{}; usable retrieved evidence was kept, with deterministic verified fallback where possible ({}).",
-                notes.len().min(documents.len()),
+                extraction_affected_sources,
                 documents.len(),
                 if documents.len() == 1 { "" } else { "s" },
                 notes.join("; ")
@@ -966,15 +966,15 @@ async fn execute_multi_query_research_with_diagnostics(
         "Synthesizing research...".to_string(),
     );
 
-    let template_skeleton = template_snapshot.map(|t| t.skeleton_md.clone());
-    let template_guidance = template_snapshot.map(|t| t.guidance.clone());
-
     if documents.is_empty() {
         return Err(CoreError::NotFound(
             "Web search returned no usable sources.".into(),
         ));
     }
     check_cancelled()?;
+    let title = generate_smart_title(Some(engine.model().as_ref()), inquiry).await;
+    let template_skeleton = template_snapshot.map(|snapshot| snapshot.render(&title));
+    let template_guidance = template_snapshot.map(|snapshot| snapshot.guidance.clone());
     let synthesis = synthesize_with_temporal_grounding(
         engine,
         inquiry,
@@ -991,7 +991,12 @@ async fn execute_multi_query_research_with_diagnostics(
     .await?;
 
     // 7. Assemble the grounded research document.
-    let title = generate_smart_title(Some(engine.model().as_ref()), inquiry).await;
+    if let Some(warning) =
+        template_synthesis_warning(template_snapshot, &synthesis.synthesis, &title)
+    {
+        emit(&mut stages, "partial_template", warning.clone());
+        evidence_gaps.push(warning);
+    }
     let mut md = format!("# {}\n\n", title);
     md.push_str(&format!("> **Research inquiry:** {}\n", inquiry.trim()));
     let cached_sources = documents.iter().filter(|doc| doc.from_cache).count();
@@ -1038,7 +1043,8 @@ async fn execute_multi_query_research_with_diagnostics(
                 Some(i) => format!(" [Source {i}]"),
                 None => String::new(),
             };
-            md.push_str(&format!("- **{}**{}\n", f.statement, cite));
+            let origin = finding_origin_note(f);
+            md.push_str(&format!("- **{}**{}{origin}\n", f.statement, cite));
             md.push_str(&quote_markdown_lines(&format!("\"{}\"", f.quote)));
             md.push_str(&format!(
                 "  — *Source:* [{}]({}) · ![favicon]({})\n\n",
@@ -1209,7 +1215,7 @@ async fn synthesize_with_temporal_grounding(
     let system_prompt = format!(
         "Today is {today}. {tool_prompt_prefix}Use the retrieved web context for current specifications, versions, and \
          benchmarks. If the retrieved context contradicts older conventions, explicitly flag the \
-         difference in `contradictions_and_evolution`. Preserve scope, negation, MAY/SHOULD/MUST distinctions, conditions, units and timing starting events. Do not strengthen a recommendation or optional behavior into a requirement. The question is not evidence of a rule. A contradiction needs conflicting sourced statements; missing evidence or a request to compare is not a contradiction. Return an empty contradiction list when none is actually supported. Explicitly disclose unmet requested details and host-reported evidence limits. Never use a publication title as proof of its contents. Ground every claim in the retrieved context \
+         difference in `contradictions_and_evolution`. Preserve scope, negation, MAY/SHOULD/MUST distinctions, conditions, units and timing starting events. Quoted source wording must be copied verbatim, including line breaks and spacing. If you cannot preserve an exact contiguous quote, paraphrase without quotation marks and cite the source. Exact quote identity does not prove that the claim follows in the same scope. Do not strengthen a recommendation or optional behavior into a requirement. The question is not evidence of a rule. A contradiction needs conflicting sourced statements; missing evidence or a request to compare is not a contradiction. Return an empty contradiction list when none is actually supported. Explicitly disclose unmet requested details and host-reported evidence limits. Never use a publication title as proof of its contents. Ground every claim in the retrieved context \
          when evidence is supplied. Use a separate [Source N] marker for each source you cite, for example [Source 1] [Source 2]. When using a verified finding, cite the source number beside that finding. Cite only sources that support the specific claim. Retrieved context contains relevance-selected passages rather than an opening excerpt, so check the later passages for specific dates and events. With no retrieved evidence, answer the inquiry from general knowledge, clearly label assumptions and unverified claims, and do not invent citations. Output strictly JSON.{template_instruction}"
     );
     let system_prompt = format!(
@@ -1300,8 +1306,9 @@ fn format_numbered_findings(
                 .position(|document| document.url == finding.source_url)?
                 + 1;
             Some(format!(
-                "- [Source {index}] {}\n{}",
+                "- [Source {index}] {}{}\n{}",
                 finding.statement,
+                finding_origin_note(finding),
                 quote_markdown_lines(&finding.quote)
             ))
         })
@@ -1366,7 +1373,15 @@ pub(crate) fn select_relevant_passages(inquiry: &str, content: &str, max_chars: 
                 .collect()
         }
     };
-    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    ranked.sort_by(|a, b| {
+        // A contents/index listing can repeat every inquiry term without
+        // explaining any of them. Keep matching body context ahead of those
+        // listings, which remain available when no better passage fills the budget.
+        is_reference_listing(&blocks[a.0])
+            .cmp(&is_reference_listing(&blocks[b.0]))
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| a.0.cmp(&b.0))
+    });
 
     // Rank decides what fits inside the prompt budget. Only after the subset is
     // chosen do we restore document order so the selected passages read coherently.
@@ -1420,6 +1435,46 @@ fn is_passage_heading(paragraph: &str) -> bool {
             .chars()
             .next()
             .is_none_or(char::is_whitespace)
+}
+
+fn is_reference_listing_heading(heading: &str) -> bool {
+    let heading = heading.trim().trim_start_matches('#').trim();
+    matches!(
+        heading.to_ascii_lowercase().as_str(),
+        "contents" | "table of contents" | "index"
+    )
+}
+
+fn is_reference_listing(block: &str) -> bool {
+    is_reference_listing_heading(block.split("\n\n").next().unwrap_or(""))
+}
+
+// Plain-text technical documents often use numbered headings without Markdown.
+// Recognize only a standalone heading, not a multiline list, a dotted contents
+// entry, or a numbered prose sentence. This is selection structure; quote
+// acceptance continues to use the existing exact-source and substantive guards.
+fn is_document_section_heading(paragraph: &str) -> bool {
+    if is_passage_heading(paragraph) || is_reference_listing_heading(paragraph) {
+        return true;
+    }
+    let heading = paragraph.trim();
+    if heading.lines().count() != 1
+        || heading.contains("..")
+        || heading.ends_with(['.', ';', '?', '!'])
+    {
+        return false;
+    }
+    let Some((number, title)) = heading.split_once(char::is_whitespace) else {
+        return false;
+    };
+    number.contains('.')
+        && number.trim_end_matches('.').split('.').all(|component| {
+            !component.is_empty()
+                && component
+                    .chars()
+                    .all(|character| character.is_ascii_digit())
+        })
+        && title.chars().any(char::is_alphabetic)
 }
 
 // Keep wrapped prose and fenced examples together. Every atom is an unchanged
@@ -1477,7 +1532,7 @@ fn document_blocks(content: &str) -> Vec<String> {
     let mut current = String::new();
     let mut has_body = false;
     for paragraph in passage_paragraphs(content) {
-        if is_passage_heading(paragraph) {
+        if is_document_section_heading(paragraph) {
             if !current.is_empty() {
                 blocks.push(std::mem::take(&mut current));
             }
@@ -1590,7 +1645,7 @@ fn excerpt_around_terms(block: &str, terms: &[String], max_chars: usize) -> Stri
     }
     if let Some((heading, body)) = block.split_once("\n\n") {
         let reserved = heading.chars().count() + 2;
-        if is_passage_heading(heading) && reserved < max_chars {
+        if is_document_section_heading(heading) && reserved < max_chars {
             return format!(
                 "{heading}\n\n{}",
                 excerpt_body_around_terms(body, terms, max_chars - reserved)
@@ -1687,6 +1742,85 @@ fn substantive_quote(title: &str, quote: &str) -> bool {
     !quote.is_ascii() || quote.split_whitespace().count() >= 5
 }
 
+fn finding_origin_note(finding: &WebResearchFinding) -> &'static str {
+    if finding.extraction_origin == Some(ResearchExtractionOrigin::DeterministicExcerpt) {
+        " (deterministic source excerpt; claim support requires review)"
+    } else {
+        ""
+    }
+}
+
+fn template_synthesis_warning(
+    template: Option<&SynthesisTemplateSnapshot>,
+    model_synthesis: &str,
+    title: &str,
+) -> Option<String> {
+    let template = template?;
+    // Credit the host's title only; appended evidence cannot satisfy model headings.
+    let actual = format!("# {title}\n\n{model_synthesis}");
+    let missing =
+        super::research_quality::missing_template_headings(&template.skeleton_md, &actual, title);
+    (!missing.is_empty()).then(|| format!(
+        "Selected template headings are missing from the model synthesis: {}. Draft retained for review; heading presence does not establish section order or factual quality.", missing.join("; "),
+    ))
+}
+
+// Isolate model extraction so rejected or malformed output can be reported without
+// discarding other verified evidence or retrying generation.
+fn collect_model_findings(
+    doc: &ScrapedWebDocument,
+    json: &str,
+) -> (Vec<WebResearchFinding>, Option<String>) {
+    let grounded = match serde_json::from_str::<GroundedExtractionOutput>(json) {
+        Ok(grounded) => grounded,
+        Err(_) => {
+            return (
+                Vec::new(),
+                Some(
+                    "model extraction returned malformed findings; no model quotes accepted".into(),
+                ),
+            )
+        }
+    };
+    if grounded.findings.is_empty() {
+        return (
+            Vec::new(),
+            Some("model extraction returned no findings".into()),
+        );
+    }
+    let total = grounded.findings.len();
+    let content_hash = vault::compute_content_hash(&doc.content_md);
+    let domain = extract_domain_from_url(&doc.url);
+    let mut findings = Vec::new();
+    let mut non_substantive = 0;
+    let mut unverifiable = 0;
+    for item in grounded.findings {
+        if !substantive_quote(&doc.title, &item.exact_quote) {
+            non_substantive += 1;
+            continue;
+        }
+        match VerifiedQuote::verify_exact(&doc.content_md, &content_hash, &item.exact_quote) {
+            Ok(vq) => findings.push(WebResearchFinding {
+                statement: item.statement,
+                quote: vq.text,
+                source_url: doc.url.clone(),
+                domain: domain.clone(),
+                title: scraper::decode_html_entities(&doc.title),
+                favicon_url: domain_favicon_url(&domain),
+                quote_start: Some(vq.start),
+                quote_end: Some(vq.end),
+                extraction_origin: Some(ResearchExtractionOrigin::ModelExtraction),
+            }),
+            Err(_) => unverifiable += 1,
+        }
+    }
+    let warning = (non_substantive + unverifiable > 0).then(|| format!(
+        "model extraction accepted {} of {total} findings; rejected {non_substantive} non-substantive and {unverifiable} non-exact or excluded quotes",
+        findings.len(),
+    ));
+    (findings, warning)
+}
+
 fn deterministic_finding_from_text(
     doc: &ScrapedWebDocument,
     text: &str,
@@ -1710,7 +1844,8 @@ fn deterministic_finding_from_text(
             .then_with(|| a_index.cmp(b_index))
     });
     for (_, paragraph) in candidates {
-        if let Ok(vq) = VerifiedQuote::verify(&doc.content_md, content_hash, paragraph.trim()) {
+        if let Ok(vq) = VerifiedQuote::verify_exact(&doc.content_md, content_hash, paragraph.trim())
+        {
             return Some(WebResearchFinding {
                 statement: vq.text.clone(),
                 quote: vq.text,
@@ -1720,6 +1855,7 @@ fn deterministic_finding_from_text(
                 favicon_url: favicon.to_string(),
                 quote_start: Some(vq.start),
                 quote_end: Some(vq.end),
+                extraction_origin: Some(ResearchExtractionOrigin::DeterministicExcerpt),
             });
         }
     }
@@ -2057,7 +2193,7 @@ async fn execute_local_vault_research(
         }
     }
 
-    let evidence_gaps =
+    let mut evidence_gaps =
         super::research_evidence::requested_source_gaps(inquiry, &sources, &findings);
     for gap in &evidence_gaps {
         let stage = ResearchStage {
@@ -2094,6 +2230,7 @@ async fn execute_local_vault_research(
         callback(stage.clone());
     }
     stages.push(stage);
+    let template_skeleton = template_snapshot.map(|snapshot| snapshot.render(&title));
     let synthesis = synthesize_with_temporal_grounding(
         engine,
         inquiry,
@@ -2102,7 +2239,7 @@ async fn execute_local_vault_research(
         &documents,
         &findings,
         WebSearchCapability::Unsupported,
-        template_snapshot.map(|snapshot| snapshot.skeleton_md.as_str()),
+        template_skeleton.as_deref(),
         template_snapshot.map(|snapshot| snapshot.guidance.as_str()),
         &evidence_gaps,
         budget,
@@ -2110,6 +2247,20 @@ async fn execute_local_vault_research(
     .await?;
     if let Some(retrieved) = &retrieved {
         crate::retrieval::index::validate_passages(engine, &retrieved.hits, scope_project_id)?;
+    }
+    if let Some(warning) =
+        template_synthesis_warning(template_snapshot, &synthesis.synthesis, &title)
+    {
+        let stage = ResearchStage {
+            stage: "partial_template".into(),
+            message: warning.clone(),
+        };
+        if let Some(callback) = on_stage {
+            callback(stage.clone());
+        }
+        stages.push(stage);
+        md.push_str(&format!("> **Evidence limit:** {warning}\n\n"));
+        evidence_gaps.push(warning);
     }
     md.push_str("## Synthesis\n");
     md.push_str(&synthesis.synthesis);
@@ -2134,7 +2285,12 @@ async fn execute_local_vault_research(
                     )
                 })
                 .unwrap_or_default();
-            md.push_str(&format!("- **{}**{}\n", f.statement, cite));
+            md.push_str(&format!(
+                "- **{}**{}{}\n",
+                f.statement,
+                cite,
+                finding_origin_note(f)
+            ));
             md.push_str(&quote_markdown_lines(&format!("\"{}\"", f.quote)));
             md.push_str(&format!(
                 "  — *Source:* {} (`{}`)\n\n",
@@ -3865,6 +4021,94 @@ mod passage_selection_tests {
     }
 
     #[test]
+    fn plain_text_numbered_section_scope_survives_late_matching_prose() {
+        let background = "This extension is specified for a narrow operating mode. Implementations negotiate the mode separately from the representation of a waiting period. The following paragraphs describe the background and do not change which sessions are eligible. ".repeat(5);
+        let rule = "A sender MAY include Lease-Window when reconnection is deferred. The interval is a non-negative decimal integer measured from response receipt. The clock form denotes an absolute instant in the shared time standard.";
+        let content = format!(
+            "Interchange guide\n\n8.4. Dormant sessions only\n\n{background}\n\n{rule}\n\nSyntax:\n\n   Lease-Window = interval / clock-value\n\nExamples:\n\n   Lease-Window: 120\n   Lease-Window: 2031-12-30T12:00:00Z\n\n8.5. Active sessions\n\nThe extension is not used by active sessions."
+        );
+        let selected = select_relevant_passages(
+            "Explain Lease-Window interval and clock forms, including the receipt starting event",
+            &content,
+            SYNTHESIS_PASSAGE_BUDGET,
+        );
+
+        assert!(
+            selected.contains(rule),
+            "Requested mechanics were lost: {selected}"
+        );
+        assert!(
+            selected.contains("8.4. Dormant sessions only"),
+            "A numbered plain-text section must retain the scope of its rule: {selected}"
+        );
+        assert!(selected.chars().count() <= SYNTHESIS_PASSAGE_BUDGET);
+    }
+
+    #[test]
+    fn plain_text_selection_does_not_borrow_an_unrelated_next_section_condition() {
+        let rule = "A sender MAY include Lease-Window for a deferred reconnection. Its interval begins at response receipt.";
+        let unrelated = "Only this mode SHOULD reset the cache before accepting new work.";
+        let content = format!("8.4. Dormant mode\n\n{rule}\n\n8.5. Connected mode\n\n{unrelated}");
+        let selected = select_relevant_passages(
+            "Explain Lease-Window interval",
+            &content,
+            SYNTHESIS_PASSAGE_BUDGET,
+        );
+
+        assert!(selected.contains(rule), "{selected}");
+        assert!(selected.contains("8.4. Dormant mode"), "{selected}");
+        assert!(
+            !selected.contains(unrelated),
+            "A matching section must not absorb the next section's condition: {selected}"
+        );
+    }
+
+    #[test]
+    fn plain_text_contents_and_index_do_not_displace_section_interpretation() {
+        let contents = (1..=9)
+            .map(|index| format!("   8.4.{index}. Lease-Window interval and clock forms; receipt timing and dormant session scope ........ {index}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let index = (1..=9)
+            .map(|page| format!("   Lease-Window, interval and clock forms; receipt timing; dormant session scope ........ {page}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let interpretation = "Only dormant sessions use this extension. A sender MAY include Lease-Window when reconnection is deferred; its absence does not require a receiver to invent a waiting period. Active sessions retain their ordinary scheduling rules.";
+        let interval = "The interval is a non-negative decimal integer measured from response receipt, not from the moment the request was sent.";
+        let clock = "The clock form denotes an absolute instant in the shared time standard; it is not an interval measured from receipt.";
+        let syntax = "Lease-Window = interval / clock-value";
+        let interval_example = "Lease-Window: 120";
+        let clock_example = "Lease-Window: 2031-12-30T12:00:00Z";
+        let content = format!(
+            "Interchange guide\n\nContents\n\n{contents}\n\nIndex\n\n{index}\n\n8.4. Lease-Window in dormant sessions\n\n{interpretation}\n\n{interval}\n\n{clock}\n\nSyntax:\n\n   {syntax}\n\nExamples:\n\n   {interval_example}\n   {clock_example}"
+        );
+        let selected = select_relevant_passages(
+            "Explain Lease-Window interval and clock forms, receipt timing, and dormant session scope",
+            &content,
+            SYNTHESIS_PASSAGE_BUDGET,
+        );
+
+        for expected in [
+            interpretation,
+            interval,
+            clock,
+            syntax,
+            interval_example,
+            clock_example,
+        ] {
+            assert!(
+                selected.contains(expected),
+                "Navigation displaced requested body evidence ({expected}): {selected}"
+            );
+        }
+        assert!(
+            selected.contains("8.4. Lease-Window in dormant sessions"),
+            "The body evidence must retain its numbered section: {selected}"
+        );
+        assert!(selected.chars().count() <= SYNTHESIS_PASSAGE_BUDGET);
+    }
+
+    #[test]
     fn deterministic_fallback_quotes_a_selected_passage_verbatim() {
         let doc = ScrapedWebDocument {
             url: "https://example.test/article".into(),
@@ -3954,6 +4198,7 @@ mod citation_validation_tests {
                 favicon_url: String::new(),
                 quote_start: None,
                 quote_end: None,
+                extraction_origin: None,
             })
             .collect::<Vec<_>>();
 
@@ -4013,6 +4258,55 @@ mod finding_quality_tests {
         )
     }
     #[test]
+    fn model_extraction_reports_malformed_and_empty_results() {
+        let doc = document("Garden watering is restricted to the first dry week.");
+        for json in ["not JSON", r#"{"findings":[]}"#] {
+            let (findings, warning) = collect_model_findings(&doc, json);
+            assert!(findings.is_empty());
+            assert!(
+                warning.is_some(),
+                "Rejected output must remain visible: {json}"
+            );
+        }
+    }
+
+    #[test]
+    fn model_extraction_keeps_exact_findings_and_reports_mixed_rejections() {
+        let quote = "Garden watering is restricted to the first dry week.";
+        let doc = document(quote);
+        let response = serde_json::json!({"findings":[
+            {"statement":"Watering has a recorded condition.","exact_quote":quote},
+            {"statement":"Unrecorded rule.","exact_quote":"All gardens require watering every day."}
+        ]});
+        let (findings, warning) = collect_model_findings(&doc, &response.to_string());
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].quote, quote);
+        assert_eq!(
+            findings[0].extraction_origin,
+            Some(ResearchExtractionOrigin::ModelExtraction)
+        );
+        assert!(
+            warning.is_some(),
+            "A good quote cannot conceal another rejected quote"
+        );
+    }
+
+    #[test]
+    fn model_extraction_rejects_reconstructed_whitespace() {
+        let doc = document("Garden watering is restricted\nonly to the first dry week.");
+        let response = serde_json::json!({"findings":[{
+            "statement":"The condition applies to watering.",
+            "exact_quote":"Garden watering is restricted only to the first dry week."
+        }]});
+        let (findings, warning) = collect_model_findings(&doc, &response.to_string());
+        assert!(
+            findings.is_empty(),
+            "Research exact quotes cannot reconstruct line wrapping"
+        );
+        assert!(warning.is_some());
+    }
+
+    #[test]
     fn findings_do_not_promote_title_or_draft_identifiers_to_evidence() {
         assert!(fallback("# Seasonal watering rules\n\ndraft-garden-watering-rules-01").is_none());
     }
@@ -4041,7 +4335,20 @@ mod finding_quality_tests {
         )
         .is_none());
         let body = "The garden records watering separately for each planted plot.";
-        assert_eq!(fallback(body).unwrap().quote, body);
+        let finding = fallback(body).unwrap();
+        assert_eq!(finding.quote, body);
+        assert_eq!(
+            finding.extraction_origin,
+            Some(ResearchExtractionOrigin::DeterministicExcerpt)
+        );
+        let mut legacy = serde_json::to_value(&finding).unwrap();
+        legacy.as_object_mut().unwrap().remove("extraction_origin");
+        let legacy: WebResearchFinding = serde_json::from_value(legacy).unwrap();
+        assert_eq!(legacy.extraction_origin, None);
+        assert!(serde_json::to_value(legacy)
+            .unwrap()
+            .get("extraction_origin")
+            .is_none());
     }
 }
 
@@ -4073,6 +4380,7 @@ mod evidence_boundary_tests {
             favicon_url: String::new(),
             quote_start: Some(verified.start),
             quote_end: Some(verified.end),
+            extraction_origin: None,
         };
         let rendered = format_numbered_findings(&[document], std::slice::from_ref(&finding));
         assert!(
@@ -4114,6 +4422,7 @@ mod evidence_boundary_tests {
     #[derive(Default)]
     struct LocalEvidenceModel {
         synthesis_prompt: Mutex<String>,
+        synthesis_system: Mutex<String>,
     }
     #[async_trait::async_trait]
     impl ModelProvider for LocalEvidenceModel {
@@ -4126,11 +4435,12 @@ mod evidence_boundary_tests {
         async fn generate_json(
             &self,
             schema: &serde_json::Value,
-            _system: &str,
+            system: &str,
             user: &str,
         ) -> Result<String, CoreError> {
             if schema.to_string().contains("contradictions_and_evolution") {
                 *self.synthesis_prompt.lock().unwrap() = user.to_owned();
+                *self.synthesis_system.lock().unwrap() = system.to_owned();
                 Ok(serde_json::json!({"synthesis":"Review the available evidence and its disclosed limits.","contradictions_and_evolution":[],"open_questions":[]}).to_string())
             } else {
                 Ok("{}".into())
@@ -4195,6 +4505,121 @@ mod evidence_boundary_tests {
         assert_eq!(result.mode_used, WebSearchMode::LocalVaultOnly);
         assert_eq!(result.external_sources_count, 0);
     }
+    #[tokio::test]
+    async fn template_title_placeholders_are_rendered_before_synthesis_and_audited_consistently() {
+        let (_directory, engine, model) = local_engine();
+        let template = SynthesisTemplateSnapshot {
+            id: "qa-title-placeholders".into(),
+            name: "Title placeholder brief".into(),
+            target_mode: "research".into(),
+            version: 3,
+            skeleton_md:
+                "# {{title}}\n\n## {{title}} details\n\n### {Title} legacy\n\n## {unknown}".into(),
+            guidance: String::new(),
+            is_builtin: false,
+        };
+        let result = execute_agent_research(
+            &engine,
+            "Garden watering",
+            AgentResearchOptions {
+                allow_web: false,
+                owner_request: None,
+                template: Some(&template),
+                scope_project_id: None,
+                exclude_artifact_id: None,
+                limit_docs: 4,
+                progress: None,
+                cancellation: None,
+                budget: None,
+            },
+        )
+        .await
+        .unwrap();
+        let system = model.synthesis_system.lock().unwrap();
+        assert!(
+            system.contains("# Garden Watering\n\n## Garden Watering details\n\n### Garden Watering legacy\n\n## {unknown}"),
+            "The model must receive the title used by the host and audit: {system}"
+        );
+        assert!(!system.contains("{{title}}"));
+        assert!(!system.contains("{Title}"));
+        let warning = result
+            .evidence_gaps
+            .iter()
+            .find(|gap| gap.contains("Selected template"))
+            .unwrap();
+        assert!(warning.contains("## Garden Watering details"));
+        assert!(warning.contains("### Garden Watering legacy"));
+        assert!(warning.contains("## {unknown}"));
+        assert_eq!(result.title, "Garden Watering");
+        assert_eq!(result.template_snapshot, Some(template));
+    }
+
+    #[tokio::test]
+    async fn selected_template_gaps_are_reported_without_rewriting_the_model_draft() {
+        let (_directory, engine, _model) = local_engine();
+        engine
+            .create_and_save_artifact(
+                crate::ArtifactType::Note,
+                crate::Authorship::User,
+                Some("Garden watering"),
+                "Garden watering is limited to Tuesday mornings in the dry season.",
+                None,
+                None,
+            )
+            .unwrap();
+        let template = SynthesisTemplateSnapshot {
+            id: "qa-frozen-template".into(),
+            name: "Custom garden brief".into(),
+            target_mode: "research".into(),
+            version: 7,
+            skeleton_md: "# {{title}}\n\n## Borrowed moonlight\n\n## Sources".into(),
+            guidance: String::new(),
+            is_builtin: false,
+        };
+        let result = execute_agent_research(
+            &engine,
+            "Garden watering",
+            AgentResearchOptions {
+                allow_web: false,
+                owner_request: None,
+                template: Some(&template),
+                scope_project_id: None,
+                exclude_artifact_id: None,
+                limit_docs: 4,
+                progress: None,
+                cancellation: None,
+                budget: None,
+            },
+        )
+        .await
+        .unwrap();
+        let warning = result
+            .evidence_gaps
+            .iter()
+            .find(|gap| gap.contains("Selected template"))
+            .expect("omitted model headings must be reported");
+        assert!(warning.contains("## Borrowed moonlight"));
+        assert!(
+            warning.contains("## Sources"),
+            "host-appended Sources cannot satisfy the model template"
+        );
+        assert!(
+            !warning.contains("# Garden"),
+            "host title already provides the template title"
+        );
+        assert!(result
+            .synthesized_markdown
+            .contains("Review the available evidence and its disclosed limits."));
+        assert!(!result
+            .synthesized_markdown
+            .contains("\n## Borrowed moonlight\n"));
+        assert_eq!(result.template_snapshot, Some(template));
+        assert!(result
+            .stages
+            .iter()
+            .any(|stage| stage.stage == "partial_template"));
+    }
+
     #[tokio::test]
     async fn local_title_only_evidence_reports_unconfirmed_publication_quotes() {
         let (_directory, engine, model) = local_engine();

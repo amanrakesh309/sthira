@@ -381,6 +381,7 @@ mod tests {
             favicon_url: String::new(),
             quote_start: Some(0),
             quote_end: Some(quote.len()),
+            extraction_origin: None,
         }
     }
     const BODY: &str = "The prepared sample remains sealed until the measurement is complete.";

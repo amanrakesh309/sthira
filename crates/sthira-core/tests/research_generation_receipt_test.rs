@@ -1,5 +1,6 @@
 //! Durable direct-Research receipt and stale-recovery boundaries; no network/model calls.
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use sthira_core::conversation::{
     record_research_generation_tx, ResearchGenerationDisposition, ResearchGenerationReceipt,
@@ -187,6 +188,82 @@ fn saved_receipt_survives_reopen_without_replacing_owner_model_or_history() {
 }
 
 #[test]
+fn raw_source_fingerprints_and_exact_findings_survive_receipt_reopen() {
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    let basis = page(&engine);
+    let quote = "Rust is a systems programming language.";
+    let raw = format!("# Provenance café\r\n\r\n{quote}\r\n\r\nAn unquoted source tail.\r\n");
+    let lf = raw.replace("\r\n", "\n");
+    assert_ne!(raw, lf);
+    assert_eq!(
+        sthira_core::vault::compute_content_hash(&raw),
+        sthira_core::vault::compute_content_hash(&lf)
+    );
+    let mut raw_result = output();
+    let mut lf_result = output();
+    for (result, body) in [
+        (&mut raw_result, raw.as_str()),
+        (&mut lf_result, lf.as_str()),
+    ] {
+        result.documents[0].content_md = body.into();
+        let start = body.find(quote).unwrap();
+        result.findings[0].quote_start = Some(start);
+        result.findings[0].quote_end = Some(start + quote.len());
+    }
+    assert_ne!(
+        raw_result.findings[0].quote_start,
+        lf_result.findings[0].quote_start
+    );
+    for (key, result) in [
+        ("raw-source-run", &raw_result),
+        ("lf-source-run", &lf_result),
+    ] {
+        assert!(record(
+            &engine,
+            &receipt(&basis, result, key),
+            ResearchGenerationDisposition::Saved
+        ));
+    }
+    drop(engine);
+    let reopened = open(temp.path());
+    let conversation = reopened
+        .document_conversation(&basis.id, None, "")
+        .unwrap()
+        .unwrap();
+    let mut raw_hashes = Vec::new();
+    for (key, result) in [
+        ("raw-source-run", &raw_result),
+        ("lf-source-run", &lf_result),
+    ] {
+        let turn = conversation
+            .turns
+            .iter()
+            .find(|turn| turn.id == key)
+            .unwrap();
+        let saved = metadata(turn.reply.as_deref().unwrap());
+        assert_eq!(saved["research"]["findings"], json!(result.findings));
+        let source = &result.documents[0].content_md;
+        let document = &saved["research"]["documents"][0];
+        assert_eq!(
+            document["content_hash"],
+            sthira_core::vault::compute_content_hash(source)
+        );
+        assert_eq!(
+            document["raw_content_sha256"],
+            format!("{:x}", Sha256::digest(source.as_bytes()))
+        );
+        assert!(document.get("content_md").is_none());
+        let finding = &saved["research"]["findings"][0];
+        let start = finding["quote_start"].as_u64().unwrap() as usize;
+        let end = finding["quote_end"].as_u64().unwrap() as usize;
+        assert_eq!(source.get(start..end), finding["quote"].as_str());
+        raw_hashes.push(document["raw_content_sha256"].clone());
+    }
+    assert_ne!(raw_hashes[0], raw_hashes[1]);
+}
+
+#[test]
 fn recovered_result_keeps_full_draft_and_refuses_a_newer_title_only_edit() {
     let temp = tempfile::tempdir().unwrap();
     let engine = open(temp.path());
@@ -331,6 +408,11 @@ fn historical_json_without_evidence_limits_or_questions_remains_readable_and_unc
     assert!(metadata(old.reply.as_deref().unwrap())["research"]
         .get("open_questions")
         .is_none());
+    assert!(
+        metadata(old.reply.as_deref().unwrap())["research"]["documents"][0]
+            .get("raw_content_sha256")
+            .is_none()
+    );
     let new = conversation
         .turns
         .iter()
