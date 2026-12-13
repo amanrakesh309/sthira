@@ -13,7 +13,7 @@ import { ArrowUpRight, ChevronRight, Compass, Plus, Square, Check, Search, FileT
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { getArtifactContext, getProviderCatalog, getWorkspaceTree, getSearchProviders, isTauri } from '../api/ipc';
-import { createAgentRun, followUpAgentRun, openAgentTasks, executeAgentRun, listAgentRuns, getAgentRun, getAgentRunPresetReceipt, cancelAgentRun, reviewAgentStep, undoAgentEdit, isAgentActive, isOrganizationProposal, isProjectProposal, type AgentRun, type AgentRunPresetReceipt, type AgentStep } from '../api/workspaceAgent';
+import { createAgentRun, followUpAgentRun, openAgentTasks, executeAgentRun, listAgentRuns, getAgentRun, getAgentRunPresetReceipt, cancelAgentRun, reviewAgentStep, undoAgentEdit, isRecoverableGeneratedDraft, isAgentActive, isOrganizationProposal, isProjectProposal, type AgentRun, type AgentRunPresetReceipt, type AgentStep } from '../api/workspaceAgent';
 import { listSynthesisTemplates, openTemplateManager, type SynthesisTemplate } from '../api/synthesisTemplates';
 import { useAgentTasks } from '../context/AgentTasksContext';
 import { getEnabledModels, openWorkflowSettings } from '../api/workflowSettings';
@@ -95,7 +95,7 @@ function RecordedActions({ run, busy, onOpenArtifact, onOpenProject, onReview, o
             <td>{step.action.type==='propose_external_tool'&&step.state==='applied'?String(step.result.execution_status||'Execution status unknown'):step.result.error ? 'Tool error' : stepStatus[step.state] ?? step.state}</td>
             <td><div className="agent-row-actions">
               {step.state === 'pending' && <>
-                <button className="agent-primary" disabled={busy || !['review', 'completed'].includes(run.status)} onClick={() => onReview(step)}>Review proposal</button>
+                <button className="agent-primary" disabled={busy || (!['review', 'completed'].includes(run.status) && !isRecoverableGeneratedDraft(run,step))} onClick={() => onReview(step)}>Review proposal</button>
                 <button className="agent-secondary" disabled={busy} onClick={() => onDismiss(step)}>Dismiss proposal</button>
               </>}
               {step.artifact_id && <button className="agent-link" disabled={busy} onClick={() => onOpenArtifact(step.artifact_id!, pageProject)}>Open page <ArrowUpRight size={14}/></button>}
@@ -340,6 +340,7 @@ export function AgentView({initialRunId,onOpenArtifact,onOpenProject,registerBef
           {active&&<button className="agent-secondary" disabled={busy} onClick={()=>void stop()}><Square size={14}/> Stop run</button>}
         </header>
         {selected.error&&<p role="alert" className="agent-error">{selected.error}</p>}{active&&<p role="status">Working with your selected context… {selected.steps.length} of 8 actions recorded.</p>}{active&&<p className="agent-background-note">You can leave this view and keep working. <button type="button" className="agent-link" onClick={openAgentTasks}>Open agent tasks</button></p>}{selected.parent_run_id&&<button type="button" className="agent-thread-link" disabled={busy} onClick={()=>void openSavedRun(selected.parent_run_id!)}>Previous conversation turn</button>}{selected.document_id&&<button type="button" className="agent-link" disabled={busy} onClick={()=>onOpenArtifact(selected.document_id!)}>Open original document</button>}
+        {selected.steps.some(step=>isRecoverableGeneratedDraft(selected,step))&&<p className="agent-helper" role="status">A generated draft is available for review. The Agent did not finish. Applying the draft keeps this run’s original outcome and checks whether its sources are still current.</p>}
         {selected.summary&&<section className="agent-result" aria-label="Agent result"><h3>Result</h3><Prose onOpenProject={onOpenProject} onOpen={id=>onOpenArtifact(id,selected?.project_id)}>{selected.summary}</Prose></section>}
         <section className="agent-activity" data-guide-target="agent-activity" aria-label="Agent activity">
           <h3>Activity and proposals</h3>

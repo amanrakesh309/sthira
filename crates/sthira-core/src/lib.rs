@@ -1671,6 +1671,25 @@ impl Engine {
                 ));
             }
         }
+        if let Some(receipt) = research_receipt {
+            let packet =
+                serde_json::json!({"local_source_basis":receipt.result.local_source_basis});
+            let scope = receipt
+                .result
+                .local_source_basis
+                .first()
+                .and_then(|basis| basis.scope_project_id.as_deref());
+            if workspace_agent::validate_research_basis(&tx, &packet, scope).is_err() {
+                conversation::record_research_generation_tx(
+                    &tx,
+                    receipt,
+                    conversation::ResearchGenerationDisposition::Recovered,
+                    now_ms,
+                )?;
+                tx.commit()?;
+                return Ok(None);
+            }
+        }
         if let Some((version, hash)) = expected_basis {
             if existing.version != version || existing.content_hash != hash {
                 if let Some(receipt) = research_receipt {

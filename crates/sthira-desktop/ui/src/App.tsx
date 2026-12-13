@@ -723,6 +723,7 @@ const WorkspaceApp: React.FC = () => {
       const lastStageMsg = lastStage?.message?.trim() || null;
       const recoveredResearch = lastStage?.stage === 'target_changed';
       const isPartialCoverage = Boolean(
+        result.evidence_gaps?.length || result.stages?.some(stage => stage.stage === 'partial_quality') ||
         lastStage?.stage === 'partial_search_failure' ||
           lastStageMsg?.toLowerCase().includes('partial search coverage')
       );
@@ -740,7 +741,7 @@ const WorkspaceApp: React.FC = () => {
                 lastStageMsg ||
                 (isFailedSearch
                   ? '⚠️ Web search returned no results; synthesized using local context.'
-                  : 'Research complete.'),
+                  : 'Research draft ready for review.'),
               refreshToken: prev.refreshToken + 1,
             }
           : prev

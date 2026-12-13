@@ -9,7 +9,7 @@ function boot(search: string, stored: Record<string, string>, dark: boolean) {
     import { readFileSync } from 'node:fs';
     import { JSDOM } from 'jsdom';
     const input = JSON.parse(readFileSync(0, 'utf8'));
-    const server = await createServer({ server: { middlewareMode: true, watch: null } });
+    const server = await createServer({ logLevel: 'silent', server: { middlewareMode: true, watch: null } });
     try {
       const html = await server.transformIndexHtml('/', readFileSync('index.html', 'utf8'));
       const page = new JSDOM(html, { url: 'http://localhost/' + input.search, runScripts: 'outside-only' });

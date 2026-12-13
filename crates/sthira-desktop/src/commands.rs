@@ -4229,6 +4229,36 @@ pub async fn handle_run_research_into_page_scoped(
     options: ResearchIntoPageOptions,
     on_progress: tauri::ipc::Channel<sthira_core::engines::research_engine::ResearchStage>,
 ) -> Result<sthira_core::engines::research_engine::WebResearchResult, String> {
+    handle_run_research_into_page_scoped_with_policy(
+        engine,
+        artifact_id,
+        query,
+        options,
+        on_progress,
+        sthira_core::llm::lifecycle::RequestPolicy::standard(),
+    )
+    .await
+}
+
+/// Explicit caller budget for an isolated or otherwise deliberately longer run.
+/// The ordinary desktop command always supplies the standard policy.
+pub async fn handle_run_research_into_page_scoped_with_policy(
+    engine: &Engine,
+    artifact_id: String,
+    query: String,
+    options: ResearchIntoPageOptions,
+    on_progress: tauri::ipc::Channel<sthira_core::engines::research_engine::ResearchStage>,
+    policy: sthira_core::llm::lifecycle::RequestPolicy,
+) -> Result<sthira_core::engines::research_engine::WebResearchResult, String> {
+    if policy.generation_budget.is_zero()
+        || policy.workflow_deadline.is_zero()
+        || policy.generation_budget > std::time::Duration::from_secs(900)
+        || policy.workflow_deadline > std::time::Duration::from_secs(900)
+    {
+        return Err(
+            "The explicit Research budget must be between one second and fifteen minutes.".into(),
+        );
+    }
     let ResearchIntoPageOptions {
         web_search_mode,
         template_id,
@@ -4249,10 +4279,11 @@ pub async fn handle_run_research_into_page_scoped(
         .map(|template| template.snapshot());
     let resolved = {
         let reader = engine.db().reader().map_err(|e| e.to_string())?;
-        sthira_core::llm::resolve_model_provider(
+        sthira_core::llm::dispatcher::resolve_model_provider_with_policy(
             &reader,
             model_id.as_deref(),
             engine.model(),
+            policy,
             engine.credentials(),
         )
         .map_err(|e| e.to_string())?
@@ -4314,8 +4345,7 @@ pub async fn handle_run_research_into_page_scoped(
         let _ = on_progress.send(stage);
     };
 
-    let research_deadline =
-        sthira_core::llm::lifecycle::RequestPolicy::standard().workflow_deadline;
+    let research_deadline = policy.workflow_deadline;
     let research_budget = Some(research_deadline);
     // Planning, search, fetch and extraction consume this same overall limit.
     // Keep persistence outside the timeout so an actual commit is reported truthfully.
@@ -4409,7 +4439,7 @@ pub async fn handle_run_research_into_page_scoped(
         None => {
             let stage = ResearchStage {
                 stage: "target_changed".into(),
-                message: "The page changed during Research. Your newer draft was kept; the generated result and receipt are available in the document conversation for review.".into(),
+                message: "The page or a Research source changed during generation. Your saved draft was kept; the generated result and receipt are available in the document conversation for review.".into(),
             };
             progress(stage.clone());
             result.stages.push(stage);

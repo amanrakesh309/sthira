@@ -557,6 +557,77 @@ fn running(conn: &Connection, id: &str, token: &CancellationToken) -> Result<(),
     }
     Ok(())
 }
+type CreationReceiptRow = (String, String, String, Option<String>, Option<String>, bool);
+
+struct AgentGenerationBudget {
+    deadline: tokio::time::Instant,
+    policy: RequestPolicy,
+}
+
+// Only host-generated, retained page packets can be reviewed after an incomplete run.
+fn recoverable_packet(status: &str, action: &Value, result: &Value) -> bool {
+    if !matches!(status, "failed" | "interrupted") {
+        return false;
+    }
+    let operation = match action["type"].as_str() {
+        Some("propose_research") => "research",
+        Some("propose_plan") => "plan",
+        _ => return false,
+    };
+    let packet = &result["packet"];
+    packet["operation"] == operation
+        && packet["title"]
+            .as_str()
+            .is_some_and(|s| !s.trim().is_empty())
+        && packet["content_md"]
+            .as_str()
+            .is_some_and(|s| !s.trim().is_empty())
+        && packet["destination"]["kind"] == "new_page"
+        && (operation != "research"
+            || !packet["documents"].as_array().is_some_and(|docs| {
+                docs.iter().any(|doc| {
+                    doc["url"]
+                        .as_str()
+                        .is_some_and(|url| url.starts_with("sthira://artifact/"))
+                })
+            })
+            || packet["local_source_basis"]
+                .as_array()
+                .is_some_and(|basis| !basis.is_empty()))
+}
+
+pub(crate) fn validate_research_basis(
+    conn: &Connection,
+    packet: &Value,
+    project: Option<&str>,
+) -> Result<(), CoreError> {
+    let Some(basis) = packet.get("local_source_basis") else {
+        return Ok(());
+    };
+    let basis: Vec<crate::engines::research_engine::LocalResearchSourceBasis> =
+        serde_json::from_value(basis.clone())?;
+    scope_live(conn, project)?;
+    for source in basis {
+        if source.scope_project_id.as_deref() != project
+            || !page_allowed(conn, project, &source.artifact_id, None)?
+        {
+            return Err(error(
+                "A Research source left the original scope. Ask for an updated proposal.",
+            ));
+        }
+        let current = Engine::get_artifact_tx(conn, &source.artifact_id)?;
+        if current.version != source.version
+            || current.content_hash != source.content_hash
+            || current.title != source.title
+        {
+            return Err(error(
+                "A Research source changed. Ask for an updated proposal before applying.",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Atomically consume a reviewed create proposal inside the existing artifact transaction.
 pub(crate) fn claim_creation(
     conn: &Connection,
@@ -565,11 +636,27 @@ pub(crate) fn claim_creation(
     project: Option<&str>,
 ) -> Result<(), CoreError> {
     external::check_step(conn, id)?;
-    let eligible: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM agent_steps s JOIN agent_runs r ON r.id=s.run_id WHERE s.id=?1 AND s.state='pending' AND json_extract(s.action_json,'$.type') IN ('propose_create','propose_research','propose_plan') AND r.status IN ('review','completed') AND r.project_id IS ?2 AND r.document_id IS NULL AND r.allow_edits=1)",params![id,project],|r|r.get(0))?;
-    if !eligible {
+    let row: Option<CreationReceiptRow> = conn.query_row(
+        "SELECT s.action_json,s.result_json,r.status,r.project_id,r.document_id,r.allow_edits FROM agent_steps s JOIN agent_runs r ON r.id=s.run_id WHERE s.id=?1 AND s.state='pending'", [id], |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))).optional()?;
+    let (action, result, status, original_project, document, allow_edits) =
+        row.ok_or_else(|| error("This proposal is no longer available."))?;
+    let action: Value = serde_json::from_str(&action)?;
+    let result: Value = serde_json::from_str(&result)?;
+    if !matches!(
+        action["type"].as_str(),
+        Some("propose_create" | "propose_research" | "propose_plan")
+    ) || (!matches!(status.as_str(), "review" | "completed")
+        && !recoverable_packet(&status, &action, &result))
+        || original_project.as_deref() != project
+        || document.is_some()
+        || !allow_edits
+    {
         return Err(error(
             "This agent proposal is no longer available to apply.",
         ));
+    }
+    if action["type"] == "propose_research" {
+        validate_research_basis(conn, &result["packet"], project)?;
     }
     scope_live(conn, project)?;
     conn.execute(
@@ -1059,6 +1146,26 @@ impl Engine {
         id: &str,
         token: &CancellationToken,
     ) -> Result<AgentRun, CoreError> {
+        let mut policy = RequestPolicy::standard();
+        policy.workflow_deadline = std::time::Duration::from_secs(480);
+        self.execute_agent_run_with_policy(id, token, policy).await
+    }
+    /// Explicit per-run budget; never changes a saved model or workflow default.
+    pub async fn execute_agent_run_with_policy(
+        &self,
+        id: &str,
+        token: &CancellationToken,
+        policy: RequestPolicy,
+    ) -> Result<AgentRun, CoreError> {
+        if policy.generation_budget.is_zero()
+            || policy.workflow_deadline.is_zero()
+            || policy.generation_budget > std::time::Duration::from_secs(900)
+            || policy.workflow_deadline > std::time::Duration::from_secs(900)
+        {
+            return Err(error(
+                "The explicit run budget must be between one second and fifteen minutes.",
+            ));
+        }
         let run = self.agent_run(id)?;
         self.require_agent_skills_for_run(id)?;
         {
@@ -1066,13 +1173,11 @@ impl Engine {
             if writer.execute("UPDATE agent_runs SET revision=revision+1,status='running',updated_at=?2 WHERE id=?1 AND status='queued'",params![id,self.clock().now_ms()])? !=1 {return Err(error("This run has already started or stopped."));}
         }
         self.emit_event(CoreEvent::AgentChanged { id: id.into() });
-        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(480);
-        let result = tokio::time::timeout_at(deadline, self.agent_loop(&run, token, deadline))
+        let deadline = tokio::time::Instant::now() + policy.workflow_deadline;
+        let result = tokio::time::timeout_at(deadline, self.agent_loop(&run, token, deadline, policy))
             .await
             .unwrap_or_else(|_| {
-                Err(error(
-                    "The agent reached its eight-minute time limit. Start a new run to continue.",
-                ))
+                Err(error(&format!("The agent reached its {}-second time limit. Retained drafts remain available for review.",policy.workflow_deadline.as_secs())))
             });
         if let Err(failure) = result {
             self.fail_agent_run(id, &failure.to_string())?;
@@ -1175,6 +1280,7 @@ impl Engine {
         run: &AgentRun,
         token: &CancellationToken,
         deadline: tokio::time::Instant,
+        policy: RequestPolicy,
     ) -> Result<(), CoreError> {
         self.require_agent_skills_for_run(&run.id)?;
         let model = {
@@ -1183,7 +1289,7 @@ impl Engine {
                 &reader,
                 Some(&run.model_id),
                 self.model(),
-                RequestPolicy::standard(),
+                policy,
                 self.credentials(),
             )?
         };
@@ -1452,8 +1558,15 @@ impl Engine {
                     AgentAction::ProposeResearch { .. } | AgentAction::ProposePlan { .. }
                 );
             let outcome = if generated_proposal {
-                self.record_generated_proposal(run, token, sequence, &action, &read_pages, deadline)
-                    .await?
+                self.record_generated_proposal(
+                    run,
+                    token,
+                    sequence,
+                    &action,
+                    &read_pages,
+                    AgentGenerationBudget { deadline, policy },
+                )
+                .await?
             } else {
                 self.record_agent_action_with_read_state(
                     run,
@@ -1620,6 +1733,35 @@ impl Engine {
         Ok(Some(result))
     }
 
+    /// Keep a completed but invalid Research draft readable without creating a proposal.
+    fn record_rejected_research(
+        &self,
+        run: &AgentRun,
+        token: &CancellationToken,
+        sequence: usize,
+        action: &AgentAction,
+        mut packet: Value,
+        reason: &str,
+    ) -> Result<(), CoreError> {
+        let content = packet
+            .as_object_mut()
+            .and_then(|fields| fields.remove("content_md"))
+            .unwrap_or(Value::Null);
+        let receipt = json!({"error":reason,"retained_generation":true,"validation":"rejected","title":packet["title"],"content_md":content,"rejected_generation":packet});
+        let mut writer = self.db().writer();
+        let tx = writer.transaction()?;
+        running(&tx, &run.id, token)?;
+        scope_live(&tx, run.project_id.as_deref())?;
+        let now = self.clock().now_ms();
+        tx.execute("INSERT INTO agent_steps(id,run_id,sequence,action_json,result_json,state,created_at) VALUES(?1,?2,?3,?4,?5,'done',?6)",params![uuid::Uuid::new_v4().to_string(),run.id,sequence as i64,serde_json::to_string(action)?,receipt.to_string(),now])?;
+        tx.execute(
+            "UPDATE agent_runs SET revision=revision+1,updated_at=?2 WHERE id=?1",
+            params![run.id, now],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Research/Plan generation is non-publishing. The network/model work happens here,
     /// then the packet is saved as a pending step in one transaction after rechecking
     /// that the run is still active and the original scope is intact.
@@ -1630,8 +1772,12 @@ impl Engine {
         sequence: usize,
         action: &AgentAction,
         read_pages: &HashMap<String, crate::Artifact>,
-        parent_deadline: tokio::time::Instant,
+        budget: AgentGenerationBudget,
     ) -> Result<Value, CoreError> {
+        let AgentGenerationBudget {
+            deadline: parent_deadline,
+            policy,
+        } = budget;
         if run.document_id.is_some() {
             return Err(error(
                 "Document chat cannot start Research or Plan generation. Use the workspace Agent.",
@@ -1665,7 +1811,7 @@ impl Engine {
                 &reader,
                 Some(&run.model_id),
                 self.model(),
-                RequestPolicy::standard(),
+                policy,
                 self.credentials(),
             )?;
             self.with_model(std::sync::Arc::clone(&resolved.provider))
@@ -1730,7 +1876,7 @@ impl Engine {
                     let _ = self.set_agent_progress(&run.id, token, &stage.stage, &stage.message);
                 };
                 let now = tokio::time::Instant::now();
-                let generation_budget = RequestPolicy::standard()
+                let generation_budget = policy
                     .generation_budget
                     .min(parent_deadline.saturating_duration_since(now));
                 if generation_budget.is_zero() {
@@ -1774,7 +1920,8 @@ impl Engine {
                     "validating",
                     "Validating sources and the proposed research…",
                 );
-                crate::engines::research_engine::validate_research_sources(&result)?;
+                let validation_failure =
+                    crate::engines::research_engine::validate_research_sources(&result).err();
                 if search_provider_name.is_none() {
                     search_provider_name = result.search_provider.clone();
                 }
@@ -1803,6 +1950,7 @@ impl Engine {
                     })).collect::<Vec<_>>(),
                     "findings_count": result.findings.len(),
                     "findings": result.findings,
+                    "local_source_basis": result.local_source_basis,
                     "evidence_mode": result.mode_used.as_str(),
                     "search_status": result.search_status,
                     "search_provider": result.search_provider,
@@ -1827,6 +1975,17 @@ impl Engine {
                 if let Some(diagnostics) = result.search_diagnostics.as_ref() {
                     packet["search_queries_used"] = json!(result.search_queries_used);
                     packet["search_diagnostics"] = json!(diagnostics);
+                }
+                if let Some(failure) = validation_failure {
+                    self.record_rejected_research(
+                        run,
+                        token,
+                        sequence,
+                        action,
+                        packet,
+                        &failure.to_string(),
+                    )?;
+                    return Err(failure);
                 }
                 let mut compact = json!({
                     "proposal": "Research draft already generated and awaiting owner review. Apply saves this content; no page, source record, or project was created.",
@@ -1933,7 +2092,7 @@ impl Engine {
                     },
                 );
                 let now = tokio::time::Instant::now();
-                let generation_budget = RequestPolicy::standard()
+                let generation_budget = policy
                     .generation_budget
                     .min(parent_deadline.saturating_duration_since(now));
                 if generation_budget.is_zero() {
@@ -2624,7 +2783,14 @@ impl Engine {
         if step.state != "pending" {
             return Err(error("This proposal has already been reviewed."));
         }
-        if apply && !matches!(run.status.as_str(), "review" | "completed") {
+        if apply
+            && !matches!(run.status.as_str(), "review" | "completed")
+            && !recoverable_packet(
+                &run.status,
+                &serde_json::to_value(&step.action)?,
+                &step.result,
+            )
+        {
             return Err(error(
                 "Only proposals from a successfully finished run can be applied.",
             ));
@@ -3368,7 +3534,10 @@ pub(crate) fn claim_workflow_review(
         row.ok_or_else(|| error("This proposal has already been reviewed or is unavailable."))?;
     let action: Value = serde_json::from_str(&action)?;
     let result: Value = serde_json::from_str(&result)?;
-    if action["type"] != kind || !matches!(status.as_str(), "review" | "completed") {
+    if action["type"] != kind
+        || (!matches!(status.as_str(), "review" | "completed")
+            && !recoverable_packet(&status, &action, &result))
+    {
         return Err(error("This proposal is not eligible for review."));
     }
     scope_live(conn, project.as_deref())?;
@@ -3387,7 +3556,7 @@ pub(crate) fn claim_workflow_review(
         }
     }
     if kind == "propose_plan" {
-        if document.is_some() {
+        if !allow_edits || document.is_some() {
             return Err(error("Document scope cannot create a plan page."));
         }
         let receipt = result.get("packet").unwrap_or(&result);
@@ -3465,7 +3634,7 @@ pub(crate) fn claim_workflow_review(
         "UPDATE agent_steps SET state='applied',artifact_id=COALESCE(?2,artifact_id) WHERE id=?1",
         params![step_id, new_artifact],
     )?;
-    conn.execute("UPDATE agent_runs SET revision=revision+1,status=CASE WHEN EXISTS(SELECT 1 FROM agent_steps s LEFT JOIN document_conversation_turns t ON t.id=s.turn_id WHERE s.run_id=agent_runs.id AND COALESCE(t.proposal_state,s.state)='pending') THEN 'review' ELSE 'completed' END WHERE id=(SELECT run_id FROM agent_steps WHERE id=?1)",[step_id])?;
+    conn.execute("UPDATE agent_runs SET revision=revision+1,status=CASE WHEN status IN ('failed','interrupted') THEN status WHEN EXISTS(SELECT 1 FROM agent_steps s LEFT JOIN document_conversation_turns t ON t.id=s.turn_id WHERE s.run_id=agent_runs.id AND COALESCE(t.proposal_state,s.state)='pending') THEN 'review' ELSE 'completed' END WHERE id=(SELECT run_id FROM agent_steps WHERE id=?1)",[step_id])?;
     Ok(result)
 }
 impl Engine {

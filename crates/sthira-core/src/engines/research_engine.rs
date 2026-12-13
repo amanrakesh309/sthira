@@ -5,6 +5,9 @@ use crate::{
     search::{scraper, ScrapedWebDocument, SearchProvider, SearchResultItem},
     vault, ArtifactType, Authorship, CoreError, CoreEvent, Engine, ModelProvider,
 };
+mod quote_spans;
+mod synthesis_review;
+
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -45,6 +48,7 @@ const PASSAGE_BLOCK_BUDGET: usize = 1_200;
 #[serde(rename_all = "snake_case")]
 pub enum ResearchExtractionOrigin {
     ModelExtraction,
+    ModelSelectedSpan,
     DeterministicExcerpt,
 }
 
@@ -52,6 +56,9 @@ pub enum ResearchExtractionOrigin {
 pub struct WebResearchFinding {
     pub statement: String,
     pub quote: String,
+    /// Host-captured containing section; not a model claim or proof of entailment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_context: Option<String>,
     pub source_url: String,
     pub domain: String,
     pub title: String,
@@ -61,6 +68,15 @@ pub struct WebResearchFinding {
     /// Absent for historical findings whose extraction path was not recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extraction_origin: Option<ResearchExtractionOrigin>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LocalResearchSourceBasis {
+    pub artifact_id: String,
+    pub version: i64,
+    pub content_hash: String,
+    pub title: Option<String>,
+    pub scope_project_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -86,6 +102,8 @@ pub struct WebResearchResult {
     pub external_sources_count: usize,
     #[serde(default)]
     pub matching_vault_artifacts: Vec<String>,
+    #[serde(default)]
+    pub local_source_basis: Vec<LocalResearchSourceBasis>,
     /// Ordered progress stages, so the UI can replay the run's narrative.
     pub stages: Vec<ResearchStage>,
     /// Numbered citation index backing the `[Source N]` markers in the markdown.
@@ -169,6 +187,9 @@ struct KeywordExtractionOutput {
 #[derive(Serialize, Deserialize, schemars::JsonSchema)]
 struct GroundedQuoteItem {
     pub statement: String,
+    #[serde(default)]
+    pub source_span_id: String,
+    #[serde(default)]
     pub exact_quote: String,
 }
 
@@ -177,10 +198,23 @@ struct GroundedExtractionOutput {
     pub findings: Vec<GroundedQuoteItem>,
 }
 
+#[derive(Serialize, schemars::JsonSchema)]
+struct GroundedSpanSelectionOutput {
+    findings: Vec<GroundedSpanSelectionItem>,
+}
+#[derive(Serialize, schemars::JsonSchema)]
+struct GroundedSpanSelectionItem {
+    statement: String,
+    source_span_id: String,
+}
+
 /// Model-produced narrative synthesis over the retrieved evidence.
 #[derive(Serialize, Deserialize, schemars::JsonSchema)]
 struct ResearchSynthesisOutput {
     pub synthesis: String,
+    /// Model-reported answers to host-recognized explicit requirements, not proof of entailment.
+    #[serde(default)]
+    pub coverage: Vec<synthesis_review::CoverageAnswer>,
     #[serde(
         default,
         deserialize_with = "crate::llm::page_blocks::deserialize_page_blocks"
@@ -190,6 +224,13 @@ struct ResearchSynthesisOutput {
     /// Where retrieved context contradicts older conventions or prior versions.
     pub contradictions_and_evolution: Vec<String>,
     pub open_questions: Vec<String>,
+    /// Host-generated review limits cannot be supplied or cleared by model JSON.
+    #[serde(default, skip_deserializing)]
+    #[schemars(skip)]
+    pub review_warnings: Vec<String>,
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub template_basis: String,
 }
 
 #[derive(Serialize, Deserialize, schemars::JsonSchema)]
@@ -791,16 +832,16 @@ async fn execute_multi_query_research_with_diagnostics(
         let domain = extract_domain_from_url(&doc.url);
         let favicon = domain_favicon_url(&domain);
         let title = scraper::decode_html_entities(&doc.title);
-        let passages =
-            select_relevant_passages(inquiry, &doc.content_md, EXTRACTION_PASSAGE_BUDGET);
+        let offered_spans = quote_spans::candidates(doc, inquiry, EXTRACTION_PASSAGE_BUDGET);
+        let passages = serde_json::to_string(&offered_spans)?;
 
         // Attempt LLM quote extraction first, bounded to the remaining per-document
         // extraction budget and cancelled cooperatively at the boundary.
-        let schema = schemars::schema_for!(GroundedExtractionOutput);
+        let schema = schemars::schema_for!(GroundedSpanSelectionOutput);
         let schema_val = serde_json::to_value(&schema).unwrap_or_default();
-        let sys_prompt = "You are a factual evidence extractor. Extract 2 to 3 substantive facts that answer the supplied research inquiry, using only the document passages. Titles, publication identifiers, navigation and unrelated facts are not findings. Preserve negation, optional versus required wording, conditions, units, ranges and the event from which any duration is measured. The statement must follow from its exact quote in that same scope. The `exact_quote` MUST be an exact character-for-character verbatim snippet from those passages; do not paraphrase, complete, or join text.";
+        let sys_prompt = "You are a factual evidence extractor. Extract 2 to 3 substantive facts that answer the supplied research inquiry, using only the document passages. Titles, publication identifiers, navigation and unrelated facts are not findings. Preserve negation, optional versus required wording, conditions, units, ranges and the event from which any duration is measured. The statement must follow from its exact quote in that same scope. A source_context heading limits the selected passage; a rule inside one status, event or subsection must not be generalized to others. Select the source_span_id of a supplied host-owned source span. The application inserts that span's original exact_quote bytes; do not retype source text or invent an ID. Keep each statement within the selected span's conditions and scope. Return 2 to 3 substantive selections, not headings or navigation.";
         let usr_prompt = format!(
-            "Research inquiry: {}{}\n\nSource {}: {}\nURL: {}\n\nSelected document passages (navigation and boilerplate omitted):\n{}\nExtract findings with exact quotes:",
+            "Research inquiry: {}{}\n\nSource {}: {}\nURL: {}\n\nSelectable source spans (IDs are bound to this document; navigation and boilerplate omitted):\n{}\nExtract findings with exact quotes by selecting source_span_id:",
             inquiry,
             owner_request_context(owner_request),
             documents
@@ -1008,8 +1049,12 @@ async fn execute_multi_query_research_with_diagnostics(
     .await?;
 
     // 7. Assemble the grounded research document.
+    for warning in &synthesis.review_warnings {
+        emit(&mut stages, "partial_quality", warning.clone());
+        evidence_gaps.push(warning.clone());
+    }
     if let Some(warning) =
-        template_synthesis_warning(template_snapshot, &synthesis.synthesis, &title)
+        template_synthesis_warning(template_snapshot, &synthesis.template_basis, &title)
     {
         emit(&mut stages, "partial_template", warning.clone());
         evidence_gaps.push(warning);
@@ -1095,9 +1140,12 @@ async fn execute_multi_query_research_with_diagnostics(
         }
     }
 
-    let done_message = match &partial_warning {
-        Some(warn) => format!("Research complete with partial search coverage ({warn})"),
-        None => "Research complete.".to_string(),
+    let done_message = if let Some(warning) = partial_warning.as_ref() {
+        format!("Research draft ready for review with partial search coverage ({warning}).")
+    } else if evidence_gaps.is_empty() {
+        "Research draft ready for review.".to_string()
+    } else {
+        "Research draft ready for review with reported limits.".to_string()
     };
     stages.push(ResearchStage {
         stage: "done".to_string(),
@@ -1124,6 +1172,7 @@ async fn execute_multi_query_research_with_diagnostics(
         search_status,
         external_sources_count,
         matching_vault_artifacts: Vec::new(),
+        local_source_basis: Vec::new(),
         template_snapshot: template_snapshot.cloned(),
         search_provider: None,
         search_diagnostics: Some(diagnostics.clone()),
@@ -1211,6 +1260,10 @@ async fn synthesize_with_temporal_grounding(
     }
 
     let verified = format_numbered_findings(documents, findings);
+    let quote_references = synthesis_review::catalog(documents, findings);
+    let quote_reference_prompt = synthesis_review::prompt(&quote_references);
+    let requirements = synthesis_review::requirements(inquiry, owner_request);
+    let coverage_prompt = synthesis_review::requirements_prompt(&requirements);
 
     let tool_prompt_prefix = if documents.is_empty() {
         "No web or local evidence was retrieved. Give useful guidance from model knowledge, explicitly distinguish assumptions and unverified claims, and do not invent citations or claim to have searched. "
@@ -1232,7 +1285,7 @@ async fn synthesize_with_temporal_grounding(
     let system_prompt = format!(
         "Today is {today}. {tool_prompt_prefix}Use the retrieved web context for current specifications, versions, and \
          benchmarks. If the retrieved context contradicts older conventions, explicitly flag the \
-         difference in `contradictions_and_evolution`. Preserve scope, negation, MAY/SHOULD/MUST distinctions, conditions, units and timing starting events. Quoted source wording must be copied verbatim, including line breaks and spacing. If you cannot preserve an exact contiguous quote, paraphrase without quotation marks and cite the source. Exact quote identity does not prove that the claim follows in the same scope. Do not strengthen a recommendation or optional behavior into a requirement. The question is not evidence of a rule. A contradiction needs conflicting sourced statements; missing evidence or a request to compare is not a contradiction. Return an empty contradiction list when none is actually supported. Explicitly disclose unmet requested details and host-reported evidence limits. Never use a publication title as proof of its contents. Ground every claim in the retrieved context \
+         difference in `contradictions_and_evolution`. Preserve scope, negation, MAY/SHOULD/MUST distinctions, conditions, units and timing starting events. Keep source section context attached to rules; do not generalize a condition from a different section. For direct source quotations, insert only a supplied host quote reference such as {{{{quote:q1}}}}. The host inserts its original source bytes and citation. Use only one or two representative host quotes; use ordinary [Source N] citations for other supported claims. Never retype, complete or join source quotations yourself. For other wording, paraphrase without quotation marks and cite the source. Supplied reference IDs correspond to the numbered verified findings; unknown IDs remain visible as review warnings. Exact quote identity does not prove that the claim follows in the same scope. Do not strengthen a recommendation or optional behavior into a requirement. The question is not evidence of a rule. A contradiction needs conflicting sourced statements; missing evidence or a request to compare is not a contradiction. Return an empty contradiction list when none is actually supported. Explicitly disclose unmet requested details and host-reported evidence limits. Never use a publication title as proof of its contents. Ground every claim in the retrieved context \
          when evidence is supplied. Use a separate [Source N] marker for each source you cite, for example [Source 1] [Source 2]. When using a verified finding, cite the source number beside that finding. Cite only sources that support the specific claim. Retrieved context contains relevance-selected passages rather than an opening excerpt, so check the later passages for specific dates and events. With no retrieved evidence, answer the inquiry from general knowledge, clearly label assumptions and unverified claims, and do not invent citations. Output strictly JSON.{template_instruction}"
     );
     let system_prompt = format!(
@@ -1261,16 +1314,17 @@ async fn synthesize_with_temporal_grounding(
     let user_prompt = format!(
         "Research inquiry: {inquiry}{owner_context}\n\nHost-reported evidence limits (do not conceal these):\n{evidence_limits}\n\n{context_header}\n{context}\n\
          Verified findings with their source numbers and exact quotes:\n{verified}\n\
-         Produce the synthesis, the contradictions/evolution list, and remaining open questions."
+         Host quote reference catalogue (insert a matching {{{{quote:qN}}}} token; do not retype quotes):\n{quote_reference_prompt}\n\
+         Required coverage (bounded explicit owner requirements):\n{coverage_prompt}\n\
+         In coverage return one entry for each requirement_id, status addressed or missing, a concise answer explaining the requested detail, and evidence_ids from the host quote catalogue. An interpretation must explain how the value is used, not merely repeat its name or grammar. For durations and dates, explain units, reference events and relative versus absolute meaning where relevant. If evidence is missing, report missing without inventing a rule. A reported answer is not a verification claim.\n\
+         Produce the synthesis, coverage entries, the contradictions/evolution list, and remaining open questions."
     );
 
     let schema = schemars::schema_for!(ResearchSynthesisOutput);
     let schema_val = serde_json::to_value(&schema).unwrap_or_default();
-    let policy = crate::llm::lifecycle::RequestPolicy::standard();
     let synthesis_deadline = deadline
         .checked_sub(Duration::from_secs(2))
-        .unwrap_or(deadline)
-        .min(tokio::time::Instant::now() + policy.workflow_deadline);
+        .unwrap_or(deadline);
     let synthesis_timeout = remaining_research_budget(synthesis_deadline);
     if synthesis_timeout < Duration::from_secs(2) {
         return Err(CoreError::Model(
@@ -1290,6 +1344,7 @@ async fn synthesize_with_temporal_grounding(
             if let Ok(mut parsed) = serde_json::from_str::<ResearchSynthesisOutput>(&json) {
                 if !parsed.synthesis.trim().is_empty() {
                     parsed.synthesis = crate::llm::page_blocks::append_page_blocks(parsed.synthesis, std::mem::take(&mut parsed.page_blocks));
+                    synthesis_review::apply(&mut parsed, documents, &quote_references, &requirements);
                     return Ok(parsed);
                 }
             }
@@ -1321,9 +1376,14 @@ fn format_numbered_findings(
                 .position(|document| document.url == finding.source_url)?
                 + 1;
             Some(format!(
-                "- [Source {index}] {}{}\n{}",
+                "- [Source {index}] {}{}\n{}{}",
                 finding.statement,
                 finding_origin_note(finding),
+                finding
+                    .source_context
+                    .as_ref()
+                    .map(|context| format!("Source section: {context}\n"))
+                    .unwrap_or_default(),
                 quote_markdown_lines(&finding.quote)
             ))
         })
@@ -1758,10 +1818,14 @@ fn substantive_quote(title: &str, quote: &str) -> bool {
 }
 
 fn finding_origin_note(finding: &WebResearchFinding) -> &'static str {
-    if finding.extraction_origin == Some(ResearchExtractionOrigin::DeterministicExcerpt) {
-        " (deterministic source excerpt; claim support requires review)"
-    } else {
-        ""
+    match finding.extraction_origin {
+        Some(ResearchExtractionOrigin::DeterministicExcerpt) => {
+            " (deterministic source excerpt; claim support requires review)"
+        }
+        Some(ResearchExtractionOrigin::ModelSelectedSpan) => {
+            " (host-resolved source span selected by the model; claim support requires review)"
+        }
+        _ => "",
     }
 }
 
@@ -1810,13 +1874,22 @@ fn collect_model_findings(
     let mut non_substantive = 0;
     let mut unverifiable = 0;
     for item in grounded.findings {
-        if !substantive_quote(&doc.title, &item.exact_quote) {
-            non_substantive += 1;
-            continue;
-        }
-        match VerifiedQuote::verify_exact(&doc.content_md, &content_hash, &item.exact_quote) {
+        let selected = !item.source_span_id.is_empty();
+        let verified = if selected {
+            quote_spans::resolve(doc, &item.source_span_id).ok_or(())
+        } else {
+            // Legacy exact-quote responses remain accepted through the existing strict guard.
+            if !substantive_quote(&doc.title, &item.exact_quote) {
+                non_substantive += 1;
+                continue;
+            }
+            VerifiedQuote::verify_exact(&doc.content_md, &content_hash, &item.exact_quote)
+                .map_err(|_| ())
+        };
+        match verified {
             Ok(vq) => findings.push(WebResearchFinding {
                 statement: item.statement,
+                source_context: quote_spans::context(doc, vq.start),
                 quote: vq.text,
                 source_url: doc.url.clone(),
                 domain: domain.clone(),
@@ -1824,7 +1897,11 @@ fn collect_model_findings(
                 favicon_url: domain_favicon_url(&domain),
                 quote_start: Some(vq.start),
                 quote_end: Some(vq.end),
-                extraction_origin: Some(ResearchExtractionOrigin::ModelExtraction),
+                extraction_origin: Some(if selected {
+                    ResearchExtractionOrigin::ModelSelectedSpan
+                } else {
+                    ResearchExtractionOrigin::ModelExtraction
+                }),
             }),
             Err(_) => unverifiable += 1,
         }
@@ -1863,6 +1940,7 @@ fn deterministic_finding_from_text(
         {
             return Some(WebResearchFinding {
                 statement: vq.text.clone(),
+                source_context: quote_spans::context(doc, vq.start),
                 quote: vq.text,
                 source_url: doc.url.clone(),
                 domain: domain.to_string(),
@@ -2172,7 +2250,24 @@ async fn execute_local_vault_research(
     let mut findings = Vec::new();
     let mut sources = Vec::new();
 
+    let mut local_source_basis = Vec::new();
     for (i, (id, title, content)) in hits.iter().enumerate() {
+        let current = engine.get_artifact(id)?;
+        if current.deleted_at.is_some()
+            || current.content_md != *content
+            || current.title.as_deref().unwrap_or("Untitled") != title
+        {
+            return Err(CoreError::InvariantViolation(
+                "A Research source changed before generation. Retry with current sources.".into(),
+            ));
+        }
+        local_source_basis.push(LocalResearchSourceBasis {
+            artifact_id: id.clone(),
+            version: current.version,
+            content_hash: current.content_hash,
+            title: current.title,
+            scope_project_id: scope_project_id.map(str::to_owned),
+        });
         documents.push(ScrapedWebDocument {
             url: format!("sthira://artifact/{id}"),
             title: title.clone(),
@@ -2263,8 +2358,20 @@ async fn execute_local_vault_research(
     if let Some(retrieved) = &retrieved {
         crate::retrieval::index::validate_passages(engine, &retrieved.hits, scope_project_id)?;
     }
+    for warning in &synthesis.review_warnings {
+        let stage = ResearchStage {
+            stage: "partial_quality".into(),
+            message: warning.clone(),
+        };
+        if let Some(callback) = on_stage {
+            callback(stage.clone());
+        }
+        stages.push(stage);
+        md.push_str(&format!("> **Evidence limit:** {warning}\n\n"));
+        evidence_gaps.push(warning.clone());
+    }
     if let Some(warning) =
-        template_synthesis_warning(template_snapshot, &synthesis.synthesis, &title)
+        template_synthesis_warning(template_snapshot, &synthesis.template_basis, &title)
     {
         let stage = ResearchStage {
             stage: "partial_template".into(),
@@ -2342,7 +2449,12 @@ async fn execute_local_vault_research(
 
     stages.push(ResearchStage {
         stage: "done".to_string(),
-        message: "Research complete.".to_string(),
+        message: if evidence_gaps.is_empty() {
+            "Research draft ready for review."
+        } else {
+            "Research draft ready for review with reported limits."
+        }
+        .to_string(),
     });
 
     Ok(WebResearchResult {
@@ -2358,6 +2470,7 @@ async fn execute_local_vault_research(
         search_status: "local_vault_only".to_string(),
         external_sources_count: 0,
         matching_vault_artifacts,
+        local_source_basis,
         stages: stages.clone(),
         sources,
         template_snapshot: template_snapshot.cloned(),
@@ -4207,6 +4320,7 @@ mod citation_validation_tests {
             .rev()
             .map(|document| WebResearchFinding {
                 statement: document.title.clone(),
+                source_context: None,
                 quote: document.content_md.clone(),
                 source_url: document.url.clone(),
                 domain: "example.test".into(),
@@ -4273,6 +4387,45 @@ mod finding_quality_tests {
             "garden watering seedlings",
         )
     }
+    #[test]
+    fn selected_source_span_uses_host_bytes_instead_of_retyped_quote() {
+        let doc = document("# Seasonal watering rules\n\nIf seedlings are newly planted,\r\nextra watering is recommended only during the first dry week.");
+        let response = serde_json::json!({"findings":[{
+            "statement":"Extra watering has a recorded condition.",
+            "source_span_id":"q:318527038a96332e8a6d722b54f168cd708bc51abe65eca6ca238882ff240ffe:27:121",
+            "exact_quote":"All seedlings must be watered every day."
+        }]});
+        let (findings, _) = collect_model_findings(&doc, &response.to_string());
+        assert_eq!(
+            findings.len(),
+            1,
+            "A host span selection must not depend on retyped source wording"
+        );
+        assert_eq!(findings[0].quote, "If seedlings are newly planted,\r\nextra watering is recommended only during the first dry week.");
+        assert_eq!(findings[0].quote_start, Some(27));
+        assert_eq!(findings[0].quote_end, Some(121));
+        assert_eq!(
+            serde_json::to_value(&findings[0]).unwrap()["extraction_origin"],
+            "model_selected_span"
+        );
+    }
+
+    #[test]
+    fn invalid_span_selection_cannot_fall_back_to_unrelated_legacy_quote() {
+        let doc = document("The north garden keeps its previously recorded watering schedule.");
+        let response = serde_json::json!({"findings":[{
+            "statement":"The schedule is recorded.",
+            "source_span_id":"q:wrong-source:0:64",
+            "exact_quote":doc.content_md
+        }]});
+        let (findings, warning) = collect_model_findings(&doc, &response.to_string());
+        assert!(
+            findings.is_empty(),
+            "An invalid selected span must not be hidden by a different valid quote"
+        );
+        assert!(warning.is_some());
+    }
+
     #[test]
     fn model_extraction_reports_malformed_and_empty_results() {
         let doc = document("Garden watering is restricted to the first dry week.");
@@ -4389,6 +4542,7 @@ mod evidence_boundary_tests {
         };
         let finding = WebResearchFinding {
             statement: "The recorded condition applies only to newly planted seedlings.".into(),
+            source_context: None,
             quote: verified.text.clone(),
             source_url: document.url.clone(),
             domain: "garden.example.test".into(),
@@ -4820,5 +4974,217 @@ mod query_fallback_tests {
             attempted_queries("garden watering timing", &["garden timing"]).await;
         assert_eq!(calls, ["garden timing", "garden watering timing"]);
         assert_eq!(diagnostics.skipped_query_count, 0);
+    }
+}
+
+#[cfg(test)]
+mod synthesis_contract_tests {
+    use super::*;
+    struct Narrative {
+        body: &'static str,
+        coverage: Vec<serde_json::Value>,
+    }
+    struct TestClock;
+    impl crate::Clock for TestClock {
+        fn now_ms(&self) -> i64 {
+            1_700_000_000_000
+        }
+    }
+    #[async_trait::async_trait]
+    impl ModelProvider for Narrative {
+        fn id(&self) -> &str {
+            "synthetic-narrative"
+        }
+        fn locality(&self) -> crate::Locality {
+            crate::Locality::Local
+        }
+        async fn generate_json(
+            &self,
+            _: &serde_json::Value,
+            _: &str,
+            _: &str,
+        ) -> Result<String, CoreError> {
+            Ok(serde_json::json!({"synthesis":self.body,"coverage":self.coverage,"contradictions_and_evolution":[],"open_questions":[]}).to_string())
+        }
+        async fn embed(&self, _: &[String]) -> Result<Vec<Vec<f32>>, CoreError> {
+            panic!("Synthesis must not dispatch embeddings")
+        }
+    }
+    async fn synthesize(body: &'static str) -> ResearchSynthesisOutput {
+        synthesize_coverage("Explain seasonal watering.", body, vec![]).await
+    }
+    async fn synthesize_coverage(
+        inquiry: &str,
+        body: &'static str,
+        coverage: Vec<serde_json::Value>,
+    ) -> ResearchSynthesisOutput {
+        let temporary = tempfile::tempdir().unwrap();
+        let engine = Engine::open(
+            temporary.path().join("qa.sqlite"),
+            temporary.path().join("vault"),
+            Arc::new(TestClock),
+            Arc::new(Narrative { body, coverage }),
+        )
+        .unwrap();
+        let quote = "If seedlings are newly planted,\nextra watering applies only during the first dry week.";
+        let document = ScrapedWebDocument {
+            url: "https://garden.example.test/conditions".into(),
+            title: "Watering conditions".into(),
+            content_md: format!(
+                "{quote}\n\nEstablished plants retain their previous watering schedule."
+            ),
+            published_date: None,
+            fetched_at: None,
+            from_cache: false,
+        };
+        let finding = WebResearchFinding {
+            statement: "Extra watering has a condition.".into(),
+            source_context: None,
+            quote: quote.into(),
+            source_url: document.url.clone(),
+            domain: "garden.example.test".into(),
+            title: document.title.clone(),
+            favicon_url: String::new(),
+            quote_start: Some(0),
+            quote_end: Some(quote.len()),
+            extraction_origin: Some(ResearchExtractionOrigin::ModelExtraction),
+        };
+        let established = "Established plants retain their previous watering schedule.";
+        let finding2 = WebResearchFinding {
+            statement: "The recorded schedule continues for established plants.".into(),
+            source_context: None,
+            quote: established.into(),
+            source_url: document.url.clone(),
+            domain: "garden.example.test".into(),
+            title: document.title.clone(),
+            favicon_url: String::new(),
+            quote_start: Some(quote.len() + 2),
+            quote_end: Some(document.content_md.len()),
+            extraction_origin: Some(ResearchExtractionOrigin::ModelExtraction),
+        };
+        synthesize_with_temporal_grounding(
+            &engine,
+            inquiry,
+            None,
+            "2026-12-13",
+            &[document],
+            &[finding, finding2],
+            WebSearchCapability::EngineAugmentedOnly,
+            None,
+            None,
+            &[],
+            tokio::time::Instant::now() + Duration::from_secs(300),
+        )
+        .await
+        .unwrap()
+    }
+    #[tokio::test]
+    async fn omitted_explicit_coverage_is_not_hidden_by_a_fluent_draft() {
+        let result = synthesize_coverage(
+            "Explain seasonal watering. Cover watering conditions and established plants.",
+            "This is a fluent draft about the garden.",
+            vec![],
+        )
+        .await;
+        let warnings = serde_json::to_value(result).unwrap()["review_warnings"].to_string();
+        assert!(warnings.contains("watering conditions"));
+        assert!(warnings.contains("established plants"));
+    }
+    #[tokio::test]
+    async fn reported_missing_coverage_is_retained_beside_supported_answers() {
+        let result = synthesize_coverage("Explain seasonal watering. Cover watering conditions and established plants.", "This is a retained narrative.", vec![
+            serde_json::json!({"requirement_id":"r1","status":"addressed","answer":"Extra watering applies only to newly planted seedlings during the first dry week.","evidence_ids":["q1"]}),
+            serde_json::json!({"requirement_id":"r2","status":"missing","answer":"","evidence_ids":[]})
+        ]).await;
+        assert!(result
+            .synthesis
+            .contains("Extra watering applies only to newly planted seedlings"));
+        assert!(result
+            .synthesis
+            .contains("No structured coverage answer was supplied"));
+        let warnings = serde_json::to_value(result).unwrap()["review_warnings"].to_string();
+        assert!(warnings.contains("established plants"));
+        assert!(!warnings.contains("Coverage gap: watering conditions"));
+    }
+    #[tokio::test]
+    async fn unknown_evidence_id_cannot_certify_reported_coverage() {
+        let result = synthesize_coverage("Cover watering conditions.", "A retained draft.", vec![serde_json::json!({"requirement_id":"r1","status":"addressed","answer":"New seedlings have a conditional watering rule.","evidence_ids":["q99"]})]).await;
+        let warnings = serde_json::to_value(result).unwrap()["review_warnings"].to_string();
+        assert!(warnings.contains("watering conditions"));
+    }
+    #[tokio::test]
+    async fn supported_coverage_keeps_answers_and_distinguishes_report_from_verification() {
+        let result = synthesize_coverage("Cover watering conditions and established plants.", "A retained narrative.", vec![
+            serde_json::json!({"requirement_id":"r1","status":"addressed","answer":"New seedlings receive extra watering only during the first dry week.","evidence_ids":["q1"]}),
+            serde_json::json!({"requirement_id":"r2","status":"addressed","answer":"Established plants retain their previous schedule.","evidence_ids":["q2"]})
+        ]).await;
+        assert!(result
+            .synthesis
+            .contains("Established plants retain their previous schedule."));
+        assert!(result
+            .synthesis
+            .to_ascii_lowercase()
+            .contains("model-reported"));
+        assert!(serde_json::to_value(result).unwrap()["review_warnings"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn absent_coverage_report_does_not_claim_the_narrative_has_no_answer() {
+        let narrative = "Established plants retain their previous schedule. [Source 1]";
+        let result = synthesize_coverage("Cover established plants.", narrative, vec![]).await;
+        assert!(result.synthesis.contains(narrative));
+        assert!(!result.synthesis.contains("Not answered in this draft"));
+        assert!(serde_json::to_value(result).unwrap()["review_warnings"]
+            .as_array()
+            .is_some_and(|warnings| !warnings.is_empty()));
+    }
+    #[tokio::test]
+    async fn short_quoted_terms_do_not_turn_intervening_narrative_into_source_quotes() {
+        let result=synthesize("The terms \"relative delay\" and the explanatory words between these terms are ordinary narrative about \"absolute date\" rather than a long quotation. [Source 1]").await;
+        assert!(serde_json::to_value(result).unwrap()["review_warnings"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+    }
+    #[tokio::test]
+    async fn synthesis_inserts_selected_quote_from_verified_host_bytes() {
+        let result = synthesize("## Overview\n\n{{quote:q1}}").await;
+        assert!(result.synthesis.contains("> If seedlings are newly planted,\n> extra watering applies only during the first dry week."), "Host insertion must preserve and quote each source line");
+        assert!(result.synthesis.contains("[Source 1]"));
+        assert!(!result.synthesis.contains("{{quote:"));
+    }
+    #[tokio::test]
+    async fn retyped_source_quote_is_retained_with_a_review_warning() {
+        let result = synthesize("The rule says \"If seedlings are newly planted, extra watering applies only during the first dry week.\" [Source 1]").await;
+        assert!(result
+            .synthesis
+            .contains("If seedlings are newly planted, extra watering"));
+        let value = serde_json::to_value(result).unwrap();
+        assert!(
+            value["review_warnings"]
+                .as_array()
+                .is_some_and(|warnings| warnings.iter().any(|warning| warning
+                    .as_str()
+                    .is_some_and(|warning| warning.contains("verbatim")))),
+            "Retyping wrapped source text must not silently become an exact quotation"
+        );
+    }
+
+    #[tokio::test]
+    async fn unknown_synthesis_quote_stays_visible_and_requires_review() {
+        let result = synthesize("A retained draft {{quote:q99}}").await;
+        assert!(result.synthesis.contains("{{quote:q99}}"));
+        let value = serde_json::to_value(result).unwrap();
+        assert!(
+            value["review_warnings"]
+                .as_array()
+                .is_some_and(|warnings| warnings.iter().any(|warning| warning
+                    .as_str()
+                    .is_some_and(|warning| warning.contains("q99")))),
+            "Unresolved evidence references must not become successful quotations"
+        );
     }
 }

@@ -122,6 +122,7 @@ pub fn record_research_generation_tx(
             "search_status": result.search_status,
             "external_sources_count": result.external_sources_count,
             "matching_vault_artifacts": result.matching_vault_artifacts,
+            "local_source_basis": result.local_source_basis,
             "stages": result.stages,
             "sources": result.sources,
             "template_snapshot": result.template_snapshot,
@@ -132,7 +133,7 @@ pub fn record_research_generation_tx(
     let mut reply = match disposition {
         ResearchGenerationDisposition::Saved => "Research saved.\n\n".to_string(),
         ResearchGenerationDisposition::Recovered => {
-            "Your document changed while Research was running. The generated draft was not applied.\n\n".to_string()
+            "The document or a Research source changed while generation was running. The generated draft was not applied.\n\n".to_string()
         }
     };
     reply.push_str(&format!(
@@ -252,6 +253,7 @@ pub fn record_research_generation_tx(
 /// ordinary discussion edit, including title-only version changes. This can only
 /// restrict Apply; dismissing the proposal remains available.
 fn recovered_research_basis(
+    conn: &rusqlite::Connection,
     reply: Option<&str>,
     turn_id: &str,
     artifact_id: &str,
@@ -277,6 +279,14 @@ fn recovered_research_basis(
     };
     if receipt["version"] != 1 {
         return Err(invalid());
+    }
+    if let Some(basis) = receipt["research"].get("local_source_basis") {
+        let scope = basis
+            .as_array()
+            .and_then(|sources| sources.first())
+            .and_then(|source| source["scope_project_id"].as_str());
+        crate::workspace_agent::validate_research_basis(conn, &receipt["research"], scope)
+            .map_err(|error| error.to_string())?;
     }
     let version = receipt["basis"]["version"].as_i64().ok_or_else(invalid)?;
     let hash = receipt["basis"]["content_hash"]
@@ -604,7 +614,8 @@ impl Engine {
         crate::workspace_agent::guard_edit_review(&tx, turn_id, artifact_id)
             .map_err(|e| e.to_string())?;
         let (current,version,hash): (String,i64,String) = tx.query_row("SELECT content_md,version,content_hash FROM artifacts WHERE id=?1 AND deleted_at IS NULL",[artifact_id],|r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).map_err(|e| e.to_string())?;
-        let recovered_basis = recovered_research_basis(reply.as_deref(), turn_id, artifact_id)?;
+        let recovered_basis =
+            recovered_research_basis(&tx, reply.as_deref(), turn_id, artifact_id)?;
         if current != basis
             || recovered_basis.is_some_and(|(basis_version, basis_hash)| {
                 version != basis_version || hash != basis_hash

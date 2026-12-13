@@ -375,6 +375,7 @@ mod tests {
         WebResearchFinding {
             statement: "A source-backed body observation.".into(),
             quote: quote.into(),
+            source_context: None,
             source_url: source.url.clone(),
             domain: source.domain.clone(),
             title: source.title.clone(),

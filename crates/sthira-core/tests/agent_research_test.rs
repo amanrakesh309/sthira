@@ -1290,7 +1290,7 @@ async fn agent_research_loopback_partial_retrieval_and_provenance() {
         .unwrap();
     let packet = &step.result["packet"];
     let calls = model_requests.lock().unwrap();
-    for stage_key in ["queries", "exact_quote", "contradictions_and_evolution"] {
+    for stage_key in ["queries", "source_span_id", "contradictions_and_evolution"] {
         let stage_calls: Vec<_> = calls
             .iter()
             .filter(|call| {
@@ -1606,6 +1606,14 @@ async fn five_minute_agent_fixture(
 }
 
 async fn five_minute_agent_case(workflow: &str, cancel_after_240_seconds: bool) {
+    timed_agent_case(workflow, cancel_after_240_seconds, 240, false).await;
+}
+async fn timed_agent_case(
+    workflow: &str,
+    cancel_after_240_seconds: bool,
+    held_seconds: u64,
+    extended: bool,
+) {
     let temp = tempfile::tempdir().unwrap();
     let engine = open(temp.path());
     let owner = engine
@@ -1632,15 +1640,24 @@ async fn five_minute_agent_case(workflow: &str, cancel_after_240_seconds: bool) 
     let token = CancellationToken::new();
     let worker_token = token.clone();
     let worker = tokio::spawn(async move {
-        worker_engine
-            .execute_agent_run(&run_id, &worker_token)
-            .await
+        if extended {
+            let mut policy = sthira_core::llm::lifecycle::RequestPolicy::standard();
+            policy.generation_budget = std::time::Duration::from_secs(900);
+            policy.workflow_deadline = std::time::Duration::from_secs(900);
+            worker_engine
+                .execute_agent_run_with_policy(&run_id, &worker_token, policy)
+                .await
+        } else {
+            worker_engine
+                .execute_agent_run(&run_id, &worker_token)
+                .await
+        }
     });
     started.notified().await;
     // Only the held inference request runs while the virtual clock advances.
     // Resume real time before releasing loopback HTTP, avoiding I/O auto-advance.
     tokio::time::pause();
-    tokio::time::advance(std::time::Duration::from_secs(240)).await;
+    tokio::time::advance(std::time::Duration::from_secs(held_seconds)).await;
     for _ in 0..20 {
         tokio::task::yield_now().await;
     }
@@ -3026,4 +3043,451 @@ async fn effective_generation_reuse_cannot_bypass_new_template_grant_or_source_c
         assert_eq!(count(&engine, "artifacts"), 1);
         assert_eq!(count(&engine, "synthesis_template_runs"), 0);
     }
+}
+
+#[tokio::test]
+async fn failed_finish_keeps_generated_research_reviewable_without_faking_completion() {
+    let temporary = tempfile::tempdir().unwrap();
+    let engine = open(temporary.path());
+    let project = engine
+        .create_project("Recovery source project", None)
+        .unwrap();
+    let source = engine
+        .create_and_save_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Tradition source"),
+            "The recorded tradition varies across regional practice.",
+            None,
+            Some(&project.id),
+        )
+        .unwrap()
+        .artifact;
+    let before = serde_json::to_value(&source).unwrap();
+    let mirror =
+        std::fs::read(engine.vault_dir().join(source.file_path.as_ref().unwrap())).unwrap();
+    let (url,server) = fixture(vec![
+        json!({"type":"propose_research","query":"tradition","use_web":false,"template_id":null}),
+        json!({"synthesis":"The recorded tradition varies across regional practice. [Source 1]","page_blocks":[],"contradictions_and_evolution":[],"open_questions":[]})
+    ]).await;
+    configure(&engine, &url, &["agent", "research"], false);
+    let queued = engine
+        .create_agent_run(goal(Some(&project.id), None, false))
+        .unwrap();
+    let failed = engine
+        .execute_agent_run(&queued.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    server.await.unwrap();
+    assert_eq!(failed.status, "failed");
+    assert!(failed.summary.is_none());
+    let step = failed
+        .steps
+        .iter()
+        .find(|step| step.state == "pending" && step.result["packet"]["operation"] == "research")
+        .unwrap();
+    let packet = step.result["packet"].clone();
+    let failure = failed.error.clone();
+    let applied = engine
+        .review_agent_step(&queued.id, &step.id, true)
+        .expect("An owner must be able to review a retained generated packet after Finish failed");
+    assert_eq!(
+        applied.status, "failed",
+        "Applying a retained draft cannot claim Agent completion"
+    );
+    assert_eq!(applied.error, failure);
+    assert!(applied.summary.is_none());
+    assert!(applied.handoff.is_none());
+    let applied_step = applied
+        .steps
+        .iter()
+        .find(|candidate| candidate.id == step.id)
+        .unwrap();
+    assert_eq!(applied_step.state, "applied");
+    assert_eq!(applied_step.result["packet"], packet);
+    let created = engine
+        .get_artifact(applied_step.artifact_id.as_deref().unwrap())
+        .unwrap();
+    assert_eq!(created.authorship, Authorship::AiGenerated);
+    assert_eq!(count(&engine, "artifacts"), 2);
+    assert!(engine
+        .review_agent_step(&queued.id, &step.id, true)
+        .is_err());
+    assert_eq!(count(&engine, "artifacts"), 2);
+    assert_eq!(
+        serde_json::to_value(engine.get_artifact(&source.id).unwrap()).unwrap(),
+        before
+    );
+    assert_eq!(
+        std::fs::read(engine.vault_dir().join(source.file_path.as_ref().unwrap())).unwrap(),
+        mirror
+    );
+    drop(engine);
+    let reopened = open(temporary.path());
+    let retained = reopened.agent_run(&queued.id).unwrap();
+    assert_eq!(retained.status, "failed");
+    assert_eq!(retained.error, failure);
+    assert_eq!(
+        retained
+            .steps
+            .iter()
+            .find(|candidate| candidate.id == step.id)
+            .unwrap()
+            .result["packet"],
+        packet
+    );
+    assert_eq!(
+        reopened.get_artifact(&created.id).unwrap().content_md,
+        created.content_md
+    );
+}
+
+#[tokio::test]
+async fn changed_local_research_source_blocks_apply_without_losing_packet() {
+    let temporary = tempfile::tempdir().unwrap();
+    let engine = open(temporary.path());
+    let project = engine.create_project("Source freeze", None).unwrap();
+    let source = engine
+        .create_and_save_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Tradition source"),
+            "The recorded tradition varies across regional practice.",
+            None,
+            Some(&project.id),
+        )
+        .unwrap()
+        .artifact;
+    let (url,server) = fixture(vec![
+        json!({"type":"propose_research","query":"tradition","use_web":false,"template_id":null}),
+        json!({"synthesis":"Tradition varies. [Source 1]","page_blocks":[],"contradictions_and_evolution":[],"open_questions":[]}),
+        json!({"type":"finish","summary":"## Outcome\nResearch draft prepared.\n\n## Evidence reviewed\nThe saved tradition source was reviewed.\n\n## Changes proposed\nOne Research draft awaits review.\n\n## Limits and next steps\nReview the draft before applying.","handoff":"Review the retained Research draft."})
+    ]).await;
+    configure(&engine, &url, &["agent", "research"], false);
+    let queued = engine
+        .create_agent_run(goal(Some(&project.id), None, false))
+        .unwrap();
+    let run = engine
+        .execute_agent_run(&queued.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    server.await.unwrap();
+    assert_eq!(run.status, "review", "{:?}", run.error);
+    let step = run
+        .steps
+        .iter()
+        .find(|step| step.state == "pending")
+        .unwrap();
+    let packet = step.result["packet"].clone();
+    engine
+        .save_artifact(
+            &source.id,
+            sthira_core::SaveArtifactRequest {
+                content_md: "The owner corrected the tradition evidence.",
+                title: None,
+                actor: sthira_core::Actor::User,
+                context_project_id: Some(&project.id),
+                authorship: None,
+                is_unfinished_draft: None,
+            },
+        )
+        .unwrap();
+    assert!(
+        engine
+            .review_agent_step(&queued.id, &step.id, true)
+            .is_err(),
+        "Stale source evidence must not be applied"
+    );
+    assert_eq!(count(&engine, "artifacts"), 1);
+    let retained = engine.agent_run(&queued.id).unwrap();
+    assert_eq!(
+        retained
+            .steps
+            .iter()
+            .find(|candidate| candidate.id == step.id)
+            .unwrap()
+            .result["packet"],
+        packet
+    );
+    assert!(engine
+        .get_artifact(&source.id)
+        .unwrap()
+        .content_md
+        .contains("owner corrected"));
+}
+
+#[tokio::test]
+async fn explicit_fifteen_minute_research_budget_accepts_a_ten_minute_response() {
+    timed_agent_case("research", false, 600, true).await;
+}
+#[tokio::test]
+async fn explicit_fifteen_minute_plan_budget_still_honors_stop() {
+    timed_agent_case("plan", true, 600, true).await;
+}
+
+#[tokio::test]
+async fn retained_packet_recovery_keeps_stop_generic_proposals_and_scope_guards() {
+    for scenario in [
+        "interrupted_research",
+        "failed_plan",
+        "interrupted_plan",
+        "cancelled",
+        "running",
+        "generic",
+        "detached",
+        "legacy",
+    ] {
+        let temporary = tempfile::tempdir().unwrap();
+        let engine = open(temporary.path());
+        let project = engine.create_project("Recovery guard", None).unwrap();
+        let source = engine
+            .create_and_save_artifact(
+                ArtifactType::Note,
+                Authorship::User,
+                Some("Tradition source"),
+                "The recorded tradition varies across regional practice.",
+                None,
+                Some(&project.id),
+            )
+            .unwrap()
+            .artifact;
+        let plan = scenario.ends_with("plan");
+        let actions = if plan {
+            vec![
+                json!({"type":"read_page","artifact_id":source.id}),
+                json!({"type":"propose_plan","goal":"Review the tradition evidence","source_artifact_id":source.id,"template_id":null}),
+                json!({"summary":"Review evidence","phases":["Read","Review"],"open_questions":[],"project_name":"QA","project_purpose":"Review","page_title":"Evidence plan","page_content":"# Evidence plan\n\n- [ ] Review the tradition source."}),
+            ]
+        } else {
+            vec![
+                json!({"type":"propose_research","query":"tradition","use_web":false,"template_id":null}),
+                json!({"synthesis":"Tradition varies. [Source 1]","contradictions_and_evolution":[],"open_questions":[]}),
+            ]
+        };
+        let (url, server) = fixture(actions).await;
+        configure(&engine, &url, &["agent", "research", "plan"], false);
+        let queued = engine
+            .create_agent_run(goal(Some(&project.id), None, false))
+            .unwrap();
+        let failed = engine
+            .execute_agent_run(&queued.id, &CancellationToken::new())
+            .await
+            .unwrap();
+        server.await.unwrap();
+        assert_eq!(failed.status, "failed", "{scenario}: {:?}", failed.error);
+        let step = failed
+            .steps
+            .iter()
+            .find(|step| step.state == "pending")
+            .unwrap();
+        let packet = step.result["packet"].clone();
+        let status = if scenario.starts_with("interrupted") {
+            "interrupted"
+        } else if ["cancelled", "running"].contains(&scenario) {
+            scenario
+        } else {
+            "failed"
+        };
+        engine
+            .db()
+            .writer()
+            .execute(
+                "UPDATE agent_runs SET status=?2 WHERE id=?1",
+                rusqlite::params![queued.id, status],
+            )
+            .unwrap();
+        if scenario == "generic" {
+            engine.db().writer().execute("UPDATE agent_steps SET action_json=?2 WHERE id=?1",rusqlite::params![step.id,json!({"type":"propose_create","title":"Generic","content_md":"Unrelated proposal"}).to_string()]).unwrap();
+        }
+        if scenario == "legacy" {
+            engine.db().writer().execute("UPDATE agent_steps SET result_json=json_remove(result_json,'$.packet.local_source_basis') WHERE id=?1",[&step.id]).unwrap();
+        }
+        if scenario == "detached" {
+            engine.detach_artifact(&project.id, &source.id).unwrap();
+        }
+        let outcome = engine.review_agent_step(&queued.id, &step.id, true);
+        if ["interrupted_research", "failed_plan", "interrupted_plan"].contains(&scenario) {
+            let applied = outcome.unwrap_or_else(|error| panic!("{scenario}: {error}"));
+            assert_eq!(applied.status, status);
+            assert_eq!(applied.error, failed.error);
+            assert!(applied.summary.is_none());
+            assert!(applied.handoff.is_none());
+            assert_eq!(count(&engine, "artifacts"), 2);
+            assert_eq!(
+                applied
+                    .steps
+                    .iter()
+                    .find(|candidate| candidate.id == step.id)
+                    .unwrap()
+                    .result["packet"],
+                packet
+            );
+        } else {
+            assert!(outcome.is_err(), "{scenario} must not gain recovery Apply");
+            assert_eq!(count(&engine, "artifacts"), 1);
+        }
+        assert_eq!(
+            engine.get_artifact(&source.id).unwrap().content_md,
+            source.content_md
+        );
+    }
+}
+#[tokio::test]
+async fn invalid_extended_budget_is_rejected_before_starting_the_run() {
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    configure(&engine, "http://127.0.0.1:1/v1", &["agent"], false);
+    let run = engine.create_agent_run(goal(None, None, false)).unwrap();
+    for seconds in [0, 901] {
+        let mut policy = sthira_core::llm::lifecycle::RequestPolicy::standard();
+        policy.workflow_deadline = std::time::Duration::from_secs(seconds);
+        assert!(engine
+            .execute_agent_run_with_policy(&run.id, &CancellationToken::new(), policy)
+            .await
+            .is_err());
+        assert_eq!(engine.agent_run(&run.id).unwrap().status, "queued");
+    }
+    assert_eq!(
+        sthira_core::llm::lifecycle::RequestPolicy::standard()
+            .generation_budget
+            .as_secs(),
+        300
+    );
+    assert_eq!(
+        sthira_core::llm::lifecycle::RequestPolicy::standard()
+            .workflow_deadline
+            .as_secs(),
+        305
+    );
+}
+
+#[tokio::test]
+async fn explicit_fifteen_minute_budget_expires_without_publishing_or_resetting() {
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    let source = engine
+        .create_and_save_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Tradition source"),
+            "The recorded tradition varies across regional practice.",
+            None,
+            None,
+        )
+        .unwrap()
+        .artifact;
+    let started = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let (url, server) = five_minute_agent_fixture("research", started.clone(), release).await;
+    configure(&engine, &url, &["agent", "research"], false);
+    let run = engine.create_agent_run(goal(None, None, false)).unwrap();
+    let worker_engine = engine.clone();
+    let id = run.id.clone();
+    let worker = tokio::spawn(async move {
+        let mut policy = sthira_core::llm::lifecycle::RequestPolicy::standard();
+        policy.generation_budget = std::time::Duration::from_secs(900);
+        policy.workflow_deadline = std::time::Duration::from_secs(900);
+        worker_engine
+            .execute_agent_run_with_policy(&id, &CancellationToken::new(), policy)
+            .await
+    });
+    started.notified().await;
+    tokio::time::pause();
+    tokio::time::advance(std::time::Duration::from_secs(901)).await;
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    tokio::time::resume();
+    let failed = worker.await.unwrap().unwrap();
+    server.abort();
+    assert_eq!(failed.status, "failed");
+    assert!(failed.steps.iter().all(|step| step.state != "pending"));
+    assert_eq!(count(&engine, "artifacts"), 1);
+    assert_eq!(
+        engine.get_artifact(&source.id).unwrap().content_md,
+        source.content_md
+    );
+    drop(engine);
+    let reopened = open(temp.path());
+    assert_eq!(reopened.agent_run(&run.id).unwrap().status, "failed");
+    assert_eq!(
+        reopened.get_artifact(&source.id).unwrap().content_md,
+        source.content_md
+    );
+}
+
+#[tokio::test]
+async fn invalid_generated_citation_retains_readable_error_receipt_without_a_proposal() {
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    let project = engine.create_project("Rejected draft", None).unwrap();
+    let source = engine
+        .create_and_save_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Tradition source"),
+            "The recorded tradition varies across regional practice.",
+            None,
+            Some(&project.id),
+        )
+        .unwrap()
+        .artifact;
+    let draft = "A generated tradition answer cites an unavailable source. [Source 99]";
+    let (url, server) = fixture(vec![
+        json!({"type":"propose_research","query":"tradition","use_web":false,"template_id":null}),
+        json!({"synthesis":draft,"contradictions_and_evolution":[],"open_questions":[]}),
+    ])
+    .await;
+    configure(&engine, &url, &["agent", "research"], false);
+    let run = engine
+        .create_agent_run(goal(Some(&project.id), None, false))
+        .unwrap();
+    let failed = engine
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    server.await.unwrap();
+    assert_eq!(failed.status, "failed");
+    assert!(failed.summary.is_none());
+    assert!(failed.handoff.is_none());
+    let retained = failed
+        .steps
+        .iter()
+        .find(|step| step.result["retained_generation"] == true)
+        .expect("A rejected completed draft must remain in the error receipt");
+    assert_eq!(
+        retained.result["content_md"]
+            .as_str()
+            .unwrap()
+            .matches(draft)
+            .count(),
+        1
+    );
+    assert!(retained.result["error"]
+        .as_str()
+        .unwrap()
+        .contains("source number"));
+    assert_eq!(retained.state, "done");
+    assert!(retained.result["rejected_generation"]["documents"][0]
+        .get("content_md")
+        .is_none());
+    assert!(engine
+        .review_agent_step(&run.id, &retained.id, true)
+        .is_err());
+    assert_eq!(count(&engine, "artifacts"), 1);
+    assert_eq!(
+        engine.get_artifact(&source.id).unwrap().content_md,
+        source.content_md
+    );
+    let before = serde_json::to_value(&failed).unwrap();
+    drop(engine);
+    let reopened = open(temp.path());
+    assert_eq!(
+        serde_json::to_value(reopened.agent_run(&run.id).unwrap()).unwrap(),
+        before
+    );
+    assert_eq!(
+        reopened.get_artifact(&source.id).unwrap().content_md,
+        source.content_md
+    );
 }

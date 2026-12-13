@@ -1809,7 +1809,7 @@ export async function executeWebResearch(
       { stage: 'searching', message: `Searching web for "${query}" via DuckDuckGo...` },
       { stage: 'scraped', message: 'Scraped 1 source...' },
       { stage: 'synthesizing', message: 'Synthesizing research...' },
-      { stage: 'done', message: 'Research complete.' },
+      { stage: 'done', message: 'Research draft ready for review.' },
     ],
     sources: [
       { index: 1, url, domain: 'docs.rs', title: `${query} Architecture & Safety Specifications`, favicon_url: favicon },

@@ -217,7 +217,7 @@ describe('Phase 20: research & plan stream into the full-width center workspace'
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId('document-run-message')).toHaveTextContent('Research complete');
+      expect(screen.getByTestId('document-run-message')).toHaveTextContent('Research draft ready for review');
     });
     expect(screen.getByTestId('btn-dismiss-document-run')).toBeInTheDocument();
 

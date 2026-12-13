@@ -669,3 +669,84 @@ fn a_reused_generation_key_cannot_save_a_new_body_over_its_original_receipt() {
         1
     );
 }
+
+#[test]
+fn changed_local_source_recovers_direct_research_without_overwriting_target() {
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    let target = page(&engine);
+    let source = page(&engine);
+    let mut result = output();
+    result.local_source_basis = vec![
+        sthira_core::engines::research_engine::LocalResearchSourceBasis {
+            artifact_id: source.id.clone(),
+            version: source.version,
+            content_hash: source.content_hash.clone(),
+            title: source.title.clone(),
+            scope_project_id: None,
+        },
+    ];
+    engine
+        .save_artifact(
+            &source.id,
+            SaveArtifactRequest {
+                content_md: "Owner corrected the source.",
+                title: None,
+                actor: Actor::User,
+                context_project_id: None,
+                authorship: None,
+                is_unfinished_draft: None,
+            },
+        )
+        .unwrap();
+    let generated = receipt(&target, &result, "source-change-recovery");
+    let saved = engine
+        .save_research_generation_if_current(
+            &target.id,
+            SaveArtifactRequest {
+                content_md: &result.synthesized_markdown,
+                title: Some(&result.title),
+                actor: Actor::Ai,
+                context_project_id: None,
+                authorship: Some(Authorship::AiGenerated),
+                is_unfinished_draft: Some(false),
+            },
+            target.version,
+            &target.content_hash,
+            &generated,
+        )
+        .unwrap();
+    assert!(
+        saved.is_none(),
+        "A changed source must retain the generated draft instead of saving stale research"
+    );
+    assert_eq!(
+        engine.get_artifact(&target.id).unwrap().content_md,
+        target.content_md
+    );
+    drop(engine);
+    let engine = open(temp.path());
+    let conversation = engine
+        .document_conversation(&target.id, None, "")
+        .unwrap()
+        .unwrap();
+    let turn = conversation
+        .turns
+        .iter()
+        .find(|turn| turn.id == "source-change-recovery")
+        .unwrap();
+    assert_eq!(
+        turn.proposed_content_md.as_deref(),
+        Some(result.synthesized_markdown.as_str())
+    );
+    assert!(engine
+        .decide_document_edit(&target.id, &turn.id, true)
+        .is_err());
+    assert_eq!(
+        engine.get_artifact(&target.id).unwrap().content_md,
+        target.content_md
+    );
+    engine
+        .decide_document_edit(&target.id, &turn.id, false)
+        .unwrap();
+}

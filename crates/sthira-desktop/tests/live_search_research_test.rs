@@ -16,6 +16,8 @@ use sthira_core::{
 };
 use sthira_testkit::{DeterministicFakeModel, FakeClock};
 
+#[path = "support/research_source_replay.rs"]
+mod research_source_replay;
 #[path = "../../sthira-core/tests/support/saved_connection.rs"]
 mod saved_connection;
 
@@ -125,7 +127,10 @@ fn verify_generated_mirror(engine: &Engine, vault: &Path, id: &str, title: &str,
     assert_eq!(memberships, vec![project_id.to_string()]);
 }
 
-fn source_check(result: &sthira_core::engines::research_engine::WebResearchResult) -> Vec<String> {
+fn source_check(
+    result: &sthira_core::engines::research_engine::WebResearchResult,
+    expected_provider: &str,
+) -> Vec<String> {
     let mut errors = vec![];
     if result.external_sources_count == 0 || result.documents.is_empty() {
         errors.push("No fetched external source".into());
@@ -176,7 +181,7 @@ fn source_check(result: &sthira_core::engines::research_engine::WebResearchResul
             errors.push(format!("Requested authoritative RFC {rfc} source missing"));
         }
     }
-    if result.search_provider.as_deref() != Some("Keenable QA") {
+    if result.search_provider.as_deref() != Some(expected_provider) {
         errors.push("Wrong actual search provider".into());
     }
     match result.search_diagnostics.as_ref() {
@@ -349,12 +354,12 @@ fn agent_source_cache_export(engine: &Engine, run: &Value) -> Value {
     })
 }
 
-fn agent_packet_check(packet: &Value) -> Vec<String> {
+fn agent_packet_check(packet: &Value, expected_provider: &str) -> Vec<String> {
     let mut errors = vec![];
     if packet["external_sources_count"].as_u64().unwrap_or(0) == 0 {
         errors.push("Agent proposal has no external sources".into());
     }
-    if packet["search_provider"] != "Keenable QA" {
+    if packet["search_provider"] != expected_provider {
         errors.push("Agent provider receipt is wrong".into());
     }
     if packet["search_diagnostics"]["attempted_queries"]
@@ -440,10 +445,47 @@ fn configured_catalog_omits_unrelated_entries_and_private_fields_without_requiri
     assert_eq!(omitted_alias["data"].as_array().unwrap().len(), 1);
 }
 
+fn successful_finish(step: &sthira_core::workspace_agent::AgentStep) -> bool {
+    step.state == "done"
+        && matches!(step.action, AgentAction::Finish { .. })
+        && step.result["finished"] == true
+        && step.result["error"].is_null()
+}
+#[test]
+fn successful_finish_excludes_rejected_retries_but_requires_an_actual_finish_receipt() {
+    for (result, state, expected) in [
+        (json!({"error":"Rejected formatting"}), "done", false),
+        (
+            json!({"finished":true,"handoff_origin":"host_review_guidance"}),
+            "done",
+            true,
+        ),
+        (json!({"finished":true}), "pending", false),
+        (json!({}), "done", false),
+    ] {
+        let step=serde_json::from_value(json!({"id":"finish-test","sequence":1,"action":{"type":"finish","summary":"Draft awaits review.","handoff":"Review it."},"result":result,"state":state,"artifact_id":null,"turn_id":null,"change_set_id":null,"basis_content_md":null})).unwrap();
+        assert_eq!(successful_finish(&step), expected);
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires STHIRA_LIVE_SEARCH=1 and an explicit already-installed local model/QA endpoint"]
 async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
     assert_eq!(std::env::var("STHIRA_LIVE_SEARCH").as_deref(), Ok("1"));
+    let explicit_budget = std::env::var("STHIRA_LIVE_REQUEST_BUDGET_SECONDS")
+        .ok()
+        .map(|raw| raw.parse::<u64>().expect("Numeric QA budget"));
+    if let Some(seconds) = explicit_budget {
+        assert!((1..=900).contains(&seconds));
+    }
+    let mut research_policy = sthira_core::llm::lifecycle::RequestPolicy::standard();
+    let mut agent_policy = research_policy;
+    agent_policy.workflow_deadline = std::time::Duration::from_secs(480);
+    if let Some(seconds) = explicit_budget {
+        research_policy.generation_budget = std::time::Duration::from_secs(seconds);
+        research_policy.workflow_deadline = std::time::Duration::from_secs(seconds);
+        agent_policy = research_policy;
+    }
     let launch_clock_ms = live_clock_ms();
     let disposable = tempfile::tempdir().unwrap();
     let root = std::env::var_os("STHIRA_LIVE_SEARCH_QA_DIR")
@@ -458,6 +500,10 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
     } else {
         std::fs::create_dir_all(&root).unwrap();
     }
+    save(
+        &root.join("request-policy.json"),
+        &json!({"explicit_qa_override":explicit_budget,"direct_generation_seconds":research_policy.generation_budget.as_secs(),"direct_workflow_seconds":research_policy.workflow_deadline.as_secs(),"agent_generation_seconds":agent_policy.generation_budget.as_secs(),"agent_workflow_seconds":agent_policy.workflow_deadline.as_secs(),"maximum_agent_actions":8}),
+    );
     let settings_db = std::env::var_os("STHIRA_LIVE_SETTINGS_DB");
     assert_eq!(
         settings_db.is_some(),
@@ -579,6 +625,20 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
     } else {
         "not independently verified by this harness"
     });
+    let replay = if let Some(path) = std::env::var_os("STHIRA_LIVE_SOURCE_REPLAY_FILE") {
+        Some(research_source_replay::SourceReplay::open(Path::new(&path), launch_clock_ms).await)
+    } else {
+        None
+    };
+    let expected_provider = if replay.is_some() {
+        "Captured RFC replay QA"
+    } else {
+        "Keenable QA"
+    };
+    if let Some(replay) = &replay {
+        report["layer"]=json!("live model with captured primary-source replay; loopback search/seeded cache, not live web or native GUI");
+        save(&root.join("source-replay.json"), &replay.report());
+    }
     let selected = std::env::var("STHIRA_LIVE_CASES").ok();
     let requested: Vec<&str> = selected
         .as_deref()
@@ -637,20 +697,37 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
             )
             .unwrap();
         }
-        sthira_desktop::handle_add_search_provider_preset(&engine, "keenable".into()).unwrap();
-        sthira_desktop::handle_save_search_provider(
-            &engine,
-            sthira_core::search::SearchProviderEntry {
-                id: "keenable".into(),
-                display_name: "Keenable QA".into(),
-                provider_type: "keenable_public".into(),
-                endpoint_url: sthira_core::search::KEENABLE_SEARCH_ENDPOINT.into(),
-                api_key: None,
-                is_enabled: true,
-                is_default: true,
-            },
-        )
-        .unwrap();
+        if let Some(replay) = &replay {
+            replay.seed(&engine);
+            sthira_desktop::handle_save_search_provider(
+                &engine,
+                sthira_core::search::SearchProviderEntry {
+                    id: "captured-rfc-replay".into(),
+                    display_name: expected_provider.into(),
+                    provider_type: "searxng".into(),
+                    endpoint_url: replay.endpoint.clone(),
+                    api_key: None,
+                    is_enabled: true,
+                    is_default: true,
+                },
+            )
+            .unwrap();
+        } else {
+            sthira_desktop::handle_add_search_provider_preset(&engine, "keenable".into()).unwrap();
+            sthira_desktop::handle_save_search_provider(
+                &engine,
+                sthira_core::search::SearchProviderEntry {
+                    id: "keenable".into(),
+                    display_name: "Keenable QA".into(),
+                    provider_type: "keenable_public".into(),
+                    endpoint_url: sthira_core::search::KEENABLE_SEARCH_ENDPOINT.into(),
+                    api_key: None,
+                    is_enabled: true,
+                    is_default: true,
+                },
+            )
+            .unwrap();
+        }
         let project = engine
             .create_project("Synthetic HTTP research QA", None)
             .unwrap();
@@ -693,7 +770,7 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
             .unwrap();
             let stages = Arc::new(Mutex::new(vec![]));
             let recorded = stages.clone();
-            let response = sthira_desktop::handle_run_research_into_page_scoped(
+            let response = sthira_desktop::handle_run_research_into_page_scoped_with_policy(
                 &engine,
                 page_id.clone(),
                 QUESTION.into(),
@@ -709,12 +786,24 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
                     }
                     Ok(())
                 }),
+                research_policy,
             )
             .await;
             save(&vault.join("stages.json"), &json!(*stages.lock().unwrap()));
             match response {
                 Ok(research) => {
-                    errors.extend(source_check(&research));
+                    errors.extend(source_check(&research, expected_provider));
+                    if let Some(replay) = &replay {
+                        assert_eq!(research.documents.len(), 2);
+                        for doc in &research.documents {
+                            assert!(doc.from_cache);
+                            assert!(replay
+                                .documents
+                                .iter()
+                                .any(|captured| captured.url == doc.url
+                                    && captured.content_md == doc.content_md));
+                        }
+                    }
                     save(
                         &vault.join("research-result.json"),
                         &serde_json::to_value(&research).unwrap(),
@@ -845,7 +934,7 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
                 .unwrap();
             let before_count = count(&engine, "artifacts");
             let execution = engine
-                .execute_agent_run(&run.id, &CancellationToken::new())
+                .execute_agent_run_with_policy(&run.id, &CancellationToken::new(), agent_policy)
                 .await;
             let completed = engine.agent_run(&run.id).unwrap();
             save(
@@ -878,9 +967,7 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
             let finishes: Vec<_> = completed
                 .steps
                 .iter()
-                .filter(|step| {
-                    step.state == "done" && matches!(step.action, AgentAction::Finish { .. })
-                })
+                .filter(|step| successful_finish(step))
                 .collect();
             if finishes.len() != 1 {
                 errors.push("Generated Research must have exactly one successful Finish".into());
@@ -935,7 +1022,7 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
                         && matches!(step.action, AgentAction::ProposeResearch { .. })
                 }) {
                     errors.extend(
-                        agent_packet_check(&step.result["packet"])
+                        agent_packet_check(&step.result["packet"], expected_provider)
                             .into_iter()
                             .map(|error| format!("{}: {error}", step.id)),
                     );
@@ -1024,7 +1111,7 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
             } else if let Some(step) = pending {
                 let packet = step.result.get("packet").cloned().unwrap_or(Value::Null);
                 save(&vault.join("proposal-packet.json"), &packet);
-                errors.extend(agent_packet_check(&packet));
+                errors.extend(agent_packet_check(&packet, expected_provider));
                 let packet_before = packet.clone();
                 let step_id = step.id.clone();
                 if errors.is_empty() {
@@ -1130,6 +1217,9 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
         cases.push(result);
         report["cases"] = json!(cases);
         save(&root.join("report.json"), &report);
+    }
+    if let Some(replay) = &replay {
+        save(&root.join("source-replay.json"), &replay.report());
     }
     report["phase"] = json!("finished");
     save(&root.join("report.json"), &report);
