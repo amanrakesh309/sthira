@@ -750,3 +750,50 @@ fn changed_local_source_recovers_direct_research_without_overwriting_target() {
         .decide_document_edit(&target.id, &turn.id, false)
         .unwrap();
 }
+
+#[test]
+fn semantic_revision_and_original_survive_direct_save_and_receipt_reopen() {
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    let basis = page(&engine);
+    let review = json!({"outcome":"revision_applied","original":{"synthesis":"Initial definition-only draft."},"revision":{"synthesis":"Wait until the specified absolute time."},"error":null});
+    let mut raw = serde_json::to_value(output()).unwrap();
+    raw["synthesis_review"] = review.clone();
+    let result: WebResearchResult = serde_json::from_value(raw).unwrap();
+    engine
+        .save_research_generation_if_current(
+            &basis.id,
+            SaveArtifactRequest {
+                content_md: &result.synthesized_markdown,
+                title: Some(&result.title),
+                actor: Actor::Ai,
+                context_project_id: None,
+                authorship: Some(Authorship::AiGenerated),
+                is_unfinished_draft: Some(false),
+            },
+            basis.version,
+            &basis.content_hash,
+            &receipt(&basis, &result, "semantic-revision-receipt"),
+        )
+        .unwrap()
+        .unwrap();
+    drop(engine);
+    let reopened = open(temp.path());
+    let conversation = reopened
+        .document_conversation(&basis.id, None, "")
+        .unwrap()
+        .unwrap();
+    let turn = conversation
+        .turns
+        .iter()
+        .find(|turn| turn.id == "semantic-revision-receipt")
+        .unwrap();
+    assert_eq!(
+        metadata(turn.reply.as_deref().unwrap())["research"]["synthesis_review"],
+        review
+    );
+    assert_eq!(
+        reopened.get_artifact(&basis.id).unwrap().content_md,
+        result.synthesized_markdown
+    );
+}

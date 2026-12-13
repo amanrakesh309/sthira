@@ -118,6 +118,7 @@ pub fn record_research_generation_tx(
             "evidence_gaps": result.evidence_gaps,
             "open_questions": result.open_questions,
             "synthesized_markdown": result.synthesized_markdown,
+            "synthesis_review":result.synthesis_review,
             "mode_used": result.mode_used,
             "search_status": result.search_status,
             "external_sources_count": result.external_sources_count,

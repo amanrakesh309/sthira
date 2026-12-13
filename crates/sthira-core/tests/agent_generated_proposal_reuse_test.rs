@@ -461,7 +461,8 @@ async fn repeated_plan_does_not_bypass_a_newer_source_check() {
 }
 
 #[tokio::test]
-async fn ordinary_invalid_finish_gets_plain_prose_recovery_without_changing_prior_activity() {
+async fn generated_draft_invalid_finish_gets_plain_prose_recovery_without_changing_prior_activity()
+{
     let rejected_summary = format!("# {}", "The generated draft remains pending owner review and its evidence needs careful reading before any change is applied. ".repeat(12));
     let rejected_handoff = "Review the pending draft and retain the source evidence.";
     let rejected = json!({"type":"finish","summary":rejected_summary,"handoff":rejected_handoff});
@@ -507,33 +508,43 @@ async fn ordinary_invalid_finish_gets_plain_prose_recovery_without_changing_prio
             prompt.get("finish_recovery").is_none(),
             "A healthy initial request must remain unchanged"
         );
-        assert!(prompt["finish_requirements"]["summary"]
-            .as_str()
-            .unwrap()
-            .contains("short headings on separate lines"));
+    }
+    assert_eq!(
+        prompts[0]["finish_requirements"]["generated_draft_available"],
+        false
+    );
+    assert!(prompts[0]["finish_requirements"]["summary"]
+        .as_str()
+        .unwrap()
+        .contains("short headings on separate lines"));
+    for prompt in &prompts[1..] {
+        assert_eq!(
+            prompt["finish_requirements"]["generated_draft_available"],
+            true
+        );
+        let summary = prompt["finish_requirements"]["summary"].as_str().unwrap();
+        assert!(summary.contains("retained Research/Plan packet"));
+        assert!(
+            summary.contains("independent answer") && summary.contains("evidence actually read")
+        );
     }
     for prompt in &prompts[2..] {
         let recovery = prompt["finish_recovery"]
             .as_str()
             .expect("An ordinary rejected finish needs explicit formatting recovery");
         assert!(
-            recovery.contains("plain prose paragraphs")
+            recovery.contains("concise plain prose")
                 && recovery.contains("without Markdown headings"),
             "{recovery}"
         );
         assert!(
-            recovery.contains("summary")
-                && recovery.contains("handoff")
-                && recovery.contains("nonempty"),
+            recovery.contains("both summary and handoff")
+                && recovery.contains("actual review state"),
             "{recovery}"
         );
-        let summary = prompt["finish_requirements"]["summary"].as_str().unwrap();
-        assert!(summary.contains("plain prose paragraphs") && !summary.contains("short headings"));
-        assert!(summary.contains("Cite saved evidence as [title](sthira://artifact/ID)"));
-        assert!(summary.contains("completely read, unchanged pages"));
         assert_eq!(
             prompt["finish_requirements"]["handoff"],
-            prompts[0]["finish_requirements"]["handoff"]
+            prompts[1]["finish_requirements"]["handoff"]
         );
         assert_eq!(prompt["goal"], goal_text);
         assert_eq!(prompt["activity"][1]["action"]["summary"], rejected_summary);
@@ -599,6 +610,95 @@ async fn ordinary_invalid_finish_gets_plain_prose_recovery_without_changing_prio
     assert_eq!(
         serde_json::to_value(&saved.steps.last().unwrap().action).unwrap(),
         serde_json::to_value(&finish.action).unwrap()
+    );
+    assert_eq!(snapshot(&reopened, &owner.id), before);
+}
+
+#[tokio::test]
+async fn finish_recovery_without_a_generated_packet_keeps_the_original_evidence_requirements() {
+    let rejected_summary = format!(
+        "# {}",
+        "Evidence still needs a substantive review. ".repeat(12)
+    );
+    let corrected_summary = "No Research draft was generated and source bodies were not read, so no source-backed findings are reported.";
+    let (url, generations, server) = model_fixture(vec![
+        json!({"type":"finish","summary":rejected_summary,"handoff":"Read permitted evidence before a substantive review."}),
+        json!({"type":"finish","summary":corrected_summary,"handoff":"Read permitted evidence before a substantive review."}),
+    ], None).await;
+    let (search, calls, search_server) = search_fixture().await;
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    configure(&engine, &url, &search);
+    let owner = owner_page(&engine);
+    let before = snapshot(&engine, &owner.id);
+    let mut goal = run_goal();
+    goal.goal = "Describe missing evidence honestly without creating a document.".into();
+    let run = engine.create_agent_run(goal).unwrap();
+    let completed = engine
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    let requests = server.await.unwrap();
+    search_server.abort();
+    assert_eq!(requests.len(), 2);
+    let prompts = requests
+        .iter()
+        .map(|request| {
+            serde_json::from_str::<Value>(request["messages"][1]["content"].as_str().unwrap())
+                .unwrap()
+        })
+        .collect::<Vec<_>>();
+    assert!(prompts[0].get("finish_recovery").is_none());
+    assert!(prompts[0]["finish_requirements"]["summary"]
+        .as_str()
+        .unwrap()
+        .contains("short headings on separate lines"));
+    for prompt in &prompts {
+        assert_eq!(
+            prompt["finish_requirements"]["generated_draft_available"],
+            false
+        );
+    }
+    let recovery = prompts[1]["finish_recovery"].as_str().unwrap();
+    assert!(
+        recovery.contains("plain prose paragraphs")
+            && recovery.contains("without Markdown headings")
+    );
+    assert!(
+        recovery.contains("summary")
+            && recovery.contains("handoff")
+            && recovery.contains("nonempty")
+    );
+    let summary = prompts[1]["finish_requirements"]["summary"]
+        .as_str()
+        .unwrap();
+    assert!(summary.contains("plain prose paragraphs") && !summary.contains("short headings"));
+    assert!(summary.contains("Cite saved evidence as [title](sthira://artifact/ID)"));
+    assert!(summary.contains("completely read, unchanged pages"));
+    assert_eq!(
+        prompts[0]["finish_requirements"]["handoff"],
+        prompts[1]["finish_requirements"]["handoff"]
+    );
+    assert_eq!(
+        prompts[1]["activity"][0]["action"]["summary"],
+        rejected_summary
+    );
+    assert!(prompts[1]["activity"][0]["result"]["error"]
+        .as_str()
+        .unwrap()
+        .contains("oversized Markdown heading"));
+    assert_eq!(completed.status, "completed", "{:?}", completed.error);
+    assert_eq!(completed.summary.as_deref(), Some(corrected_summary));
+    assert!(completed.steps.iter().all(|step| step.state != "pending"));
+    assert_eq!(generations.load(Ordering::SeqCst), 0);
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(snapshot(&engine, &owner.id), before);
+    let frozen = serde_json::to_value(&completed).unwrap();
+    drop(engine);
+    let reopened = open(temp.path());
+    assert_eq!(
+        serde_json::to_value(reopened.agent_run(&run.id).unwrap()).unwrap(),
+        frozen
     );
     assert_eq!(snapshot(&reopened, &owner.id), before);
 }

@@ -9,7 +9,7 @@ pub(super) struct Requirement {
     topic: String,
 }
 
-#[derive(Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub(super) struct CoverageAnswer {
     pub requirement_id: String,
     pub status: String,
@@ -18,13 +18,71 @@ pub(super) struct CoverageAnswer {
     pub evidence_ids: Vec<String>,
 }
 
-// This is deliberately a bounded explicit-list recognizer, not general intent analysis.
-fn cover_topics(text: &str) -> Vec<String> {
+fn cover_start(text: &str) -> Option<usize> {
     let lower = text.to_ascii_lowercase();
-    let start = lower.match_indices("cover ").find_map(|(index, _)| {
+    lower.match_indices("cover ").find_map(|(index, _)| {
         (index == 0 || !lower[..index].chars().last().unwrap().is_alphanumeric())
             .then_some(index + 6)
+    })
+}
+fn focus_terms(text: &str) -> Vec<String> {
+    passage_terms(text)
+        .into_iter()
+        .filter(|term| {
+            !matches!(
+                term.as_str(),
+                "research"
+                    | "explain"
+                    | "describe"
+                    | "compare"
+                    | "review"
+                    | "reviews"
+                    | "sources"
+                    | "source"
+                    | "project"
+                    | "provide"
+                    | "give"
+                    | "current"
+                    | "authoritative"
+                    | "primary"
+                    | "requested"
+                    | "information"
+                    | "details"
+                    | "cover"
+                    | "study"
+            )
+        })
+        .collect()
+}
+fn attached_to_focus(inquiry: &str, owner: &str) -> bool {
+    let Some(after_cover) = cover_start(owner) else {
+        return false;
+    };
+    let prefix = owner[..after_cover - 6].trim_end_matches(|character: char| {
+        character.is_whitespace() || matches!(character, '.' | '?' | '!' | ':' | ';')
     });
+    let boundary = prefix
+        .char_indices()
+        .rev()
+        .find_map(|(index, character)| {
+            (matches!(character, ';' | '\n' | '?' | '!')
+                || (character == '.'
+                    && prefix[index + 1..]
+                        .chars()
+                        .next()
+                        .is_some_and(char::is_whitespace)))
+            .then_some(index + character.len_utf8())
+        })
+        .unwrap_or(0);
+    let anchors = focus_terms(inquiry);
+    let context = focus_terms(&prefix[boundary..]);
+    let shared = anchors.iter().filter(|term| context.contains(term)).count();
+    shared >= 2 || (anchors.len() == 1 && shared == 1)
+}
+
+// This is deliberately a bounded explicit-list recognizer, not general intent analysis.
+fn cover_topics(text: &str) -> Vec<String> {
+    let start = cover_start(text);
     let Some(start) = start else {
         return vec![];
     };
@@ -56,18 +114,17 @@ fn cover_topics(text: &str) -> Vec<String> {
 
 pub(super) fn requirements(inquiry: &str, owner_request: Option<&str>) -> Vec<Requirement> {
     let mut topics = cover_topics(inquiry);
-    if topics.is_empty() {
-        let inquiry_terms = passage_terms(inquiry);
-        topics = owner_request
-            .map(cover_topics)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|topic| {
-                passage_terms(topic)
-                    .iter()
-                    .any(|term| inquiry_terms.contains(term))
-            })
-            .collect();
+    if let Some(owner) = owner_request {
+        let mut owner_topics = cover_topics(owner);
+        if !attached_to_focus(inquiry, owner) {
+            let anchors = focus_terms(inquiry);
+            owner_topics
+                .retain(|topic| focus_terms(topic).iter().any(|term| anchors.contains(term)));
+        }
+        // A model's focused query cannot replace a related explicit owner list.
+        if !owner_topics.is_empty() {
+            topics = owner_topics;
+        }
     }
     topics
         .into_iter()
@@ -81,6 +138,77 @@ pub(super) fn requirements(inquiry: &str, owner_request: Option<&str>) -> Vec<Re
 
 pub(super) fn requirements_prompt(requirements: &[Requirement]) -> String {
     serde_json::to_string(requirements).unwrap_or_default()
+}
+
+pub(super) fn constrain_schema(
+    schema: &mut serde_json::Value,
+    requirements: &[Requirement],
+    references: &[QuoteReference<'_>],
+) {
+    if requirements.is_empty() {
+        return;
+    }
+    schema["properties"]["synthesis"]["description"] = serde_json::json!("The complete source-grounded main narrative, answering each supplied requirement in the selected template. Explain requested use, meaning, conditions and limits here; coverage entries index these answers and cannot replace them.");
+    let ids = requirements
+        .iter()
+        .map(|requirement| requirement.id.as_str())
+        .collect::<Vec<_>>();
+    let mut evidence = serde_json::json!({"type":"array","items":{"type":"string"}});
+    if references.is_empty() {
+        evidence["maxItems"] = serde_json::json!(0);
+    } else {
+        evidence["items"]["enum"] = serde_json::json!(references
+            .iter()
+            .map(|reference| reference.id.as_str())
+            .collect::<Vec<_>>());
+    }
+    schema["properties"]["coverage"] = serde_json::json!({"type":"array","minItems":ids.len(),"maxItems":ids.len(),"items":{"type":"object","additionalProperties":false,"required":["requirement_id","status","answer","evidence_ids"],"properties":{"requirement_id":{"type":"string","enum":ids},"status":{"type":"string","enum":["addressed","missing"]},"answer":{"type":"string","minLength":1},"evidence_ids":evidence}}});
+    let required = schema
+        .as_object_mut()
+        .unwrap()
+        .entry("required")
+        .or_insert_with(|| serde_json::json!([]))
+        .as_array_mut()
+        .unwrap();
+    if !required.iter().any(|field| field == "coverage") {
+        required.push(serde_json::json!("coverage"));
+    }
+}
+
+pub(super) fn validate_coverage(
+    answers: &[CoverageAnswer],
+    requirements: &[Requirement],
+    references: &[QuoteReference<'_>],
+) -> Result<(), String> {
+    if requirements.is_empty() {
+        return Ok(());
+    }
+    if answers.len() != requirements.len() {
+        return Err("The revision omitted or added coverage-report entries.".into());
+    }
+    for requirement in requirements {
+        let matching = answers
+            .iter()
+            .filter(|answer| answer.requirement_id == requirement.id)
+            .collect::<Vec<_>>();
+        if matching.len() != 1 {
+            return Err(
+                "The revision returned missing, duplicate or unknown coverage identities.".into(),
+            );
+        }
+        let answer = matching[0];
+        if !matches!(answer.status.as_str(), "addressed" | "missing")
+            || answer.answer.trim().is_empty()
+            || (answer.status == "addressed" && answer.evidence_ids.is_empty())
+            || answer
+                .evidence_ids
+                .iter()
+                .any(|id| !references.iter().any(|reference| reference.id == *id))
+        {
+            return Err("The revision's coverage entry lacks a valid status, explanation or supplied evidence identity.".into());
+        }
+    }
+    Ok(())
 }
 
 pub(super) struct QuoteReference<'a> {

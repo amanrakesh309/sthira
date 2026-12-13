@@ -132,6 +132,9 @@ fn source_check(
     expected_provider: &str,
 ) -> Vec<String> {
     let mut errors = vec![];
+    if result.synthesis_review.is_none() {
+        errors.push("Explicit-coverage Research has no retained revision record".into());
+    }
     if result.external_sources_count == 0 || result.documents.is_empty() {
         errors.push("No fetched external source".into());
     }
@@ -356,6 +359,9 @@ fn agent_source_cache_export(engine: &Engine, run: &Value) -> Value {
 
 fn agent_packet_check(packet: &Value, expected_provider: &str) -> Vec<String> {
     let mut errors = vec![];
+    if !packet["synthesis_review"].is_object() {
+        errors.push("Agent Research has no retained revision record".into());
+    }
     if packet["external_sources_count"].as_u64().unwrap_or(0) == 0 {
         errors.push("Agent proposal has no external sources".into());
     }
@@ -865,6 +871,7 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
                                 "findings",
                                 "evidence_gaps",
                                 "open_questions",
+                                "synthesis_review",
                                 "template_snapshot",
                             ] {
                                 assert_eq!(

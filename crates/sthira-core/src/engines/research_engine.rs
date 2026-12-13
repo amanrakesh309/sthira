@@ -6,7 +6,9 @@ use crate::{
     vault, ArtifactType, Authorship, CoreError, CoreEvent, Engine, ModelProvider,
 };
 mod quote_spans;
+mod semantic_revision;
 mod synthesis_review;
+pub use semantic_revision::ResearchSynthesisReview;
 
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -93,6 +95,8 @@ pub struct WebResearchResult {
     /// Questions reported by the draft, never recorded blockers or requirements.
     #[serde(default)]
     pub open_questions: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synthesis_review: Option<ResearchSynthesisReview>,
     pub synthesized_markdown: String,
     /// Which evidence path actually ran (local vault vs. live web).
     pub mode_used: WebSearchMode,
@@ -209,7 +213,7 @@ struct GroundedSpanSelectionItem {
 }
 
 /// Model-produced narrative synthesis over the retrieved evidence.
-#[derive(Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
 struct ResearchSynthesisOutput {
     pub synthesis: String,
     /// Model-reported answers to host-recognized explicit requirements, not proof of entailment.
@@ -221,7 +225,7 @@ struct ResearchSynthesisOutput {
     )]
     #[schemars(skip)]
     pub page_blocks: Vec<serde_json::Value>,
-    /// Where retrieved context contradicts older conventions or prior versions.
+    /// Model comparison notes for supported conflicts or documented changes; not independent verification.
     pub contradictions_and_evolution: Vec<String>,
     pub open_questions: Vec<String>,
     /// Host-generated review limits cannot be supplied or cleared by model JSON.
@@ -231,6 +235,9 @@ struct ResearchSynthesisOutput {
     #[serde(skip)]
     #[schemars(skip)]
     pub template_basis: String,
+    #[serde(default, skip_deserializing)]
+    #[schemars(skip)]
+    pub synthesis_review: Option<ResearchSynthesisReview>,
 }
 
 #[derive(Serialize, Deserialize, schemars::JsonSchema)]
@@ -1045,6 +1052,7 @@ async fn execute_multi_query_research_with_diagnostics(
         template_guidance.as_deref(),
         &evidence_gaps,
         deadline,
+        on_stage,
     )
     .await?;
 
@@ -1092,8 +1100,9 @@ async fn execute_multi_query_research_with_diagnostics(
             "_The model reported no specific contradictions in this draft (evidence context: {today}); this is not an independent comparison or completeness check._\n\n"
         ));
     } else {
+        md.push_str("_Model comparison notes for review; not independently verified conflicts or changes._\n\n");
         for c in &synthesis.contradictions_and_evolution {
-            md.push_str(&format!("- ⚠️ {c}\n"));
+            md.push_str(&format!("- {c}\n"));
         }
         md.push('\n');
     }
@@ -1167,6 +1176,7 @@ async fn execute_multi_query_research_with_diagnostics(
         findings,
         evidence_gaps,
         open_questions: synthesis.open_questions.clone(),
+        synthesis_review: synthesis.synthesis_review.clone(),
         synthesized_markdown: md,
         mode_used: WebSearchMode::AlwaysSearch,
         search_status,
@@ -1225,10 +1235,8 @@ pub(crate) fn research_template_snapshot(
     Ok(template.snapshot())
 }
 
-/// Runs the grounded narrative synthesis with the explicit temporal instruction.
-///
-/// Falls back to a deterministic, evidence-only synthesis when the model is
-/// unavailable — the pipeline never fabricates a contradiction list.
+/// Generate a grounded draft and, when eligible, one deadline-bounded model revision.
+/// Completed originals survive revision failure; comparison notes remain review material.
 #[allow(clippy::too_many_arguments)]
 async fn synthesize_with_temporal_grounding(
     engine: &Engine,
@@ -1242,6 +1250,7 @@ async fn synthesize_with_temporal_grounding(
     template_guidance: Option<&str>,
     evidence_gaps: &[String],
     deadline: tokio::time::Instant,
+    on_stage: Option<&(dyn Fn(ResearchStage) + Send + Sync)>,
 ) -> Result<ResearchSynthesisOutput, CoreError> {
     let mut context = String::new();
     for (i, doc) in documents.iter().enumerate() {
@@ -1284,8 +1293,7 @@ async fn synthesize_with_temporal_grounding(
 
     let system_prompt = format!(
         "Today is {today}. {tool_prompt_prefix}Use the retrieved web context for current specifications, versions, and \
-         benchmarks. If the retrieved context contradicts older conventions, explicitly flag the \
-         difference in `contradictions_and_evolution`. Preserve scope, negation, MAY/SHOULD/MUST distinctions, conditions, units and timing starting events. Keep source section context attached to rules; do not generalize a condition from a different section. For direct source quotations, insert only a supplied host quote reference such as {{{{quote:q1}}}}. The host inserts its original source bytes and citation. Use only one or two representative host quotes; use ordinary [Source N] citations for other supported claims. Never retype, complete or join source quotations yourself. For other wording, paraphrase without quotation marks and cite the source. Supplied reference IDs correspond to the numbered verified findings; unknown IDs remain visible as review warnings. Exact quote identity does not prove that the claim follows in the same scope. Do not strengthen a recommendation or optional behavior into a requirement. The question is not evidence of a rule. A contradiction needs conflicting sourced statements; missing evidence or a request to compare is not a contradiction. Return an empty contradiction list when none is actually supported. Explicitly disclose unmet requested details and host-reported evidence limits. Never use a publication title as proof of its contents. Ground every claim in the retrieved context \
+         benchmarks. Record comparison notes only for incompatible source claims in the same scope or an explicitly documented change. Different topics, missing details and publication chronology alone are not contradictions or normative evolution. Preserve scope, negation, MAY/SHOULD/MUST distinctions, conditions, units and timing starting events. Keep source section context attached to rules; do not generalize a condition from a different section. For direct source quotations, insert only a supplied host quote reference such as {{{{quote:q1}}}}. The host inserts its original source bytes and citation. Use only one or two representative host quotes; use ordinary [Source N] citations for other supported claims. Never retype, complete or join source quotations yourself. For other wording, paraphrase without quotation marks and cite the source. Supplied reference IDs correspond to the numbered verified findings; unknown IDs remain visible as review warnings. Exact quote identity does not prove that the claim follows in the same scope. Do not strengthen a recommendation or optional behavior into a requirement. The question is not evidence of a rule. A contradiction needs conflicting sourced statements; missing evidence or a request to compare is not a contradiction. Return an empty contradiction list when none is actually supported. Explicitly disclose unmet requested details and host-reported evidence limits. Never use a publication title as proof of its contents. Ground every claim in the retrieved context \
          when evidence is supplied. Use a separate [Source N] marker for each source you cite, for example [Source 1] [Source 2]. When using a verified finding, cite the source number beside that finding. Cite only sources that support the specific claim. Retrieved context contains relevance-selected passages rather than an opening excerpt, so check the later passages for specific dates and events. With no retrieved evidence, answer the inquiry from general knowledge, clearly label assumptions and unverified claims, and do not invent citations. Output strictly JSON.{template_instruction}"
     );
     let system_prompt = format!(
@@ -1316,12 +1324,13 @@ async fn synthesize_with_temporal_grounding(
          Verified findings with their source numbers and exact quotes:\n{verified}\n\
          Host quote reference catalogue (insert a matching {{{{quote:qN}}}} token; do not retype quotes):\n{quote_reference_prompt}\n\
          Required coverage (bounded explicit owner requirements):\n{coverage_prompt}\n\
-         In coverage return one entry for each requirement_id, status addressed or missing, a concise answer explaining the requested detail, and evidence_ids from the host quote catalogue. An interpretation must explain how the value is used, not merely repeat its name or grammar. For durations and dates, explain units, reference events and relative versus absolute meaning where relevant. If evidence is missing, report missing without inventing a rule. A reported answer is not a verification claim.\n\
+         First write a complete main synthesis that directly answers the inquiry and every supplied explicit requirement under the selected template headings. Explain requested interpretation in the main narrative itself: how the value is used, what the reader does, units, reference events, relative versus absolute meaning, conditions and limits where relevant. Grammar or an example alone is insufficient. Then return matching coverage entries as an index to those answers, never as a substitute for the narrative. In coverage return one entry for each requirement_id, status addressed or missing, a concise answer explaining the requested detail, and evidence_ids from the host quote catalogue. Keep narrative and coverage consistent; if evidence is missing, state that limit in both rather than inventing a rule. A reported answer is not a verification claim.\n\
          Produce the synthesis, coverage entries, the contradictions/evolution list, and remaining open questions."
     );
 
     let schema = schemars::schema_for!(ResearchSynthesisOutput);
-    let schema_val = serde_json::to_value(&schema).unwrap_or_default();
+    let mut schema_val = serde_json::to_value(&schema).unwrap_or_default();
+    synthesis_review::constrain_schema(&mut schema_val, &requirements, &quote_references);
     let synthesis_deadline = deadline
         .checked_sub(Duration::from_secs(2))
         .unwrap_or(deadline);
@@ -1344,6 +1353,7 @@ async fn synthesize_with_temporal_grounding(
             if let Ok(mut parsed) = serde_json::from_str::<ResearchSynthesisOutput>(&json) {
                 if !parsed.synthesis.trim().is_empty() {
                     parsed.synthesis = crate::llm::page_blocks::append_page_blocks(parsed.synthesis, std::mem::take(&mut parsed.page_blocks));
+                    semantic_revision::refine(engine,&mut parsed,semantic_revision::Inputs {original_response:&json,documents,references:&quote_references,requirements:&requirements,schema:&schema_val,system:&system_prompt,user:&user_prompt,template:template_skeleton,progress:on_stage},synthesis_deadline).await;
                     synthesis_review::apply(&mut parsed, documents, &quote_references, &requirements);
                     return Ok(parsed);
                 }
@@ -2353,6 +2363,7 @@ async fn execute_local_vault_research(
         template_snapshot.map(|snapshot| snapshot.guidance.as_str()),
         &evidence_gaps,
         deadline,
+        on_stage,
     )
     .await?;
     if let Some(retrieved) = &retrieved {
@@ -2435,7 +2446,7 @@ async fn execute_local_vault_research(
     }
 
     if !synthesis.contradictions_and_evolution.is_empty() {
-        md.push_str("## Contradictions & Uncertainty\n");
+        md.push_str("## Contradictions & Uncertainty\n\n_Model comparison notes for review; not independently verified conflicts or changes._\n\n");
         for point in &synthesis.contradictions_and_evolution {
             md.push_str(&format!("- {point}\n"));
         }
@@ -2465,6 +2476,7 @@ async fn execute_local_vault_research(
         findings,
         evidence_gaps,
         open_questions: synthesis.open_questions.clone(),
+        synthesis_review: synthesis.synthesis_review.clone(),
         synthesized_markdown: md,
         mode_used: WebSearchMode::LocalVaultOnly,
         search_status: "local_vault_only".to_string(),
@@ -5074,6 +5086,7 @@ mod synthesis_contract_tests {
             None,
             &[],
             tokio::time::Instant::now() + Duration::from_secs(300),
+            None,
         )
         .await
         .unwrap()
@@ -5188,3 +5201,7 @@ mod synthesis_contract_tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "research_engine/semantic_revision_tests.rs"]
+mod semantic_revision_tests;

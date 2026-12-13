@@ -203,6 +203,7 @@ async fn research_is_scoped_snapshotted_and_only_review_creates_the_page() {
     let (url, server) = fixture(vec![
         json!({"type":"propose_research","query":"tradition","use_web":false,"template_id":null}),
         json!({"synthesis":"Reported practice varies; the guide should preserve uncertainty.","page_blocks":[],"contradictions_and_evolution":["Sources disagree on origins."],"open_questions":["What remains unverified?"]}),
+        json!({"synthesis":"Reported practice varies; the guide should preserve uncertainty. [Source 1]","coverage":[],"contradictions_and_evolution":[],"open_questions":["What remains unverified?"]}),
         json!({"type":"finish","summary":"A research proposal awaits review.","handoff":"Accept it before deriving a plan."}),
     ])
     .await;
@@ -275,6 +276,14 @@ Connection: close
         packet.get("search_queries_used").is_none(),
         "local research must not invent attempted web queries"
     );
+    assert_eq!(
+        packet["synthesis_review"]["original"]["contradictions_and_evolution"][0],
+        "Sources disagree on origins."
+    );
+    assert_eq!(
+        packet["synthesis_review"]["revision"]["contradictions_and_evolution"],
+        json!([])
+    );
     assert_eq!(packet["model_name"], "Fixture model");
     assert_eq!(
         packet["sources"][0]["url"],
@@ -283,8 +292,12 @@ Connection: close
 
     // The private page must not reach model context or citations.
     let requests = server.await.unwrap();
-    let finish_context: Value =
-        serde_json::from_str(requests[2]["messages"][1]["content"].as_str().unwrap()).unwrap();
+    let finish_context: Value = serde_json::from_str(
+        requests.last().unwrap()["messages"][1]["content"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
     let activity = &finish_context["activity"][0];
     assert_eq!(activity["action"]["query"], "tradition");
     assert_eq!(activity["result"]["title"], packet["title"]);
@@ -3486,6 +3499,131 @@ async fn invalid_generated_citation_retains_readable_error_receipt_without_a_pro
         serde_json::to_value(reopened.agent_run(&run.id).unwrap()).unwrap(),
         before
     );
+    assert_eq!(
+        reopened.get_artifact(&source.id).unwrap().content_md,
+        source.content_md
+    );
+}
+
+#[tokio::test]
+async fn agent_semantic_revision_is_pending_once_with_both_drafts_durable() {
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    let project = engine.create_project("Timing evidence", None).unwrap();
+    let source=engine.create_and_save_artifact(ArtifactType::Note,Authorship::User,Some("Tradition timing"),"The tradition review period is three days after the review begins. An absolute review date specifies the date until which a record stays provisional.",None,Some(&project.id)).unwrap().artifact;
+    let original = "The review period has a day count. [Source 1]";
+    let revised="Count three days from the start of the review; keep the record provisional until an absolute review date when that form is specified. [Source 1]";
+    let (url,server)=fixture(vec![
+        json!({"type":"propose_research","query":"Cover tradition timing.","use_web":false,"template_id":null}),
+        json!({"synthesis":original,"coverage":[{"requirement_id":"r1","status":"addressed","answer":"A day count.","evidence_ids":["q1"]}],"contradictions_and_evolution":[],"open_questions":[]}),
+        json!({"synthesis":revised,"coverage":[{"requirement_id":"r1","status":"addressed","answer":"Count from review start, or wait until the specified absolute date.","evidence_ids":["q1"]}],"contradictions_and_evolution":[],"open_questions":[]}),
+        json!({"type":"finish","summary":"One Research draft awaits review.","handoff":"Inspect the saved source and revised draft before accepting."})
+    ]).await;
+    configure(&engine, &url, &["agent", "research"], false);
+    let run = engine
+        .create_agent_run(goal(Some(&project.id), None, false))
+        .unwrap();
+    let reviewed = engine
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    let requests = server.await.unwrap();
+    let first_context: Value =
+        serde_json::from_str(requests[0]["messages"][1]["content"].as_str().unwrap()).unwrap();
+    let finish_text = requests.last().unwrap()["messages"][1]["content"]
+        .as_str()
+        .unwrap();
+    let finish_context: Value = serde_json::from_str(finish_text).unwrap();
+    assert_eq!(
+        finish_context["finish_requirements"]["generated_draft_available"],
+        true
+    );
+    assert_eq!(
+        first_context["finish_requirements"]["generated_draft_available"],
+        false
+    );
+    assert!(
+        !finish_text.contains(original),
+        "Raw model drafts belong in the durable packet, not the Finish prompt"
+    );
+    assert!(
+        !finish_text.contains(revised),
+        "The revised narrative must not be re-expanded into Finish context"
+    );
+    assert_eq!(reviewed.status, "review", "{:?}", reviewed.error);
+    let pending = reviewed
+        .steps
+        .iter()
+        .filter(|step| step.state == "pending")
+        .collect::<Vec<_>>();
+    assert_eq!(pending.len(), 1);
+    let packet = &pending[0].result["packet"];
+    assert!(packet["content_md"].as_str().unwrap().contains(revised));
+    assert_eq!(
+        packet["synthesis_review"]["original"]["synthesis"],
+        original
+    );
+    assert_eq!(packet["synthesis_review"]["revision"]["synthesis"], revised);
+    assert_eq!(count(&engine, "artifacts"), 1);
+    assert_eq!(
+        engine.get_artifact(&source.id).unwrap().content_md,
+        source.content_md
+    );
+    let frozen = serde_json::to_value(&reviewed).unwrap();
+    drop(engine);
+    let reopened = open(temp.path());
+    assert_eq!(
+        serde_json::to_value(reopened.agent_run(&run.id).unwrap()).unwrap(),
+        frozen
+    );
+}
+
+#[tokio::test]
+async fn stop_during_semantic_revision_prevents_a_late_proposal_and_preserves_sources() {
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    let source=engine.create_and_save_artifact(ArtifactType::Note,Authorship::User,Some("Tradition timing"),"The tradition review period is three days after the review begins. An absolute review date specifies the date until which a record stays provisional.",None,None).unwrap().artifact;
+    let started = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let notify = started.clone();
+    let unblock = release.clone();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        for (index,reply) in [json!({"type":"propose_research","query":"Cover tradition timing.","use_web":false,"template_id":null}),json!({"synthesis":"A day count. [Source 1]","coverage":[{"requirement_id":"r1","status":"addressed","answer":"A day count.","evidence_ids":["q1"]}],"contradictions_and_evolution":[],"open_questions":[]}),json!({"synthesis":"Count from review start. [Source 1]","coverage":[{"requirement_id":"r1","status":"addressed","answer":"Count three days after review starts.","evidence_ids":["q1"]}],"contradictions_and_evolution":[],"open_questions":[]})].into_iter().enumerate() {let (mut socket,_)=listener.accept().await.unwrap();let _=request(&mut socket).await;if index==2 {notify.notify_one();unblock.notified().await;}
+        let body=json!({"choices":[{"message":{"content":reply.to_string()}}]}).to_string();let _=socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await;
+    }
+    });
+    configure(&engine, &url, &["agent", "research"], false);
+    let run = engine.create_agent_run(goal(None, None, false)).unwrap();
+    let worker_engine = engine.clone();
+    let id = run.id.clone();
+    let token = CancellationToken::new();
+    let worker_token = token.clone();
+    let worker =
+        tokio::spawn(async move { worker_engine.execute_agent_run(&id, &worker_token).await });
+    tokio::time::timeout(std::time::Duration::from_secs(5), started.notified())
+        .await
+        .expect("The second model request must begin");
+    engine.cancel_agent_run(&run.id).unwrap();
+    token.cancel();
+    release.notify_one();
+    let stopped = tokio::time::timeout(std::time::Duration::from_secs(5), worker)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    server.await.unwrap();
+    assert_eq!(stopped.status, "cancelled");
+    assert!(stopped.steps.iter().all(|step| step.state != "pending"));
+    assert_eq!(count(&engine, "artifacts"), 1);
+    assert_eq!(
+        engine.get_artifact(&source.id).unwrap().content_md,
+        source.content_md
+    );
+    drop(engine);
+    let reopened = open(temp.path());
+    assert_eq!(reopened.agent_run(&run.id).unwrap().status, "cancelled");
     assert_eq!(
         reopened.get_artifact(&source.id).unwrap().content_md,
         source.content_md
