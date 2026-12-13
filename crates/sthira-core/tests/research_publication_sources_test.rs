@@ -341,8 +341,8 @@ async fn derived_research_exclusions_precede_matching_ids_count_and_generation_c
     .await
     .unwrap();
     assert_eq!(
-        result.matching_vault_artifacts,
-        [allowed.clone()],
+        result.matching_vault_artifacts.as_slice(),
+        std::slice::from_ref(&allowed),
         "Excluded retrieved identities must not survive in the Research receipt"
     );
     let vault_stage = result

@@ -8,12 +8,16 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use sthira_core::{
+    credentials::PlatformCredentialStore,
     llm::{lifecycle::CancellationToken, WebSearchCapability},
     models::router::{ProviderEntry, ProviderModelEntry},
     workspace_agent::{AgentAction, AgentGoal},
     ArtifactType, Authorship, Engine,
 };
 use sthira_testkit::{DeterministicFakeModel, FakeClock};
+
+#[path = "../../sthira-core/tests/support/saved_connection.rs"]
+mod saved_connection;
 
 const QUESTION: &str = "Using authoritative RFC sources, explain what HTTP 429 means and how a client interprets Retry-After. Cover delay-seconds and HTTP-date, and distinguish optional header behavior from requirements. Use RFC 6585 section 4 and RFC 9110 section 10.2.3. Give a concise source-backed brief with exact verified quotes and numbered citations.";
 fn save(path: &Path, value: &Value) {
@@ -391,6 +395,51 @@ fn agent_packet_check(packet: &Value) -> Vec<String> {
     errors
 }
 
+fn configured_catalog_metadata(metadata: &Value, model: &str) -> Value {
+    let entries = metadata["data"].as_array().or_else(|| metadata.as_array());
+    let data: Vec<_> = entries
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let id = entry["id"].as_str()?;
+            if id != model && !id.to_ascii_lowercase().contains("gemini") {
+                return None;
+            }
+            let mut kept = json!({"id": id});
+            for field in ["context_length", "context_window", "max_model_len"] {
+                if let Some(value) = entry[field].as_u64() {
+                    kept[field] = json!(value);
+                }
+            }
+            Some(kept)
+        })
+        .collect();
+    json!({
+        "data": data,
+        "selected_route_present": entries.is_some_and(|entries| entries.iter().any(|entry| entry["id"] == model)),
+        "catalog_shape_recognized": entries.is_some(),
+        "filter": "Only selected route and Gemini candidate IDs plus numeric context metadata retained; all other catalog fields omitted.",
+        "upstream_identity": "Configured gateway route; actual upstream model identity is not independently verified.",
+    })
+}
+
+#[test]
+fn configured_catalog_omits_unrelated_entries_and_private_fields_without_requiring_alias() {
+    let metadata = json!({"data":[
+        {"id":"combo-route","context_window":1000,"system_prompt":"PRIVATE_CATALOG_SENTINEL"},
+        {"id":"gemini-candidate","max_model_len":2000,"name":"PRIVATE_CATALOG_SENTINEL"},
+        {"id":"unrelated-model","system_prompt":"PRIVATE_CATALOG_SENTINEL"}
+    ]});
+    let kept = configured_catalog_metadata(&metadata, "combo-route");
+    assert_eq!(kept["selected_route_present"], true);
+    assert_eq!(kept["data"].as_array().unwrap().len(), 2);
+    assert!(!kept.to_string().contains("PRIVATE_CATALOG_SENTINEL"));
+    assert!(!kept.to_string().contains("unrelated-model"));
+    let omitted_alias = configured_catalog_metadata(&metadata, "unlisted-combo");
+    assert_eq!(omitted_alias["selected_route_present"], false);
+    assert_eq!(omitted_alias["data"].as_array().unwrap().len(), 1);
+}
+
 #[tokio::test]
 #[ignore = "requires STHIRA_LIVE_SEARCH=1 and an explicit already-installed local model/QA endpoint"]
 async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
@@ -409,36 +458,80 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
     } else {
         std::fs::create_dir_all(&root).unwrap();
     }
-    let endpoint =
-        std::env::var("STHIRA_LIVE_MODEL_URL").expect("Explicit QA model endpoint required");
-    let model = std::env::var("STHIRA_LIVE_MODEL_ID").expect("Explicit installed model required");
-    let url = reqwest::Url::parse(&endpoint).unwrap();
-    assert!(
-        matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
-            && url.username().is_empty()
-            && url.password().is_none()
-            && url.query().is_none()
-            && url.fragment().is_none()
-            && matches!(url.scheme(), "http" | "https")
+    let settings_db = std::env::var_os("STHIRA_LIVE_SETTINGS_DB");
+    assert_eq!(
+        settings_db.is_some(),
+        std::env::var_os("STHIRA_LIVE_SETTINGS_MODEL").is_some(),
+        "Supply both saved connection selectors explicitly"
     );
-    let protocol = std::env::var("STHIRA_LIVE_PROTOCOL").unwrap_or_else(|_| "ollama".into());
-    assert!(matches!(protocol.as_str(), "ollama" | "openai_compatible"));
-    let provider_name = if protocol == "ollama" {
-        "Isolated Ollama QA"
+    let (endpoint, model, protocol, provider_name, key, saved_selection) = if let Some(path) =
+        settings_db
+    {
+        let selected = std::env::var("STHIRA_LIVE_SETTINGS_MODEL").unwrap();
+        let (provider, key) = saved_connection::configured_connection(
+            &PathBuf::from(path),
+            &selected,
+            &PlatformCredentialStore,
+        );
+        assert!(matches!(
+            provider.provider_type.as_str(),
+            "ollama" | "openai_compatible"
+        ));
+        let model = provider.models.first().unwrap();
+        let selection = json!({
+            "saved_model_row_id": model.id,
+            "model_identifier": model.model_identifier,
+            "connection_name": provider.display_name,
+            "saved_catalog_context_window": model.context_window,
+            "saved_catalog_supports_structured_output": model.supports_structured_output,
+            "saved_catalog_web_search_capability": model.web_search_capability,
+            "qa_context_window": 16384,
+            "qa_web_search_capability": "engine_augmented_only",
+            "selection": "Exact enabled saved model row; only this connection and credential were read. QA IDs/defaults are separate.",
+            "upstream_identity": "Gateway logical route; actual Gemini/upstream identity unverified.",
+        });
+        (
+            provider.base_url.clone(),
+            model.model_identifier.clone(),
+            provider.provider_type.clone(),
+            format!("Isolated {} QA", provider.display_name),
+            key,
+            Some(selection),
+        )
     } else {
-        "Isolated Rapid MLX QA"
+        let endpoint =
+            std::env::var("STHIRA_LIVE_MODEL_URL").expect("Explicit QA model endpoint required");
+        let model =
+            std::env::var("STHIRA_LIVE_MODEL_ID").expect("Explicit installed model required");
+        let url = reqwest::Url::parse(&endpoint).unwrap();
+        assert!(
+            matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.query().is_none()
+                && url.fragment().is_none()
+                && matches!(url.scheme(), "http" | "https")
+        );
+        let protocol = std::env::var("STHIRA_LIVE_PROTOCOL").unwrap_or_else(|_| "ollama".into());
+        assert!(matches!(protocol.as_str(), "ollama" | "openai_compatible"));
+        let provider_name = if protocol == "ollama" {
+            "Isolated Ollama QA".to_owned()
+        } else {
+            "Isolated Rapid MLX QA".to_owned()
+        };
+        // Explicit local mode never reads Settings or native credentials.
+        let key = std::env::var_os("STHIRA_LIVE_API_KEY_FILE").map(|path| {
+            let path = PathBuf::from(path);
+            assert!(path.is_absolute());
+            let metadata = std::fs::symlink_metadata(&path).expect("Cannot inspect QA token file");
+            assert!(metadata.is_file() && metadata.len() <= 8192);
+            let value = std::fs::read_to_string(path).expect("Cannot read QA token file");
+            let value = value.trim().to_owned();
+            assert!(!value.is_empty() && value.bytes().all(|c| (b'!'..=b'~').contains(&c)));
+            value
+        });
+        (endpoint, model, protocol, provider_name, key, None)
     };
-    // Only an explicitly supplied QA token file is read; never owner Settings or keyring.
-    let key = std::env::var_os("STHIRA_LIVE_API_KEY_FILE").map(|path| {
-        let path = PathBuf::from(path);
-        assert!(path.is_absolute());
-        let metadata = std::fs::symlink_metadata(&path).expect("Cannot inspect QA token file");
-        assert!(metadata.is_file() && metadata.len() <= 8192);
-        let value = std::fs::read_to_string(path).expect("Cannot read QA token file");
-        let value = value.trim().to_owned();
-        assert!(!value.is_empty() && value.bytes().all(|c| (b'!'..=b'~').contains(&c)));
-        value
-    });
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()
@@ -465,7 +558,7 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
         .json()
         .await
         .expect("QA model discovery returned invalid JSON");
-    if protocol == "openai_compatible" {
+    if protocol == "openai_compatible" && saved_selection.is_none() {
         assert!(
             metadata["data"]
                 .as_array()
@@ -473,8 +566,19 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
             "Requested model must already be present in Rapid MLX"
         );
     }
-    save(&root.join("model-metadata.json"), &metadata);
+    let retained_metadata = if saved_selection.is_some() {
+        configured_catalog_metadata(&metadata, &model)
+    } else {
+        metadata
+    };
+    save(&root.join("model-metadata.json"), &retained_metadata);
     let mut report = json!({"model_identifier":model,"model_endpoint":endpoint,"model_protocol":protocol,"question":QUESTION,"layer":"live model+live Keenable+engine/SQLite/filesystem; not native GUI","launch_clock_ms":launch_clock_ms,"clock_basis":"SystemTime epoch milliseconds frozen once for this live harness process and reused on engine reopen","cases":[]});
+    report["saved_connection_selection"] = json!(saved_selection);
+    report["gateway_upstream_identity"] = json!(if saved_selection.is_some() {
+        "unverified; saved gateway route selected"
+    } else {
+        "not independently verified by this harness"
+    });
     let selected = std::env::var("STHIRA_LIVE_CASES").ok();
     let requested: Vec<&str> = selected
         .as_deref()
@@ -501,7 +605,7 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
         let engine = open(&vault);
         let provider = ProviderEntry {
             id: "qa-local".into(),
-            display_name: provider_name.into(),
+            display_name: provider_name.clone(),
             provider_type: protocol.clone(),
             base_url: endpoint.clone(),
             has_api_key: key.is_some(),

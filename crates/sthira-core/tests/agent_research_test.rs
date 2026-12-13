@@ -2457,7 +2457,7 @@ async fn generated_packet_reserves_final_finish_after_reused_pending_proposals()
             reviewed.error
         );
         assert_eq!(reviewed.steps.len(), MAX_STEPS);
-        assert_eq!(reviewed.allow_web, false);
+        assert!(!reviewed.allow_web);
         assert_eq!(reviewed.project_id, Some(project.id.clone()));
         assert_eq!(
             reviewed
@@ -2747,7 +2747,7 @@ async fn effective_generation_reuses_none_and_same_explicit_template_preserving_
                 .count(),
             1
         );
-        assert_eq!(reviewed.allow_web, false);
+        assert!(!reviewed.allow_web);
         assert_eq!(count(&engine, "artifacts"), 1);
         assert_eq!(count(&engine, "synthesis_template_runs"), 0);
         let id = run.id.clone();

@@ -5,8 +5,8 @@ use tempfile::{tempdir, TempDir};
 
 fn open(tmp: &TempDir) -> Engine {
     Engine::open(
-        &tmp.path().join("sthira.db"),
-        &tmp.path().join("vault"),
+        tmp.path().join("sthira.db"),
+        tmp.path().join("vault"),
         Arc::new(FakeClock::new(1_700_000_000_000)),
         Arc::new(DeterministicFakeModel::new("unused").with_panic_on_call()),
     )

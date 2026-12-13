@@ -336,7 +336,7 @@ mod tests {
     fn procedure_and_aggregate_snapshot_bounds_use_utf8_without_truncation() {
         let exact = skill("a", "é".repeat(1000));
         assert_eq!(exact.procedure_text.len(), 2000);
-        assert!(validate_skills(&[exact.clone()]).is_ok());
+        assert!(validate_skills(std::slice::from_ref(&exact)).is_ok());
         let mut large = exact.clone();
         large.procedure_text.push('x');
         resign(&mut large);

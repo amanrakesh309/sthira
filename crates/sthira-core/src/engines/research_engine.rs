@@ -3999,9 +3999,10 @@ mod passage_selection_tests {
             let content =
                 "Read [entry](https://example.test/ignored-resource) date.\n".repeat(32_000);
             let tokens = passage_tokens(&content);
-            let visible = tokens
-                .chunks_exact(3)
-                .all(|words| words[0].0 == "read" && words[1].0 == "entry" && words[2].0 == "date");
+            let visible =
+                tokens.as_chunks::<3>().0.iter().all(|words| {
+                    words[0].0 == "read" && words[1].0 == "entry" && words[2].0 == "date"
+                });
             let _ = send.send((tokens.len(), visible));
         });
         // A generous test-only ceiling bounds the quadratic regression on a
@@ -4475,8 +4476,8 @@ mod evidence_boundary_tests {
         let directory = tempfile::tempdir().unwrap();
         let model = Arc::new(LocalEvidenceModel::default());
         let engine = Engine::open(
-            &directory.path().join("qa.sqlite"),
-            &directory.path().join("vault"),
+            directory.path().join("qa.sqlite"),
+            directory.path().join("vault"),
             Arc::new(EvidenceClock),
             model.clone(),
         )

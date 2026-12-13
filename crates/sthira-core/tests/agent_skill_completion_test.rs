@@ -77,10 +77,11 @@ impl Scenario {
     }
     async fn execute(&self, goal: &str, actions: Vec<Value>, skills: bool) -> Execution {
         let (url, server) = model(actions).await;
-        let w = self.engine.db().writer();
-        w.execute("INSERT INTO providers(id,display_name,provider_type,base_url,is_enabled,created_at) VALUES('fixture','Fixture','openai_compatible',?1,1,0)", [&url]).unwrap();
-        w.execute_batch("INSERT INTO provider_models(id,provider_id,model_identifier,display_name,is_enabled,is_default,created_at) VALUES('fixture-model','fixture','fixture','Fixture',1,1,0); INSERT INTO workflow_settings(workflow,enabled) VALUES('agent',1);").unwrap();
-        drop(w);
+        {
+            let w = self.engine.db().writer();
+            w.execute("INSERT INTO providers(id,display_name,provider_type,base_url,is_enabled,created_at) VALUES('fixture','Fixture','openai_compatible',?1,1,0)", [&url]).unwrap();
+            w.execute_batch("INSERT INTO provider_models(id,provider_id,model_identifier,display_name,is_enabled,is_default,created_at) VALUES('fixture-model','fixture','fixture','Fixture',1,1,0); INSERT INTO workflow_settings(workflow,enabled) VALUES('agent',1);").unwrap();
+        }
         let selections: Vec<_> = self
             .engine
             .list_agent_skills()
