@@ -395,6 +395,8 @@ References: [Finish presentation guard](../crates/sthira-core/src/workspace_agen
 
 A QA bundle can have a different name and identifier while the native startup resolver still selects the ordinary vault fallback. Inspect the actual resolver before launching. Set an explicit isolated vault path, remove seed flags rather than setting them to zero, isolate preferences, and refuse invalid or linked storage instead of falling back. Verify the actual startup path and empty page count. Test Apply/Dismiss against separate clones while retaining the original generated packets. A different bundle icon or an engine reopen is not proof of vault isolation or native relaunch.
 
+A native control tool can lose a window while the QA process remains alive. Verify the task-owned process and durable fixture separately, rebind or restart only that QA app, and preserve a blocked result if control cannot recover. Do not reset a vault to repair a control connection, or use a database inspection as proof of a GUI or VoiceOver interaction.
+
 References: [native storage resolver](../crates/sthira-desktop/src/vault_location.rs), [isolation policy](policies/verification.md#isolation-and-fixtures).
 
 ## 32. Verify controls inside the viewport, not only the outer page
