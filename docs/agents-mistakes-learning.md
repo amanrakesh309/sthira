@@ -430,6 +430,18 @@ longer startup; give that assertion bounded headroom without removing it or trea
 an increased timeout as proof of a product fix. Keep CI runtime, model readiness and
 completed-answer quality as separate observations.
 
+## 35. Preserve the transport response before diagnosing a guarded failure
+
+An installed model passed a tiny JSON connection test, then generated an outcome with a quotation copied from the other selected page and another quotation rewritten in its own words. The native quotation guard correctly rejected the outcome without saving a page. Another attempt timed out while a different client used the local service. These establish different findings: connection readiness, completed-answer grounding failure and concurrent-service timeout must remain separate.
+
+For isolated live QA, preserve the exact synthetic request and raw provider response before reviewing validation. A QA-only transparent loopback observer can retain unchanged bytes without intercepting another application's traffic. Record the adapter and response envelope: Ollama `/api/generate` returns text in `response`, whereas `/api/chat` uses `message.content`. Reading the wrong field can falsely label a completed response empty. Do not relax quotation or numerical evidence checks to obtain a passing run, and do not claim that a model name or readiness probe establishes workflow reliability. Rejected raw-response retention is a requirement for our future agent, not a claim that every current Sthira failure stores it.
+
+## 36. Verify the persisted value after remote native input
+
+Remote desktop input can be queued after a control call returns. In a native Linux QA run, long typed source text continued arriving after the automation call completed. Inspect the full visible value before saving or changing focus, then compare the durable body and mirror. Treat the outer remote-desktop accessibility tree as transport controls, not the native application's DOM. A screenshot of the first line does not prove the complete source was entered.
+
+Discover the database inventory before writing evidence queries. Stored Markdown paths may be vault-relative, and credential scope can use the canonical database path rather than its parent folder. An incorrect evidence query or lookup is a harness error; preserve and correct it before diagnosing data loss or a broken credential store. Keep these read-only checks separate from observed native save, quit, relaunch and restore actions.
+
 ## Design checks for our own agent
 
 Before adding a new agent operation, identify:

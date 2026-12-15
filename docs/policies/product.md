@@ -24,6 +24,9 @@ The owner selected public GitHub prereleases/downloads, the MIT licence for Sthi
 amanrakesh309@gmail.com for feedback. Keep unfinished or insufficiently tested experiments
 out of the public profile. The current public prerelease targets Linux only; macOS stays
 pending signing and acceptance. Publication authorization does not certify package acceptance.
+The first public GitHub prerelease is for gathering independent tester feedback after publication;
+technical and data-safety acceptance remain required before publishing. Do not describe tester
+feedback or broad launch validation as complete.
 
 These are release-readiness gates, not a pricing or entitlement system. Adding a command to the
 public allowlist requires review of its scope and relevant acceptance.
