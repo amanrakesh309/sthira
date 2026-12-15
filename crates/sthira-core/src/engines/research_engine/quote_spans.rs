@@ -59,6 +59,26 @@ pub(super) fn context(document: &ScrapedWebDocument, offset: usize) -> Option<St
         .map(str::to_owned)
 }
 
+// Prefer the actual numbered section over a paragraph merely citing it.
+// This recognizes explicit dotted identifiers, not arbitrary subject intent.
+pub(super) fn requested_section(terms: &[String], heading: Option<&str>) -> bool {
+    let Some(heading) = heading else {
+        return false;
+    };
+    let number = heading
+        .trim()
+        .trim_start_matches('#')
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .trim_end_matches('.');
+    number.contains('.')
+        && number
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || byte == b'.')
+        && terms.iter().any(|term| term == number)
+}
+
 pub(super) fn candidates<'a>(
     document: &'a ScrapedWebDocument,
     inquiry: &str,
@@ -88,13 +108,20 @@ pub(super) fn candidates<'a>(
                 .as_deref()
                 .map_or(0, |heading| passage_score(&terms, heading));
         // Grammar/index repetitions are not a substitute for the prose explaining a rule.
-        let prose = text.ends_with(['.', '?', '!']) && text.split_whitespace().count() >= 8;
-        ranked.push((listing, !prose, std::cmp::Reverse(score), index, text));
+        let prose = is_explanatory_prose(text);
+        ranked.push((
+            listing,
+            !requested_section(&terms, source_context.as_deref()),
+            !prose,
+            std::cmp::Reverse(score),
+            index,
+            text,
+        ));
     }
-    ranked.sort_by_key(|a| (a.0, a.1, a.2, a.3));
+    ranked.sort_by_key(|a| (a.0, a.1, a.2, a.3, a.4));
     let mut used = 0;
     let mut spans = Vec::new();
-    for (_, _, _, _, text) in ranked.into_iter().take(24) {
+    for (_, _, _, _, _, text) in ranked.into_iter().take(24) {
         if spans.len() >= 8 {
             break;
         }

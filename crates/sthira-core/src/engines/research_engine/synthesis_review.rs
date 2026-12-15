@@ -336,12 +336,46 @@ pub(super) fn render(
     rendered
 }
 
+pub(super) fn wording_issues(
+    output: &ResearchSynthesisOutput,
+    documents: &[ScrapedWebDocument],
+    references: &[QuoteReference<'_>],
+) -> Vec<String> {
+    let evidence = super::wording_review::Evidence::new(documents);
+    let mut issues = evidence.issues(&output.synthesis, &[]);
+    for answer in output.coverage.iter().take(16) {
+        let sources = answer
+            .evidence_ids
+            .iter()
+            .filter_map(|id| {
+                references
+                    .iter()
+                    .find(|reference| reference.id == *id)
+                    .map(|reference| reference.source)
+            })
+            .collect::<Vec<_>>();
+        issues.extend(evidence.issues(&answer.answer, &sources));
+    }
+    for note in output.contradictions_and_evolution.iter().take(16) {
+        issues.extend(evidence.issues(note, &[]));
+    }
+    issues.sort();
+    issues.dedup();
+    issues.truncate(8);
+    issues
+}
+
 pub(super) fn apply(
     output: &mut ResearchSynthesisOutput,
     documents: &[ScrapedWebDocument],
     references: &[QuoteReference<'_>],
     requirements: &[Requirement],
 ) {
+    for warning in wording_issues(output, documents, references) {
+        if !output.review_warnings.contains(&warning) {
+            output.review_warnings.push(warning);
+        }
+    }
     output.template_basis = output.synthesis.clone();
     let retyped = retyped_quote_count(&output.synthesis, documents)
         + output

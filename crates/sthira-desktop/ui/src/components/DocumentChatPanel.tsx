@@ -184,6 +184,7 @@ export function DocumentChatPanel({ onOpenArtifact, sessionNamespace, artifactId
     onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); if (review) setReview(null); else onClose(); } }}>
     <header className="document-chat-header"><div><MessageSquare size={17} /><h2>Conversation</h2></div>
       <button type="button" className="focus-icon-button" aria-label="Close conversation" onClick={onClose}><X size={18} /></button></header>
+    <div className="document-chat-scroll" role="region" aria-label="Conversation context and history" tabIndex={0}>
     <p className="document-chat-context">{initialConversation.mode === 'document' ? 'Document' : initialConversation.mode === 'plan' ? 'Plan' : 'Research'}<br />Sthira works with this saved document and conversation. Edits are yours to approve.</p>
     {!chatEnabled && <p className="workflow-setup-notice" role="status">{workflows.loading ? 'Loading chat settings…' : workflows.error ? 'Chat settings are unavailable.' : 'Document chat is disabled. Your conversation remains saved.'} <button type="button" onClick={openWorkflowSettings}>Open Settings</button></p>}
     <div className="document-chat-model-control">
@@ -224,6 +225,7 @@ export function DocumentChatPanel({ onOpenArtifact, sessionNamespace, artifactId
         {activeTurn&&<button type="button" className="document-chat-review-button" disabled={pending} onClick={()=>void stopTask()}>Stop agent task</button>}
         <div ref={end} />
       </div>
+    </div>
       <form className="document-chat-compose" onSubmit={send}>
         <label className="document-chat-edit-option"><input type="checkbox" checked={proposeEdit} onChange={e => setProposeEdit(e.target.checked)} disabled={pending} /> Suggest a document edit</label>
         <label className="sr-only" htmlFor="document-chat-input">Message about this document</label>

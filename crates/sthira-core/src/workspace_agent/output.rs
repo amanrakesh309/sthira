@@ -1,4 +1,4 @@
-//! Validate new finishes without rewriting model text or old saved runs.
+//! Validate new finishes, preserving raw model actions and old saved runs.
 use super::error;
 use crate::CoreError;
 
@@ -72,6 +72,47 @@ pub(super) fn validate_markdown(text: &str, field: &str) -> Result<(), CoreError
         }
     }
     Ok(())
+}
+
+/// Recover presentation only for a retained generated packet. The raw Finish
+/// remains in activity. Multi-line structures and degenerate repeats stay rejected.
+pub(super) fn demote_generated_finish_heading(text: &str) -> Option<String> {
+    if text.contains('\n') || text.contains('\r') || text.starts_with('\t') {
+        return None;
+    }
+    let indent = text.bytes().take_while(|byte| *byte == b' ').count();
+    if indent > 3 {
+        return None;
+    }
+    let line = &text[indent..];
+    let hashes = line.bytes().take_while(|byte| *byte == b'#').count();
+    if !(1..=6).contains(&hashes)
+        || !line
+            .as_bytes()
+            .get(hashes)
+            .is_some_and(|byte| matches!(byte, b' ' | b'\t'))
+    {
+        return None;
+    }
+    let body = line[hashes + 1..].trim_start_matches([' ', '\t']);
+    if body.chars().count() <= 240 {
+        return None;
+    }
+    let words = body.split_whitespace().collect::<Vec<_>>();
+    for width in 4..=32 {
+        if words.len() < width * 4 {
+            continue;
+        }
+        for start in 0..=words.len() - width * 4 {
+            let phrase = &words[start..start + width];
+            if (1..4).all(|repeat| {
+                &words[start + width * repeat..start + width * (repeat + 1)] == phrase
+            }) {
+                return None;
+            }
+        }
+    }
+    Some(body.to_owned())
 }
 
 /// Keep provenance checks local to read-only workspace answers. This validates

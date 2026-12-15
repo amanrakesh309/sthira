@@ -38,6 +38,8 @@ For a populated retained fixture, create a separate new empty directory and run 
 
 Do not repurpose HOME/system variables, change the host clock, invent credentials, or weaken tests to get a pass. Continue independent checks while infrastructure is unavailable and document the actual blocker.
 
+For expensive local-model QA, compile the test target before loading model weights. Record the tested executable and source hashes, then use that prebuilt artifact so a native-build cache change cannot silently start a compiler under a large resident model. Check observed memory headroom and effective context, respect other clients and record approved sharing. A short readiness probe, a compilation failure, a queue timeout and completed-answer quality are separate outcomes. Stop only QA-owned work at resource limits; do not unload an owner’s resident model or cancel an unrelated client without authorization. Preserve the blocked attempt and keep unexecuted semantic checks unverified.
+
 ## Functional coverage
 
 For a complete product review, inventory every actual route, visible control, shortcut, menu action, and command family. Trace UI → API → durable state → restart/recovery where applicable. Keep this matrix current as features evolve; there is no permanent passing test-count target.

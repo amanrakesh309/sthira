@@ -365,6 +365,54 @@ When prompt behavior splits by actual generation state, keep both the retained-p
 
 References: [bounded revision](../crates/sthira-core/src/engines/research_engine/semantic_revision.rs), [semantic and deadline regressions](../crates/sthira-core/src/engines/research_engine/semantic_revision_tests.rs), [generated and ordinary Finish recovery](../crates/sthira-core/tests/agent_generated_proposal_reuse_test.rs).
 
+## 28. A wording audit can reject a better draft
+
+Qwen used a source recommendation for the wrong actor in one Research draft. Prompt guidance alone did not reliably remove the obligation. A bounded host audit now surfaces unanchored mandatory wording in the narrative, coverage and comparison notes, and supplies those items to the single source-grounded revision. Explicit advice, questions and code examples have separate treatment. Original and rejected revisions remain inspectable.
+
+The audit itself then rejected a supported singular paraphrase of a plural source noun. A lexical window is not entailment verification. Tolerate the narrow observed regular trailing-s variation, retain wrong-actor and unsupported-requirement controls, and describe the guard as a review aid. It can still miss scope changes or flag valid paraphrases; do not turn a matching window into a factual certificate. Review the main narrative independently of its coverage index.
+
+References: [wording audit](../crates/sthira-core/src/engines/research_engine/wording_review.rs), [revision regressions](../crates/sthira-core/src/engines/research_engine/semantic_revision_tests.rs).
+
+## 29. Exact fallback evidence can still be the wrong passage
+
+When model extraction timed out, deterministic selection chose a term-heavy collected-grammar appendix over the paragraph explaining a timing rule. The quote was byte-exact and relevant to the topic, but weak evidence for the requested interpretation. Exactness protects provenance; it does not establish usefulness or support for a claim.
+
+Use the same explanatory-prose preference for fallback and model-offered spans, after relevance filtering. A second retest selected a cross-reference paragraph instead of the requested numbered section. Both paths now prioritize a matching explicit dotted section identifier in the paragraph’s own heading context; a citation to that section inside other prose cannot claim the same priority. Keep grammar available when the selected excerpt has no relevant prose. Preserve the supplied excerpt boundary, source section, exact bytes and offsets. Test a fictional protocol whose appendix repeats more query terms than its explanation, plus a syntax-only control; do not hard-code answers to the benchmark publication. Extraction timeouts must remain visible even when fallback succeeds.
+
+References: [fallback and regression](../crates/sthira-core/src/engines/research_engine.rs), [host span selection](../crates/sthira-core/src/engines/research_engine/quote_spans.rs).
+
+## 30. Recover presentation without inventing completion
+
+A model could retain a useful Research packet, then spend another generation correcting a one-paragraph Finish formatted as an oversized heading. For a new editable workspace run with an actual Research/Plan packet, the host can remove that single heading delimiter for display while preserving every prose word and the raw Finish action. Skills, read-only reviews and document replies keep their existing evidence requirements. Multiline structures and degenerate repeated phrases remain rejected. A retained packet is required; a completion claim alone cannot manufacture it.
+
+Keep review state, source warnings and owner Apply/Dismiss distinct from generation. Test the two-turn generated flow, rejected repetition, an ordinary no-packet flow and database reopen. Do not silently rewrite historical model output.
+
+Keep evaluators aligned with that presentation contract. Raw/display string equality rejected a valid live Finish after heading demotion. Require explicit host recovery metadata and exact preservation of the remaining prose, retaining the original failed evaluation and raw action. A stale acceptance assertion is a QA defect, not a model-quality verdict.
+
+References: [Finish presentation guard](../crates/sthira-core/src/workspace_agent/output.rs), [real engine regressions](../crates/sthira-core/tests/agent_generated_proposal_reuse_test.rs).
+
+## 31. A separate app name does not isolate native storage
+
+A QA bundle can have a different name and identifier while the native startup resolver still selects the ordinary vault fallback. Inspect the actual resolver before launching. Set an explicit isolated vault path, remove seed flags rather than setting them to zero, isolate preferences, and refuse invalid or linked storage instead of falling back. Verify the actual startup path and empty page count. Test Apply/Dismiss against separate clones while retaining the original generated packets. A different bundle icon or an engine reopen is not proof of vault isolation or native relaunch.
+
+References: [native storage resolver](../crates/sthira-desktop/src/vault_location.rs), [isolation policy](policies/verification.md#isolation-and-fixtures).
+
+## 32. Verify controls inside the viewport, not only the outer page
+
+At 125% native webview zoom in a 900×768 window, the root had no horizontal overflow and the Research receipt was readable, but the conversation Send control was below the visible window. Independent header, setup notice, model and composer flex children consumed more vertical room than the panel; shrinking the composer’s box did not shrink its contents.
+
+Measure the actual control bounds at the intended scale. Keep context, setup controls and history in a keyboard-accessible scrolling region, and reserve the composer’s own height. Preserve draft state, labels, model choice and receipts. A passing root-overflow check or screenshot of the top of the panel is insufficient; test the primary control, text input and close action after expansion and native relaunch. VoiceOver output remains a separate platform check.
+
+References: [conversation panel](../crates/sthira-desktop/ui/src/components/DocumentChatPanel.tsx), [workspace layout](../crates/sthira-desktop/ui/src/styles/focus-workspace.css).
+
+## 33. Compile and freeze the harness before occupying model memory
+
+A tiny shared-model readiness probe completed, but the next step invoked Cargo after a native build had invalidated its build cache. The resource guard stopped Rust compilation before the Research/Agent workflow began. That attempt established neither a model answer failure nor a successful workflow. Separate readiness, compilation, queueing, resource limits and completed-answer quality.
+
+Build the test target first, record the executable and source hashes, and execute that prebuilt artifact for live QA. Refuse a stale source/binary pair. Check actual resident context and available memory before loading another model; model-file size and catalogue context capacity do not describe the effective runtime footprint. Sharing approval does not authorize unloading another app’s model or cancelling its client. Record concurrency, stop only QA-owned work at a resource limit, and preserve earlier timeout/guard receipts. A readiness timeout while another client is connected has no semantic-quality verdict.
+
+References: [live acceptance harness](../crates/sthira-desktop/tests/live_search_research_test.rs), [verification policy](policies/verification.md#isolation-and-fixtures).
+
 ## Design checks for our own agent
 
 Before adding a new agent operation, identify:

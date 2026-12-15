@@ -22,6 +22,22 @@ mod research_source_replay;
 mod saved_connection;
 
 const QUESTION: &str = "Using authoritative RFC sources, explain what HTTP 429 means and how a client interprets Retry-After. Cover delay-seconds and HTTP-date, and distinguish optional header behavior from requirements. Use RFC 6585 section 4 and RFC 9110 section 10.2.3. Give a concise source-backed brief with exact verified quotes and numbered citations.";
+// Named QA cases keep the default matched workload and provider/source checks intact.
+fn question_variant(name: &str) -> &'static str {
+    match name {
+        "timing" => QUESTION,
+        "scope" => "Using authoritative RFC sources, explain the status-specific scope of Retry-After. Cover optional Retry-After in 429 responses, service-unavailability waiting for 503 responses and minimum redirect waiting for 3xx responses. Keep every condition attached to its status code; distinguish complementary scopes from conflicts and implementation advice from source requirements. Use RFC 6585 section 4 and RFC 9110 section 10.2.3. Give a concise source-backed brief with exact verified quotes and numbered citations.",
+        _ => panic!("Unknown QA question variant"),
+    }
+}
+#[test]
+fn named_quality_cases_preserve_the_matched_default_and_offer_a_scope_holdout() {
+    assert_eq!(question_variant("timing"), QUESTION);
+    assert!(question_variant("scope").contains("503 responses"));
+    assert!(question_variant("scope").contains("3xx responses"));
+    assert_ne!(question_variant("scope"), QUESTION);
+}
+
 fn save(path: &Path, value: &Value) {
     std::fs::write(path, serde_json::to_vec_pretty(value).unwrap()).unwrap();
 }
@@ -457,6 +473,65 @@ fn successful_finish(step: &sthira_core::workspace_agent::AgentStep) -> bool {
         && step.result["finished"] == true
         && step.result["error"].is_null()
 }
+fn finish_summary_matches_receipt(
+    step: &sthira_core::workspace_agent::AgentStep,
+    saved: Option<&str>,
+) -> bool {
+    let AgentAction::Finish { summary, .. } = &step.action else {
+        return false;
+    };
+    if step.result["formatting_recovery"]["summary_heading_demoted"] != true {
+        return saved == Some(summary.as_str());
+    }
+    if !successful_finish(step)
+        || step.result["handoff_origin"] != "host_review_guidance"
+        || summary.contains('\n')
+        || summary.contains('\r')
+    {
+        return false;
+    }
+    let line = summary.trim_start_matches(' ');
+    let hashes = line.bytes().take_while(|byte| *byte == b'#').count();
+    if !(1..=6).contains(&hashes)
+        || !line
+            .as_bytes()
+            .get(hashes)
+            .is_some_and(|byte| matches!(byte, b' ' | b'\t'))
+    {
+        return false;
+    }
+    let body = line[hashes..]
+        .trim_start_matches('#')
+        .trim_start_matches([' ', '\t']);
+    body.chars().count() > 240 && saved == Some(body)
+}
+
+#[test]
+fn recorded_heading_recovery_preserves_words_and_requires_explicit_metadata() {
+    let body = "Recorded facts: the requested Research packet is retained for owner review. Its sources and evidence limits are available in the proposal. Apply saves a reviewed page; Dismiss creates no page. Suggested follow-up choices are advice, and the original response remains in activity.";
+    let raw = format!("# {body}");
+    for (flag, saved, expected) in [
+        (None, raw.as_str(), true),
+        (Some(true), body, true),
+        (None, body, false),
+        (Some(false), body, false),
+        (Some(true), "Changed model words", false),
+        (Some(true), raw.as_str(), false),
+    ] {
+        let mut result = json!({"finished":true,"handoff_origin":"host_review_guidance"});
+        if let Some(flag) = flag {
+            result["formatting_recovery"] =
+                json!({"summary_heading_demoted":flag,"handoff_heading_demoted":false});
+        }
+        let step=serde_json::from_value(json!({"id":"format-receipt","sequence":1,"action":{"type":"finish","summary":raw,"handoff":"Review the retained packet."},"result":result,"state":"done","artifact_id":null,"turn_id":null,"change_set_id":null,"basis_content_md":null})).unwrap();
+        assert_eq!(
+            finish_summary_matches_receipt(&step, Some(saved)),
+            expected,
+            "flag={flag:?}"
+        );
+    }
+}
+
 #[test]
 fn successful_finish_excludes_rejected_retries_but_requires_an_actual_finish_receipt() {
     for (result, state, expected) in [
@@ -478,6 +553,8 @@ fn successful_finish_excludes_rejected_retries_but_requires_an_actual_finish_rec
 #[ignore = "requires STHIRA_LIVE_SEARCH=1 and an explicit already-installed local model/QA endpoint"]
 async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
     assert_eq!(std::env::var("STHIRA_LIVE_SEARCH").as_deref(), Ok("1"));
+    let variant = std::env::var("STHIRA_LIVE_QUESTION_VARIANT").unwrap_or_else(|_| "timing".into());
+    let question = question_variant(&variant);
     let explicit_budget = std::env::var("STHIRA_LIVE_REQUEST_BUDGET_SECONDS")
         .ok()
         .map(|raw| raw.parse::<u64>().expect("Numeric QA budget"));
@@ -624,7 +701,7 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
         metadata
     };
     save(&root.join("model-metadata.json"), &retained_metadata);
-    let mut report = json!({"model_identifier":model,"model_endpoint":endpoint,"model_protocol":protocol,"question":QUESTION,"layer":"live model+live Keenable+engine/SQLite/filesystem; not native GUI","launch_clock_ms":launch_clock_ms,"clock_basis":"SystemTime epoch milliseconds frozen once for this live harness process and reused on engine reopen","cases":[]});
+    let mut report = json!({"model_identifier":model,"model_endpoint":endpoint,"model_protocol":protocol,"question":question,"question_variant":variant,"layer":"live model+live Keenable+engine/SQLite/filesystem; not native GUI","launch_clock_ms":launch_clock_ms,"clock_basis":"SystemTime epoch milliseconds frozen once for this live harness process and reused on engine reopen","cases":[]});
     report["saved_connection_selection"] = json!(saved_selection);
     report["gateway_upstream_identity"] = json!(if saved_selection.is_some() {
         "unverified; saved gateway route selected"
@@ -769,7 +846,7 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
         if case == "direct" {
             let page_id = sthira_desktop::handle_create_research_page(
                 &engine,
-                QUESTION.into(),
+                question.into(),
                 Some(project.id.clone()),
             )
             .await
@@ -779,7 +856,7 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
             let response = sthira_desktop::handle_run_research_into_page_scoped_with_policy(
                 &engine,
                 page_id.clone(),
-                QUESTION.into(),
+                question.into(),
                 sthira_desktop::ResearchIntoPageOptions {
                     web_search_mode: Some("always_search".into()),
                     template_id: Some("research-source-brief".into()),
@@ -925,7 +1002,7 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
                 }
             }
         } else {
-            let goal=format!("{QUESTION} Use permitted web research to propose one Research page for review. Do not edit existing pages or create a generic unsupported answer. Finish once the Research proposal is ready; no tasks, memory changes, external tools or schedules.");
+            let goal=format!("{question} Use permitted web research to propose one Research page for review. Do not edit existing pages or create a generic unsupported answer. Finish once the Research proposal is ready; no tasks, memory changes, external tools or schedules.");
             let run = engine
                 .create_agent_run(AgentGoal {
                     goal: goal.clone(),
@@ -985,11 +1062,8 @@ async fn hosted_search_direct_and_agent_preserve_drafts_and_receipts() {
                 {
                     errors.push("Generated Finish lacks attributed host review guidance".into());
                 }
-                if let AgentAction::Finish { summary, .. } = &step.action {
-                    if completed.summary.as_deref() != Some(summary.as_str()) {
-                        errors
-                            .push("Saved Agent summary differs from its raw Finish action".into());
-                    }
+                if !finish_summary_matches_receipt(step, completed.summary.as_deref()) {
+                    errors.push("Saved Agent summary differs from its raw Finish and recorded presentation recovery".into());
                 }
                 if completed
                     .handoff

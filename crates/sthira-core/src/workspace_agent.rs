@@ -2705,13 +2705,18 @@ impl Engine {
             AgentAction::Finish { summary, handoff } => {
                 check_text(summary, 8000).map_err(|_| error("The finish summary must contain 1–8,000 characters of nonempty text. Return a finish action with both summary and handoff."))?;
                 check_text(handoff, 4000).map_err(|_| error("The finish handoff must contain 1–4,000 characters of nonempty text. Return a finish action with both summary and handoff."))?;
-                output::validate_markdown(summary,"summary")?;
-                output::validate_markdown(handoff,"handoff")?;
-                output::validate_read_only_sources(&tx,run,summary,read_pages)?;
-                // Preserve model text in the exact Finish action. Only new successful
-                // generated workflows and the existing skill path save host guidance.
                 let skill_run = crate::agent_skills::receipt(&tx, &run.id)?.is_some();
                 let generated = generated_review_notes(&tx, &run.id)?;
+                let can_recover_format = !skill_run && run.allow_edits && run.document_id.is_none() && generated.is_some();
+                let recovered_summary = can_recover_format.then(|| output::demote_generated_finish_heading(summary)).flatten();
+                let recovered_handoff = can_recover_format.then(|| output::demote_generated_finish_heading(handoff)).flatten();
+                let display_summary = recovered_summary.as_deref().unwrap_or(summary);
+                let display_handoff = recovered_handoff.as_deref().unwrap_or(handoff);
+                output::validate_markdown(display_summary,"summary")?;
+                output::validate_markdown(display_handoff,"handoff")?;
+                output::validate_read_only_sources(&tx,run,display_summary,read_pages)?;
+                // Raw model words stay in the exact Finish action; only presentation
+                // can be demoted when a real generated packet already awaits review.
                 let host_guidance = skill_run || generated.is_some();
                 let mut carry_forward = if skill_run {
                     let proposals: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM agent_steps WHERE run_id=?1 AND state IN ('pending','applied','dismissed'))",[&run.id],|row|row.get(0))?;
@@ -2722,21 +2727,24 @@ impl Engine {
                     }.to_owned()
                 } else if generated.is_some() {
                     "Inspect this run's generated drafts and current review states. Generation already prepared the content; Apply saves a reviewed page and Dismiss creates no page. Check sources, reported limits and questions before accepting. Suggested next steps are advice, not recorded blockers or commitments.".to_owned()
-                } else { handoff.clone() };
+                } else { display_handoff.to_owned() };
                 if let Some(notes) = generated {
                     if skill_run {
                         carry_forward.push_str("\n\nGeneration already prepared the draft content. Inspect current review states and evidence before accepting; Apply saves a reviewed page and Dismiss creates no page.");
                     }
                     append_review_notes(&mut carry_forward, &notes);
                 }
-                tx.execute("UPDATE agent_runs SET revision=revision+1,summary=?2,handoff=?3,status=CASE WHEN EXISTS(SELECT 1 FROM agent_steps WHERE run_id=?1 AND state='pending') THEN 'review' ELSE 'completed' END,progress_stage=CASE WHEN EXISTS(SELECT 1 FROM agent_steps WHERE run_id=?1 AND state='pending') THEN 'review' ELSE 'completed' END,progress_message=CASE WHEN EXISTS(SELECT 1 FROM agent_steps WHERE run_id=?1 AND state='pending') THEN 'Proposal ready for review.' ELSE 'Finished.' END,updated_at=?4 WHERE id=?1",params![run.id,summary,carry_forward,now])?;
+                tx.execute("UPDATE agent_runs SET revision=revision+1,summary=?2,handoff=?3,status=CASE WHEN EXISTS(SELECT 1 FROM agent_steps WHERE run_id=?1 AND state='pending') THEN 'review' ELSE 'completed' END,progress_stage=CASE WHEN EXISTS(SELECT 1 FROM agent_steps WHERE run_id=?1 AND state='pending') THEN 'review' ELSE 'completed' END,progress_message=CASE WHEN EXISTS(SELECT 1 FROM agent_steps WHERE run_id=?1 AND state='pending') THEN 'Proposal ready for review.' ELSE 'Finished.' END,updated_at=?4 WHERE id=?1",params![run.id,display_summary,carry_forward,now])?;
                 if let Some(turn) = &run.document_turn_id {
-                    let changed=tx.execute("UPDATE document_conversation_turns SET reply=?2 WHERE id=?1 AND reply IS NULL AND error IS NULL",params![turn,summary])?;
+                    let changed=tx.execute("UPDATE document_conversation_turns SET reply=?2 WHERE id=?1 AND reply IS NULL AND error IS NULL",params![turn,display_summary])?;
                     if changed != 1 {
                         return Err(error("The document conversation is no longer available."));
                     }
                 }
                 let mut result = json!({"finished":true,"writes_require_review":true});
+                if recovered_summary.is_some() || recovered_handoff.is_some() {
+                    result["formatting_recovery"] = json!({"summary_heading_demoted":recovered_summary.is_some(),"handoff_heading_demoted":recovered_handoff.is_some()});
+                }
                 if host_guidance { result["handoff_origin"] = json!("host_review_guidance"); }
                 Ok(result)
             }

@@ -72,6 +72,12 @@ When an actual generated Research/Plan packet exists, the eighth action is reser
 
 A rejected ordinary Finish can receive a bounded correction asking for plain prose with a nonempty summary and handoff. The original scope, evidence, citation and output validators still apply. Correction does not apply a pending proposal or turn failed validation into completion.
 
+The bounded wording audit checks formal mandatory wording in the narrative, coverage and comparison notes against cited source text. It supplies review items to the same single revision and keeps unresolved items visible. It tolerates a narrow regular singular/plural variation and excludes explicitly labelled advice, questions and code. This lexical check cannot establish entailment or distinguish every valid paraphrase from an unsupported rule; original and rejected revisions stay in receipts. The revision also checks requested interpretation, unnecessary gap claims and questions already answered by supplied definitions.
+
+If an editable non-document, non-skill run has an actual generated Research/Plan packet, one oversized single-line Finish heading may be demoted to prose for display. Only heading markup changes; the raw Finish action and recovery metadata remain in activity. Repetitive degeneration, multiline structures and all other validation retain their ordinary handling. This does not create a proposal, verify its claims or Apply it.
+
+The document conversation keeps context, model/setup controls and history in a keyboard-accessible scrolling region. Its composer retains its own height, so expanded receipts and constrained vertical space cannot shrink the input box while leaving Send outside the viewport. This changes layout only; saved turns, draft state, producing model and review actions retain their existing behavior.
+
 ## Acceptance checklist
 
 The current acceptance pass uses local fixtures with web access off for agent journeys. Scripted model responses exercise the app's actions and persistence in an isolated vault. Loopback fixtures can separately exercise web retrieval and citation handling without a live provider.

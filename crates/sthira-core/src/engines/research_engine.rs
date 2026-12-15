@@ -8,6 +8,7 @@ use crate::{
 mod quote_spans;
 mod semantic_revision;
 mod synthesis_review;
+mod wording_review;
 pub use semantic_revision::ResearchSynthesisReview;
 
 use serde::{Deserialize, Serialize};
@@ -1297,7 +1298,7 @@ async fn synthesize_with_temporal_grounding(
          when evidence is supplied. Use a separate [Source N] marker for each source you cite, for example [Source 1] [Source 2]. When using a verified finding, cite the source number beside that finding. Cite only sources that support the specific claim. Retrieved context contains relevance-selected passages rather than an opening excerpt, so check the later passages for specific dates and events. With no retrieved evidence, answer the inquiry from general knowledge, clearly label assumptions and unverified claims, and do not invent citations. Output strictly JSON.{template_instruction}"
     );
     let system_prompt = format!(
-        "{system_prompt}\n{}",
+        "{system_prompt}\nNormative wording: do not add a client/reader obligation merely because a source permits something. Prefer a host quote reference for formal source rules; keep its actor, action and modal force. Explain use in descriptive prose and explicitly label implementation advice. Do not turn ordinary source wording into a new uppercase requirement. Open questions are optional: leave the list empty when the requested explanation is covered. A source need not enumerate every example or elementary consequence of its definition. An absent example or complementary document scope alone is not missing evidence. Distinguish an optional implementation choice from an unanswered source question.\n{}",
         crate::llm::page_blocks::PAGE_BLOCK_INSTRUCTIONS
     );
 
@@ -1923,6 +1924,10 @@ fn collect_model_findings(
     (findings, warning)
 }
 
+fn is_explanatory_prose(text: &str) -> bool {
+    text.ends_with(['.', '?', '!']) && text.split_whitespace().count() >= 8
+}
+
 fn deterministic_finding_from_text(
     doc: &ScrapedWebDocument,
     text: &str,
@@ -1939,13 +1944,34 @@ fn deterministic_finding_from_text(
         .filter(|(_, paragraph)| {
             substantive_quote(title, paragraph) && passage_score(&terms, paragraph) > 0
         })
+        .map(|(index, paragraph)| {
+            let context = doc
+                .content_md
+                .find(paragraph.trim())
+                .and_then(|offset| quote_spans::context(doc, offset));
+            let score = passage_score(&terms, paragraph)
+                + context
+                    .as_deref()
+                    .map_or(0, |heading| passage_score(&terms, heading));
+            (
+                index,
+                paragraph,
+                score,
+                quote_spans::requested_section(&terms, context.as_deref()),
+            )
+        })
         .collect::<Vec<_>>();
-    candidates.sort_by(|(a_index, a), (b_index, b)| {
-        passage_score(&terms, b)
-            .cmp(&passage_score(&terms, a))
-            .then_with(|| a_index.cmp(b_index))
+    candidates.sort_by_key(|(index, paragraph, score, requested)| {
+        // Match host-span ranking: explanatory prose and its own section matter
+        // more than repeated terms or an inline cross-reference to that section.
+        (
+            !requested,
+            !is_explanatory_prose(paragraph),
+            std::cmp::Reverse(*score),
+            *index,
+        )
     });
-    for (_, paragraph) in candidates {
+    for (_, paragraph, _, _) in candidates {
         if let Ok(vq) = VerifiedQuote::verify_exact(&doc.content_md, content_hash, paragraph.trim())
         {
             return Some(WebResearchFinding {
@@ -4247,6 +4273,93 @@ mod passage_selection_tests {
             "The body evidence must retain its numbered section: {selected}"
         );
         assert!(selected.chars().count() <= SYNTHESIS_PASSAGE_BUDGET);
+    }
+
+    #[test]
+    fn deterministic_fallback_prefers_relevant_explanation_over_collected_grammar() {
+        let explanation = "The lease window indicates how long to wait after receiving the grant. A relative value is measured in seconds from grant receipt.";
+        let grammar = "Lease-Window = absolute-time / delay-seconds\nAbsolute-Time = year month day hour minute second\nDelay-Seconds = 1*DIGIT";
+        let doc = ScrapedWebDocument {
+            url: "https://example.test/lease".into(),
+            title: "Lease rules".into(),
+            content_md: format!(
+                "8.4. Lease Window\n\n{explanation}\n\nAppendix A. Collected Grammar\n\n{grammar}"
+            ),
+            published_date: None,
+            fetched_at: None,
+            from_cache: false,
+        };
+        let hash = vault::compute_content_hash(&doc.content_md);
+        let inquiry = "Explain the lease window delay seconds absolute time year month day hour minute second";
+        let select = |text: &str| {
+            deterministic_finding_from_text(
+                &doc,
+                text,
+                &hash,
+                "example.test",
+                "",
+                &doc.title,
+                inquiry,
+            )
+            .unwrap()
+        };
+        let finding = select(&doc.content_md);
+        assert_eq!(
+            finding.quote, explanation,
+            "A term-heavy grammar index displaced the explanation"
+        );
+        assert_eq!(finding.source_context.as_deref(), Some("8.4. Lease Window"));
+        assert_eq!(
+            &doc.content_md[finding.quote_start.unwrap()..finding.quote_end.unwrap()],
+            explanation
+        );
+        // Selection must remain inside a supplied excerpt; syntax-only evidence is still usable.
+        assert_eq!(select(grammar).quote, grammar);
+    }
+
+    #[test]
+    fn deterministic_fallback_ranks_requested_section_context_over_a_cross_reference() {
+        let explanation =
+            "A relative delay starts at receipt; an absolute date specifies when the wait ends.";
+        let reference = "The client server response MAY include Lease-Window (Section 8.4) to provide retry delay seconds data.";
+        let doc = ScrapedWebDocument {
+            url: "https://example.test/lease".into(),
+            title: "Lease rules".into(),
+            content_md: format!(
+                "8.4. Lease-Window interpretation\n\n{explanation}\n\n9.3. Renewal\n\n{reference}"
+            ),
+            published_date: None,
+            fetched_at: None,
+            from_cache: false,
+        };
+        let spans = quote_spans::candidates(
+            &doc,
+            "Lease-Window 8.4 client server response interpretation relative absolute",
+            4000,
+        );
+        assert_eq!(
+            spans.first().unwrap().text,
+            explanation,
+            "Model spans must prioritize the requested section too"
+        );
+        let finding = deterministic_finding_from_text(
+            &doc,
+            &doc.content_md,
+            &vault::compute_content_hash(&doc.content_md),
+            "example.test",
+            "",
+            &doc.title,
+            "Lease-Window 8.4 client server response interpretation relative absolute",
+        )
+        .unwrap();
+        assert_eq!(
+            finding.quote, explanation,
+            "A cross-reference displaced the requested section body"
+        );
+        assert_eq!(
+            finding.source_context.as_deref(),
+            Some("8.4. Lease-Window interpretation")
+        );
     }
 
     #[test]

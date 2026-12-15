@@ -702,3 +702,77 @@ async fn finish_recovery_without_a_generated_packet_keeps_the_original_evidence_
     );
     assert_eq!(snapshot(&reopened, &owner.id), before);
 }
+
+#[tokio::test]
+async fn retained_research_finish_demotes_one_oversized_heading_without_another_model_turn() {
+    let prose = "A Research draft is available for owner review. It contains the retrieved synthetic garden evidence, numbered citations and saved source identities. No page has been published and the existing owner note is unchanged. Review the draft and its limits before choosing Apply or Dismiss.";
+    let raw_summary = format!("# {prose}");
+    let handoff = "Review the retained Research draft before deciding whether to apply it.";
+    let (url, generations, server) = model_fixture(
+        vec![
+            research("garden evidence"),
+            json!({"type":"finish","summary":raw_summary,"handoff":handoff}),
+        ],
+        None,
+    )
+    .await;
+    let (search, calls, search_server) = search_fixture().await;
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    configure(&engine, &url, &search);
+    let owner = owner_page(&engine);
+    let before = snapshot(&engine, &owner.id);
+    let run = engine.create_agent_run(run_goal()).unwrap();
+    let reviewed = engine
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    let requests = server.await.unwrap();
+    search_server.abort();
+    assert_eq!(reviewed.status, "review", "{:?}", reviewed.error);
+    assert_eq!(reviewed.summary.as_deref(), Some(prose));
+    assert_eq!(reviewed.steps.len(), 2);
+    assert_eq!(reviewed.steps[0].state, "pending");
+    let finish = &reviewed.steps[1];
+    let raw = serde_json::to_value(&finish.action).unwrap();
+    assert_eq!(raw["summary"], raw_summary);
+    assert_eq!(raw["handoff"], handoff);
+    assert_eq!(finish.result["finished"], true);
+    assert!(finish.result.get("error").is_none());
+    assert_eq!(
+        finish.result["formatting_recovery"]["summary_heading_demoted"],
+        true
+    );
+    assert_eq!(
+        finish.result["formatting_recovery"]["handoff_heading_demoted"],
+        false
+    );
+    assert_eq!(finish.result["handoff_origin"], "host_review_guidance");
+    assert!(reviewed
+        .handoff
+        .as_deref()
+        .unwrap()
+        .contains("not recorded blockers or commitments"));
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|request| serde_json::from_str::<Value>(
+                request["messages"][1]["content"].as_str().unwrap()
+            )
+            .is_ok_and(|value| value.get("activity").is_some()))
+            .count(),
+        2
+    );
+    assert_eq!(generations.load(Ordering::SeqCst), 1);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(count(&engine, "artifacts"), 1);
+    assert_eq!(snapshot(&engine, &owner.id), before);
+    let frozen = serde_json::to_value(&reviewed).unwrap();
+    drop(engine);
+    let reopened = open(temp.path());
+    assert_eq!(
+        serde_json::to_value(reopened.agent_run(&run.id).unwrap()).unwrap(),
+        frozen
+    );
+    assert_eq!(snapshot(&reopened, &owner.id), before);
+}

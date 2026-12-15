@@ -409,3 +409,211 @@ async fn revision_preserves_the_count_of_repeated_selected_template_sections() {
         "original_retained"
     );
 }
+
+#[tokio::test]
+async fn revision_cannot_move_a_source_recommendation_to_another_actor() {
+    let original = "The timer is configured locally. [Source 1]";
+    let bad = "The timer SHOULD wait before release. [Source 1]";
+    let (result, _) = run_case(
+        vec![
+            response(
+                original,
+                "The release timing is configured locally.",
+                vec![],
+            ),
+            response(bad, "The timer SHOULD wait before release.", vec![]),
+        ],
+        false,
+        300,
+        "The timer MAY wait before release. The review record SHOULD explain the condition.",
+        None,
+    )
+    .await;
+    assert!(result.synthesis.contains(original));
+    assert!(!result.synthesis.contains(bad));
+    let record = serde_json::to_value(&result).unwrap()["synthesis_review"].clone();
+    assert_eq!(record["outcome"], "original_retained");
+    assert!(record["error"]
+        .as_str()
+        .unwrap()
+        .contains("Source wording review"));
+    assert_eq!(record["revision"]["synthesis"], bad);
+}
+
+#[tokio::test]
+async fn unchanged_unanchored_requirement_keeps_a_visible_wording_review() {
+    let bad = "Operators must prepare a backup timer. [Source 1]";
+    let (result, _) = run_case(
+        vec![
+            response(bad, "Timing is configurable.", vec![]),
+            response(bad, "Timing is configurable.", vec![]),
+        ],
+        false,
+        300,
+        "Operators MAY postpone release. The review record SHOULD explain the condition.",
+        None,
+    )
+    .await;
+    assert!(result
+        .review_warnings
+        .iter()
+        .any(|warning| warning.starts_with("Source wording review:")));
+    let saved = serde_json::to_value(&result).unwrap();
+    assert_eq!(saved["synthesis_review"]["outcome"], "original_retained");
+    assert_eq!(saved["synthesis_review"]["original"]["synthesis"], bad);
+    assert_eq!(saved["synthesis_review"]["revision"]["synthesis"], bad);
+}
+
+#[tokio::test]
+async fn source_wording_review_checks_coverage_answers_too() {
+    let good = "The review record explains the condition. [Source 1]";
+    let (result, _) = run_case(
+        vec![
+            response(good, "Timing is configurable.", vec![]),
+            response(good, "Operators MUST postpone release.", vec![]),
+        ],
+        false,
+        300,
+        "Operators MAY postpone release. The review record SHOULD explain the condition.",
+        None,
+    )
+    .await;
+    let saved = serde_json::to_value(&result).unwrap();
+    assert_eq!(saved["synthesis_review"]["outcome"], "original_retained");
+    assert!(saved["synthesis_review"]["error"]
+        .as_str()
+        .unwrap()
+        .contains("Source wording review"));
+    assert_eq!(
+        saved["synthesis_review"]["revision"]["coverage"][0]["answer"],
+        "Operators MUST postpone release."
+    );
+}
+
+#[tokio::test]
+async fn an_actual_source_clause_keeps_its_formal_recommendation() {
+    let good = "The review record SHOULD explain the condition. [Source 1]";
+    let (result, _) = run_case(
+        vec![
+            response(
+                "The review record describes the condition. [Source 1]",
+                "Timing is configurable.",
+                vec![],
+            ),
+            response(
+                good,
+                "The review record SHOULD explain the condition.",
+                vec![],
+            ),
+        ],
+        false,
+        300,
+        "Operators MAY postpone release. The review record SHOULD explain the condition.",
+        None,
+    )
+    .await;
+    assert!(result.synthesis.contains(good));
+    assert!(
+        result.review_warnings.is_empty(),
+        "{:?}",
+        result.review_warnings
+    );
+    assert_eq!(
+        serde_json::to_value(&result).unwrap()["synthesis_review"]["outcome"],
+        "revision_applied"
+    );
+}
+
+#[tokio::test]
+async fn explicitly_advisory_prose_does_not_become_a_source_requirement() {
+    for prose in [
+        "Advice: operators must prepare a backup timer. [Source 1]",
+        "## Suggestions\n\nOperators must prepare a backup timer. [Source 1]",
+    ] {
+        let (result, _) = run_case(
+            vec![
+                response(
+                    "The timer is configurable. [Source 1]",
+                    "Timing is configurable.",
+                    vec![],
+                ),
+                response(prose, "Timing is configurable.", vec![]),
+            ],
+            false,
+            300,
+            "Operators MAY postpone release. The review record SHOULD explain the condition.",
+            None,
+        )
+        .await;
+        assert!(result.synthesis.contains(prose));
+        assert!(
+            result.review_warnings.is_empty(),
+            "{:?}",
+            result.review_warnings
+        );
+        assert_eq!(
+            serde_json::to_value(&result).unwrap()["synthesis_review"]["outcome"],
+            "revision_applied"
+        );
+    }
+}
+
+#[tokio::test]
+async fn fenced_keyword_examples_are_not_normative_claims() {
+    let prose="The timer is configurable. [Source 1]\n\n```json\n{\"example\": \"The client MUST wait\"}\n```";
+    let (result, _) = run_case(
+        vec![
+            response(
+                "The timer is configurable. [Source 1]",
+                "Timing is configurable.",
+                vec![],
+            ),
+            response(prose, "Timing is configurable.", vec![]),
+        ],
+        false,
+        300,
+        "Operators MAY postpone release. The review record SHOULD explain the condition.",
+        None,
+    )
+    .await;
+    assert!(result.synthesis.contains(prose));
+    assert!(
+        result.review_warnings.is_empty(),
+        "{:?}",
+        result.review_warnings
+    );
+    assert_eq!(
+        serde_json::to_value(&result).unwrap()["synthesis_review"]["outcome"],
+        "revision_applied"
+    );
+}
+
+#[tokio::test]
+async fn source_actor_plural_does_not_reject_a_supported_revision() {
+    let original = "The review record explains the condition. [Source 1]";
+    let revised = "The review record SHOULD explain the condition. [Source 1]";
+    let (result, _) = run_case(
+        vec![
+            response(original, "Timing is configurable.", vec![]),
+            response(
+                revised,
+                "The review record SHOULD explain the condition.",
+                vec![],
+            ),
+        ],
+        false,
+        300,
+        "Operators MAY postpone release. The review records SHOULD explain the condition.",
+        None,
+    )
+    .await;
+    assert!(
+        result.synthesis.contains(revised),
+        "{:?}",
+        result.review_warnings
+    );
+    let saved = serde_json::to_value(&result).unwrap();
+    assert_eq!(saved["synthesis_review"]["outcome"], "revision_applied");
+    assert_eq!(saved["synthesis_review"]["original"]["synthesis"], original);
+    assert!(result.review_warnings.is_empty());
+}
