@@ -10,6 +10,8 @@ and preferences remain preserved behind the release gates.
 
 The owner selected a Linux-only public [GitHub prerelease](https://github.com/amanrakesh309/sthira/releases),
 with macOS downloads pending.
+Official release tags and packages come from an accepted commit on `master`; integration
+branches remain development/QA inputs. Merging a branch does not publish a download.
 A candidate build or CI artifact is not a public download or platform acceptance result.
 Download only a published prerelease's installer matching your OS and architecture,
 and read its specific limitations before installing. No public installer is currently

@@ -21,7 +21,7 @@ performance self-review. This beta focuses on personal, local-first work.
 Read the attached candidate and validation JSON for the exact source revision,
 architecture, build profile, package hashes and checks executed. Historical CI or
 another commit's screenshots are not acceptance evidence for these files. Final
-release notes must identify the accepted commit and candidate run before publication.
+release notes must identify the accepted `master` commit and candidate run before publication.
 
 Mac candidates target macOS 15 or newer, with separate Apple silicon ARM64 and Intel
 x86_64 packages. Ad-hoc candidates are private review builds, not notarized downloads.
@@ -48,10 +48,10 @@ may process it remotely. Remote Markdown images can contact their hosts. Review
 claims, metrics and individual ownership against saved sources before sharing.
 Backups are unencrypted snapshots, exclude credentials and do not synchronize devices.
 
-Sthira is [MIT licensed](https://github.com/amanrakesh309/sthira/blob/codex/master-integration/LICENSE).
+Sthira is [MIT licensed](https://github.com/amanrakesh309/sthira/blob/master/LICENSE).
 Feedback: **amanrakesh309@gmail.com**. Include version, OS and a synthetic reproduction;
 never send API keys or your vault. See the
-[beta guide](https://github.com/amanrakesh309/sthira/blob/codex/master-integration/docs/release/beta-guide.md)
+[beta guide](https://github.com/amanrakesh309/sthira/blob/master/docs/release/beta-guide.md)
 for data flows, backup-first manual updates and recovery. Final notes must pin these
 source links to the accepted tag/commit. Third-party components retain their licences.
 

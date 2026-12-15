@@ -16,6 +16,10 @@ import, personal recovery, model setup and the two guided source-backed outcomes
 features in the renderer and reject their native commands and desktop MCP entry modes. Keep
 all existing data and saved preferences; development builds retain the full pilot capabilities.
 Do not start deferred background trackers or reconnect team sessions in public-beta builds.
+The official release branch is `master`. Integration branches are for development and QA;
+public release tags and downloadable packages must identify an accepted commit on `master`.
+Merging to `master` does not enable deferred capabilities or certify public-release acceptance.
+
 The owner selected public GitHub prereleases/downloads, the MIT licence for Sthira, and
 amanrakesh309@gmail.com for feedback. Keep unfinished or insufficiently tested experiments
 out of the public profile. The current public prerelease targets Linux only; macOS stays
