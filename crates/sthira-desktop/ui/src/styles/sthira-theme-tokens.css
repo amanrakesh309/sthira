@@ -26,6 +26,8 @@
   --sthira-text-subtle: #73766D;
   --sthira-border: #E8E5DC;
   --sthira-border-strong: #D8D4C8;
+  --sthira-graph-hub: #384232;
+  --sthira-graph-hub-border: #2A3325;
   --sthira-primary: #49583D;
   --sthira-primary-hover: #39472F;
   --sthira-on-primary: #FFFFFF;
@@ -94,6 +96,8 @@ html.dark, html[data-theme="dark"] {
   --sthira-text-subtle: #A3A69D;
   --sthira-border: #2C2E27;
   --sthira-border-strong: #3B4037;
+  --sthira-graph-hub: #2E3829;
+  --sthira-graph-hub-border: #4A5B40;
   --sthira-primary: #879E78;
   --sthira-primary-hover: #9CB38D;
   --sthira-on-primary: #121710;
@@ -105,6 +109,352 @@ html.dark, html[data-theme="dark"] {
   --sthira-focus: #A1BE8B;
   --sthira-shadow-popover: 0 12px 36px rgba(0,0,0,.38), 0 2px 8px rgba(0,0,0,.24);
   --sthira-shadow-dialog: 0 24px 80px rgba(0,0,0,.5), 0 4px 16px rgba(0,0,0,.24);
+}
+
+
+
+/* Independent palettes retain the Default palette above when no attribute is set. */
+
+html[data-palette="white"] {
+  --sthira-app: #F4F5F6;
+  --sthira-canvas: #FFFFFF;
+  --sthira-surface: #FFFFFF;
+  --sthira-surface-raised: #FAFBFC;
+  --sthira-surface-muted: #F1F3F5;
+  --sthira-sidebar: #F4F5F6;
+  --sthira-rail: #F8F9FA;
+  --sthira-document-surface: #FFFFFF;
+  --sthira-text: #24272B;
+  --sthira-text-muted: #5D646E;
+  --sthira-text-subtle: #646B74;
+  --sthira-border: #E0E4E9;
+  --sthira-border-strong: #B8C0CA;
+  --sthira-primary: #272C34;
+  --sthira-primary-hover: #171D25;
+  --sthira-on-primary: #FFFFFF;
+  --sthira-primary-tint: #E8ECF2;
+  --sthira-focus: #4168BD;
+  --sthira-pane-wash: #CBD2DA;
+  --sthira-earth-sage: #B7C5C0;
+  --sthira-earth-clay: #D3C8B5;
+  --sthira-earth-line: #7D8C84;
+  --sthira-art-opacity: .74;
+  --sthira-earth-wash-opacity: .12;
+  --sthira-earth-line-opacity: .14;
+}
+
+html[data-palette="white"][data-theme="dark"] {
+  --sthira-app: #17191C;
+  --sthira-canvas: #1D1F23;
+  --sthira-surface: #24272C;
+  --sthira-surface-raised: #2B2F35;
+  --sthira-surface-muted: #292D33;
+  --sthira-sidebar: #1B1D21;
+  --sthira-rail: #191C20;
+  --sthira-document-surface: #24272C;
+  --sthira-text: #E9EBEF;
+  --sthira-text-muted: #B2B7C1;
+  --sthira-text-subtle: #B2B7C1;
+  --sthira-border: #353940;
+  --sthira-border-strong: #59616D;
+  --sthira-primary: #E3E7EF;
+  --sthira-primary-hover: #F1F4F8;
+  --sthira-on-primary: #1C2027;
+  --sthira-primary-tint: #333C49;
+  --sthira-focus: #A6BDED;
+  --sthira-pane-wash: #53606C;
+  --sthira-earth-sage: #819688;
+  --sthira-earth-clay: #958B7B;
+  --sthira-earth-line: #AEBDB5;
+  --sthira-art-opacity: .48;
+  --sthira-earth-wash-opacity: .09;
+  --sthira-earth-line-opacity: .12;
+}
+
+html[data-palette="sky"] {
+  --sthira-app: #EEF3F8;
+  --sthira-canvas: #F9FBFD;
+  --sthira-surface: #FFFFFF;
+  --sthira-surface-raised: #F5F9FD;
+  --sthira-surface-muted: #EDF3FA;
+  --sthira-sidebar: #EAF0F7;
+  --sthira-rail: #F1F6FB;
+  --sthira-document-surface: #FDFEFF;
+  --sthira-text: #1C2733;
+  --sthira-text-muted: #54677A;
+  --sthira-text-subtle: #596979;
+  --sthira-border: #D5E0EB;
+  --sthira-border-strong: #ADBFD2;
+  --sthira-primary: #2563B8;
+  --sthira-primary-hover: #1D5198;
+  --sthira-on-primary: #FFFFFF;
+  --sthira-primary-tint: #E2ECF9;
+  --sthira-focus: #2563B8;
+  --sthira-pane-wash: #BDD5E6;
+  --sthira-earth-sage: #9CBDAF;
+  --sthira-earth-clay: #BCBFA8;
+  --sthira-earth-line: #6A8A9F;
+  --sthira-art-opacity: .74;
+  --sthira-earth-wash-opacity: .12;
+  --sthira-earth-line-opacity: .14;
+}
+
+html[data-palette="sky"][data-theme="dark"] {
+  --sthira-app: #0D1421;
+  --sthira-canvas: #111A28;
+  --sthira-surface: #182337;
+  --sthira-surface-raised: #1C2A40;
+  --sthira-surface-muted: #1C2A3E;
+  --sthira-sidebar: #132034;
+  --sthira-rail: #101C2C;
+  --sthira-document-surface: #182337;
+  --sthira-text: #E1E9F5;
+  --sthira-text-muted: #ACBDD5;
+  --sthira-text-subtle: #ACBDD5;
+  --sthira-border: #2A3D56;
+  --sthira-border-strong: #526D91;
+  --sthira-primary: #9BBCFF;
+  --sthira-primary-hover: #B2CCFF;
+  --sthira-on-primary: #142546;
+  --sthira-primary-tint: #263E5E;
+  --sthira-focus: #9BBCFF;
+  --sthira-pane-wash: #445F7E;
+  --sthira-earth-sage: #71989A;
+  --sthira-earth-clay: #9D967F;
+  --sthira-earth-line: #AECAD9;
+  --sthira-art-opacity: .48;
+  --sthira-earth-wash-opacity: .09;
+  --sthira-earth-line-opacity: .12;
+}
+
+html[data-palette="meadow"] {
+  --sthira-app: #EEF3E9;
+  --sthira-canvas: #F7FAF3;
+  --sthira-surface: #FFFFFF;
+  --sthira-surface-raised: #F4F8EF;
+  --sthira-surface-muted: #EDF3E9;
+  --sthira-sidebar: #E9F0E3;
+  --sthira-rail: #F1F6EC;
+  --sthira-document-surface: #FDFEF9;
+  --sthira-text: #24332B;
+  --sthira-text-muted: #536558;
+  --sthira-text-subtle: #5D6A5D;
+  --sthira-border: #D4E0D0;
+  --sthira-border-strong: #AABFAA;
+  --sthira-primary: #187143;
+  --sthira-primary-hover: #115C35;
+  --sthira-on-primary: #FFFFFF;
+  --sthira-primary-tint: #DEEDDF;
+  --sthira-focus: #187143;
+  --sthira-pane-wash: #BDD0B0;
+  --sthira-earth-sage: #9BB98B;
+  --sthira-earth-clay: #C2B191;
+  --sthira-earth-line: #718D67;
+  --sthira-art-opacity: .74;
+  --sthira-earth-wash-opacity: .12;
+  --sthira-earth-line-opacity: .14;
+}
+
+html[data-palette="meadow"][data-theme="dark"] {
+  --sthira-app: #101C15;
+  --sthira-canvas: #14231B;
+  --sthira-surface: #1A2D22;
+  --sthira-surface-raised: #203629;
+  --sthira-surface-muted: #203328;
+  --sthira-sidebar: #17281D;
+  --sthira-rail: #12221A;
+  --sthira-document-surface: #1A2D22;
+  --sthira-text: #E0F0E3;
+  --sthira-text-muted: #A6C1AC;
+  --sthira-text-subtle: #A6C1AC;
+  --sthira-border: #2E4837;
+  --sthira-border-strong: #557B60;
+  --sthira-primary: #9BD3AC;
+  --sthira-primary-hover: #B0E2BE;
+  --sthira-on-primary: #173421;
+  --sthira-primary-tint: #294B36;
+  --sthira-focus: #9BD3AC;
+  --sthira-pane-wash: #486B4A;
+  --sthira-earth-sage: #78A36E;
+  --sthira-earth-clay: #A28A63;
+  --sthira-earth-line: #B4CFAB;
+  --sthira-art-opacity: .48;
+  --sthira-earth-wash-opacity: .09;
+  --sthira-earth-line-opacity: .12;
+}
+
+html[data-palette="paper"] {
+  --sthira-app: #F3EDDE;
+  --sthira-canvas: #FAF6EE;
+  --sthira-surface: #FFFDF8;
+  --sthira-surface-raised: #FDF9F0;
+  --sthira-surface-muted: #F1EBDF;
+  --sthira-sidebar: #EFE7D7;
+  --sthira-rail: #F7F0E3;
+  --sthira-document-surface: #FFFCF5;
+  --sthira-text: #2B2620;
+  --sthira-text-muted: #6C6354;
+  --sthira-text-subtle: #6C6354;
+  --sthira-border: #E2D9C6;
+  --sthira-border-strong: #C5B69A;
+  --sthira-primary: #805225;
+  --sthira-primary-hover: #69411D;
+  --sthira-on-primary: #FFFFFF;
+  --sthira-primary-tint: #EFE3CE;
+  --sthira-focus: #805225;
+  --sthira-pane-wash: #D8C39D;
+  --sthira-earth-sage: #B0B18B;
+  --sthira-earth-clay: #C8A97F;
+  --sthira-earth-line: #938269;
+  --sthira-art-opacity: .74;
+  --sthira-earth-wash-opacity: .12;
+  --sthira-earth-line-opacity: .14;
+}
+
+html[data-palette="paper"][data-theme="dark"] {
+  --sthira-app: #191610;
+  --sthira-canvas: #231E18;
+  --sthira-surface: #2C251E;
+  --sthira-surface-raised: #342B21;
+  --sthira-surface-muted: #30271F;
+  --sthira-sidebar: #241E16;
+  --sthira-rail: #1F1A13;
+  --sthira-document-surface: #2C251E;
+  --sthira-text: #F1E7D7;
+  --sthira-text-muted: #C0B19C;
+  --sthira-text-subtle: #C0B19C;
+  --sthira-border: #44382B;
+  --sthira-border-strong: #77634B;
+  --sthira-primary: #E3B278;
+  --sthira-primary-hover: #F1C58F;
+  --sthira-on-primary: #2D1D10;
+  --sthira-primary-tint: #473522;
+  --sthira-focus: #E3B278;
+  --sthira-pane-wash: #6E593A;
+  --sthira-earth-sage: #8A9674;
+  --sthira-earth-clay: #AB8A63;
+  --sthira-earth-line: #C6B591;
+  --sthira-art-opacity: .48;
+  --sthira-earth-wash-opacity: .09;
+  --sthira-earth-line-opacity: .12;
+}
+
+html[data-palette="sakura"] {
+  --sthira-app: #F9EEF4;
+  --sthira-canvas: #FFF8FB;
+  --sthira-surface: #FFFCFE;
+  --sthira-surface-raised: #FFF4F9;
+  --sthira-surface-muted: #F9EDF4;
+  --sthira-sidebar: #F5E7EF;
+  --sthira-rail: #FCF1F7;
+  --sthira-document-surface: #FFFCFE;
+  --sthira-text: #3B2533;
+  --sthira-text-muted: #765C6D;
+  --sthira-text-subtle: #765C6D;
+  --sthira-border: #EAD5E1;
+  --sthira-border-strong: #CDAFC1;
+  --sthira-primary: #A72C68;
+  --sthira-primary-hover: #8B2056;
+  --sthira-on-primary: #FFFFFF;
+  --sthira-primary-tint: #F6DEEB;
+  --sthira-focus: #A72C68;
+  --sthira-pane-wash: #E4C0D1;
+  --sthira-earth-sage: #B4B89B;
+  --sthira-earth-clay: #D0A8A2;
+  --sthira-earth-line: #A37D95;
+  --sthira-art-opacity: .74;
+  --sthira-earth-wash-opacity: .12;
+  --sthira-earth-line-opacity: .14;
+}
+
+html[data-palette="sakura"][data-theme="dark"] {
+  --sthira-app: #1C151D;
+  --sthira-canvas: #251B25;
+  --sthira-surface: #302332;
+  --sthira-surface-raised: #39283B;
+  --sthira-surface-muted: #38263A;
+  --sthira-sidebar: #2A1D2A;
+  --sthira-rail: #211822;
+  --sthira-document-surface: #302332;
+  --sthira-text: #F5E4F1;
+  --sthira-text-muted: #CDB2C7;
+  --sthira-text-subtle: #CDB2C7;
+  --sthira-border: #4D364C;
+  --sthira-border-strong: #825F7D;
+  --sthira-primary: #ECB0D1;
+  --sthira-primary-hover: #F4C4DF;
+  --sthira-on-primary: #42203B;
+  --sthira-primary-tint: #50364C;
+  --sthira-focus: #ECB0D1;
+  --sthira-pane-wash: #79556C;
+  --sthira-earth-sage: #8F9C7D;
+  --sthira-earth-clay: #AE8C87;
+  --sthira-earth-line: #D3B4C6;
+  --sthira-art-opacity: .48;
+  --sthira-earth-wash-opacity: .09;
+  --sthira-earth-line-opacity: .12;
+}
+
+html[data-palette="light-brown"] {
+  --sthira-app: #F1E8DD;
+  --sthira-canvas: #FBF5EE;
+  --sthira-surface: #FFFCF8;
+  --sthira-surface-raised: #FCF6EF;
+  --sthira-surface-muted: #F1E7DB;
+  --sthira-sidebar: #EEE2D5;
+  --sthira-rail: #F7EEE4;
+  --sthira-document-surface: #FFFCF7;
+  --sthira-text: #3B2F28;
+  --sthira-text-muted: #6C5C4E;
+  --sthira-text-subtle: #6E5F50;
+  --sthira-border: #E3D5C5;
+  --sthira-border-strong: #C4AD95;
+  --sthira-primary: #7C5B43;
+  --sthira-primary-hover: #664832;
+  --sthira-on-primary: #FFFFFF;
+  --sthira-primary-tint: #ECDECC;
+  --sthira-focus: #7C5B43;
+  --sthira-pane-wash: #D5B995;
+  --sthira-earth-sage: #A8AD87;
+  --sthira-earth-clay: #C7A17F;
+  --sthira-earth-line: #947C61;
+  --sthira-art-opacity: .74;
+  --sthira-earth-wash-opacity: .12;
+  --sthira-earth-line-opacity: .14;
+}
+
+html[data-palette="light-brown"][data-theme="dark"] {
+  --sthira-app: #1C1612;
+  --sthira-canvas: #251E18;
+  --sthira-surface: #30271F;
+  --sthira-surface-raised: #382D23;
+  --sthira-surface-muted: #382C22;
+  --sthira-sidebar: #281F17;
+  --sthira-rail: #231B15;
+  --sthira-document-surface: #30271F;
+  --sthira-text: #F1E5D8;
+  --sthira-text-muted: #C5B09B;
+  --sthira-text-subtle: #C5B09B;
+  --sthira-border: #49392B;
+  --sthira-border-strong: #80664E;
+  --sthira-primary: #DBB58F;
+  --sthira-primary-hover: #E8C6A5;
+  --sthira-on-primary: #2F1F11;
+  --sthira-primary-tint: #493525;
+  --sthira-focus: #DBB58F;
+  --sthira-pane-wash: #715638;
+  --sthira-earth-sage: #8C9672;
+  --sthira-earth-clay: #B08B66;
+  --sthira-earth-line: #C9B28F;
+  --sthira-art-opacity: .48;
+  --sthira-earth-wash-opacity: .09;
+  --sthira-earth-line-opacity: .12;
+}
+
+/* Project hubs preserve the established Default treatment while adapting to palettes. */
+html:is([data-palette="white"], [data-palette="sky"], [data-palette="meadow"], [data-palette="paper"], [data-palette="sakura"], [data-palette="light-brown"]) {
+  --sthira-graph-hub: var(--sthira-primary);
+  --sthira-graph-hub-border: var(--sthira-primary-hover);
 }
 
 /* Opt-in primitives, not a global reset. Adopt incrementally to avoid regressions. */
@@ -181,3 +531,24 @@ html.dark, html[data-theme="dark"] {
 
 /* Numeric metadata keeps a shared baseline beside month names and labels. */
 time, .template-revision, .home-row-badge { font-variant-numeric: lining-nums tabular-nums; }
+
+/* Palette controls remain separate from the saved Light/Dark/System preference. */
+.appearance-palette-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.appearance-palette-fieldset > legend { margin-bottom: 8px; padding: 0; }
+.appearance-palette-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; margin-top: 16px; }
+.appearance-palette-option { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 72px; padding: 12px; border: 1px solid var(--sthira-border-strong); border-radius: 12px; background: var(--sthira-surface); color: var(--sthira-text); text-align: left; cursor: pointer; }
+.appearance-palette-option:hover { background: var(--sthira-surface-muted); }
+.appearance-palette-option[aria-pressed="true"] { border-color: var(--sthira-primary); background: var(--sthira-primary-tint); }
+.appearance-palette-option:focus-visible { outline: 2px solid var(--sthira-focus); outline-offset: 2px; }
+.appearance-palette-swatch { display: flex; flex: 0 0 42px; height: 34px; overflow: hidden; border: 1px solid var(--sthira-border-strong); border-radius: 8px; }
+.appearance-palette-swatch > span { flex: 1; }
+.appearance-palette-label { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; font-size: 12px; line-height: 1.4; }
+.appearance-palette-label strong { font-weight: 600; }
+.appearance-palette-label > span { color: var(--sthira-text-muted); }
+.appearance-palette-check { flex: 0 0 16px; width: 16px; height: 16px; color: var(--sthira-primary); }
+@media (forced-colors: active) {
+  .appearance-palette-option { border-color: ButtonText; }
+  .appearance-palette-option[aria-pressed="true"] { border-color: Highlight; outline: 1px solid Highlight; }
+  .appearance-palette-check { color: Highlight; }
+  .appearance-palette-swatch { display: none; }
+}

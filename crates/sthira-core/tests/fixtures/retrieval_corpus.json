@@ -1,0 +1,674 @@
+{
+  "notes": [
+    {
+      "key": "durability",
+      "title": "Journal recovery",
+      "body": "# Journal recovery\n\nThis is a synthetic notebook entry. Editorial context describes the note format, its section order and the distinction between a question and recorded evidence. This is a synthetic notebook entry. Editorial context describes the note format, its section order and the distinction between a question and recorded evidence. This is a synthetic notebook entry. Editorial context describes the note format, its section order and the distinction between a question and recorded evidence. This is a synthetic notebook entry. Editorial context describes the note format, its section order and the distinction between a question and recorded evidence. This is a synthetic notebook entry. Editorial context describes the note format, its section order and the distinction between a question and recorded evidence. \n\nIf electricity disappears while data is being saved, the database replays its write-ahead journal after reboot. Only entries with a completed commit marker become visible. Acknowledged records survive; incomplete writes are discarded.\n\nA checkpoint checksum is verified before reopening the database. Restoring a discarded in-memory queue is forbidden."
+    },
+    {
+      "key": "durability-related",
+      "title": "Journal recovery — operating note",
+      "body": "# Operating note\n\nA checkpoint checksum is verified before reopening the database. Restoring a discarded in-memory queue is forbidden."
+    },
+    {
+      "key": "voice",
+      "title": "Conversation transcription",
+      "body": "# Conversation transcription\n\nA recorded conversation can be transcribed into written text by speech recognition. Background noise and microphone placement affect word accuracy. The transcript is reviewed before insertion.\n\nRecording stops when the dialog is closed. The user may discard the recording without inserting any text."
+    },
+    {
+      "key": "voice-related",
+      "title": "Conversation transcription — operating note",
+      "body": "# Operating note\n\nRecording stops when the dialog is closed. The user may discard the recording without inserting any text."
+    },
+    {
+      "key": "garden",
+      "title": "Herb beds",
+      "body": "# Herb beds\n\nRaised garden beds need compost, sunlight and regular watering. Rosemary is planted beside the south wall. The soil must drain freely so roots do not rot.\n\nThe gardener waters at the soil surface early in the morning. Mulch reduces evaporation in the summer."
+    },
+    {
+      "key": "garden-related",
+      "title": "Herb beds — operating note",
+      "body": "# Operating note\n\nThe gardener waters at the soil surface early in the morning. Mulch reduces evaporation in the summer."
+    },
+    {
+      "key": "energy",
+      "title": "Solar battery",
+      "body": "# Solar battery\n\nThe cabin stores surplus rooftop photovoltaic electricity in a lithium iron phosphate battery during daylight. At night the inverter supplies the lamps from that reserve.\n\nThe battery controller prevents excessive discharge. A cloudy week reduces the available energy reserve."
+    },
+    {
+      "key": "energy-related",
+      "title": "Solar battery — operating note",
+      "body": "# Operating note\n\nThe battery controller prevents excessive discharge. A cloudy week reduces the available energy reserve."
+    },
+    {
+      "key": "access",
+      "title": "Temporary access",
+      "body": "# Temporary access\n\nVisitor accounts receive a short-lived credential with a specific expiry. The system revokes the credential automatically at that time. Temporary visitors cannot change billing or invite administrators.\n\nAudit records retain who issued the visitor credential. Extending access requires a new explicit administrator decision."
+    },
+    {
+      "key": "access-related",
+      "title": "Temporary access — operating note",
+      "body": "# Operating note\n\nAudit records retain who issued the visitor credential. Extending access requires a new explicit administrator decision."
+    },
+    {
+      "key": "bread",
+      "title": "Bread fermentation",
+      "body": "# Bread fermentation\n\nBread dough rises when yeast consumes sugars and releases carbon dioxide. A warm room speeds fermentation, while a refrigerator slows it. The baker waits for the dough to expand before shaping.\n\nThe starter is fed with flour and water. A cold overnight proof produces a different fermentation schedule."
+    },
+    {
+      "key": "bread-related",
+      "title": "Bread fermentation — operating note",
+      "body": "# Operating note\n\nThe starter is fed with flour and water. A cold overnight proof produces a different fermentation schedule."
+    },
+    {
+      "key": "water",
+      "title": "Rain collection",
+      "body": "# Rain collection\n\nThis is a synthetic notebook entry. Editorial context describes the note format, its section order and the distinction between a question and recorded evidence. This is a synthetic notebook entry. Editorial context describes the note format, its section order and the distinction between a question and recorded evidence. This is a synthetic notebook entry. Editorial context describes the note format, its section order and the distinction between a question and recorded evidence. This is a synthetic notebook entry. Editorial context describes the note format, its section order and the distinction between a question and recorded evidence. This is a synthetic notebook entry. Editorial context describes the note format, its section order and the distinction between a question and recorded evidence. \n\nA gutter carries roof runoff into a covered rain barrel. A mesh screen catches leaves and keeps insects out. Collected water is reserved for the vegetable patch, not drinking.\n\nAn overflow hose directs excess rainfall away from the building foundation. The screen is cleaned after storms."
+    },
+    {
+      "key": "water-related",
+      "title": "Rain collection — operating note",
+      "body": "# Operating note\n\nAn overflow hose directs excess rainfall away from the building foundation. The screen is cleaned after storms."
+    },
+    {
+      "key": "vision",
+      "title": "Low light photography",
+      "body": "# Low light photography\n\nA wider camera aperture admits more light, while a slower shutter exposes the sensor for longer. A tripod prevents motion blur when photographing a stationary scene at dusk.\n\nRaising sensor sensitivity can introduce visible grain. Moving subjects may still blur during a long exposure."
+    },
+    {
+      "key": "vision-related",
+      "title": "Low light photography — operating note",
+      "body": "# Operating note\n\nRaising sensor sensitivity can introduce visible grain. Moving subjects may still blur during a long exposure."
+    },
+    {
+      "key": "travel",
+      "title": "Rail ticket changes",
+      "body": "# Rail ticket changes\n\nA flexible rail ticket permits changing the departure before the train leaves. A discounted fixed ticket cannot be refunded. The booking receipt identifies the chosen fare conditions.\n\nThe passenger contacts the rail operator to move a flexible reservation. A missed fixed-ticket departure requires a new purchase."
+    },
+    {
+      "key": "travel-related",
+      "title": "Rail ticket changes — operating note",
+      "body": "# Operating note\n\nThe passenger contacts the rail operator to move a flexible reservation. A missed fixed-ticket departure requires a new purchase."
+    },
+    {
+      "key": "cold",
+      "title": "Medicine cooling",
+      "body": "# Medicine cooling\n\nTemperature-sensitive medicine is transported in an insulated case with conditioned gel packs. A data logger records the temperature throughout the journey. The receiver quarantines a parcel that exceeded its allowed range.\n\nFrozen packs must not touch the vials directly. The logger is inspected before medicine is accepted for use."
+    },
+    {
+      "key": "cold-related",
+      "title": "Medicine cooling — operating note",
+      "body": "# Operating note\n\nFrozen packs must not touch the vials directly. The logger is inspected before medicine is accepted for use."
+    },
+    {
+      "key": "migration",
+      "title": "Schema rollout",
+      "body": "# Schema rollout\n\nThis is a synthetic notebook entry. Editorial context describes the note format, its section order and the distinction between a question and recorded evidence. This is a synthetic notebook entry. Editorial context describes the note format, its section order and the distinction between a question and recorded evidence. This is a synthetic notebook entry. Editorial context describes the note format, its section order and the distinction between a question and recorded evidence. This is a synthetic notebook entry. Editorial context describes the note format, its section order and the distinction between a question and recorded evidence. This is a synthetic notebook entry. Editorial context describes the note format, its section order and the distinction between a question and recorded evidence. \n\nThe service first adds a nullable database column while older clients still run. It backfills existing rows in bounded batches, then deploys code that reads the new field. A later release enforces the required value.\n\nThe operator checks remaining null values before adding the constraint. Rolling back the application does not delete the old column."
+    },
+    {
+      "key": "migration-related",
+      "title": "Schema rollout — operating note",
+      "body": "# Operating note\n\nThe operator checks remaining null values before adding the constraint. Rolling back the application does not delete the old column."
+    },
+    {
+      "key": "library",
+      "title": "Book lending",
+      "body": "# Book lending\n\nBorrowers check out a library book for three weeks. They may renew it once if nobody else has reserved it. A reservation queue takes priority over renewal.\n\nThe return kiosk records a checked-in copy. Damaged books are inspected before being placed back on the shelf."
+    },
+    {
+      "key": "library-related",
+      "title": "Book lending — operating note",
+      "body": "# Operating note\n\nThe return kiosk records a checked-in copy. Damaged books are inspected before being placed back on the shelf."
+    },
+    {
+      "key": "distractor-0",
+      "title": "Pottery",
+      "body": "# Pottery\n\nClay cups are shaped on a wheel, dried slowly and fired in a kiln. A glaze covers the surface after the first firing."
+    },
+    {
+      "key": "distractor-1",
+      "title": "Violin",
+      "body": "# Violin\n\nA violin bridge holds the strings above the body. The bow hair is tightened before playing and loosened afterwards."
+    },
+    {
+      "key": "distractor-2",
+      "title": "Laundry",
+      "body": "# Laundry\n\nCotton shirts are washed with similar colours. The care label specifies the maximum wash temperature."
+    },
+    {
+      "key": "distractor-3",
+      "title": "Orchard",
+      "body": "# Orchard\n\nApple trees are pruned during dormancy. Removing crossed branches improves airflow through the canopy."
+    },
+    {
+      "key": "distractor-4",
+      "title": "Ceramics",
+      "body": "# Ceramics\n\nPorcelain contains kaolin. Firing temperature affects translucency and the strength of the finished vessel."
+    },
+    {
+      "key": "distractor-5",
+      "title": "Hiking",
+      "body": "# Hiking\n\nWalkers carry a paper trail map and tell someone their intended route. Boots should fit comfortably before a long walk."
+    },
+    {
+      "key": "distractor-6",
+      "title": "Knitting",
+      "body": "# Knitting\n\nA ribbed scarf alternates knit and purl stitches. A dropped stitch can be lifted with a small hook."
+    },
+    {
+      "key": "distractor-7",
+      "title": "Astronomy",
+      "body": "# Astronomy\n\nThe observer records the position of Jupiter through a small telescope. Clouds obscure the observation."
+    },
+    {
+      "key": "distractor-8",
+      "title": "Bicycle",
+      "body": "# Bicycle\n\nA bicycle chain is cleaned and lubricated. Worn brake pads are replaced before a long ride."
+    },
+    {
+      "key": "distractor-9",
+      "title": "Compost",
+      "body": "# Compost\n\nA compost heap combines dry leaves and kitchen vegetable scraps. Turning the heap introduces air."
+    },
+    {
+      "key": "distractor-10",
+      "title": "Painting",
+      "body": "# Painting\n\nAn undercoat prepares a wooden door for paint. The brush follows the grain of the wood."
+    },
+    {
+      "key": "distractor-11",
+      "title": "Museum",
+      "body": "# Museum\n\nThe exhibition labels distinguish originals from reproductions. A visitor route begins beside the entrance desk."
+    },
+    {
+      "key": "distractor-12",
+      "title": "Tea",
+      "body": "# Tea\n\nLoose leaves steep in hot water for a measured interval. Oversteeping can make the drink bitter."
+    },
+    {
+      "key": "distractor-13",
+      "title": "Chess",
+      "body": "# Chess\n\nA knight moves in an L shape. Castling involves moving a king and a rook under specific conditions."
+    },
+    {
+      "key": "distractor-14",
+      "title": "Sewing",
+      "body": "# Sewing\n\nA hem is folded twice and stitched near the edge. Pins hold fabric in place before stitching."
+    },
+    {
+      "key": "distractor-15",
+      "title": "Glass",
+      "body": "# Glass\n\nMolten glass is gathered on a blowpipe. The artisan turns the pipe to maintain a symmetrical shape."
+    },
+    {
+      "key": "distractor-16",
+      "title": "Sailing",
+      "body": "# Sailing\n\nThe helmsman adjusts the sail angle relative to the wind. A life jacket is worn on the boat."
+    },
+    {
+      "key": "distractor-17",
+      "title": "Maps",
+      "body": "# Maps\n\nContour lines connect points at equal elevation. Closely spaced contours indicate a steep slope."
+    },
+    {
+      "key": "distractor-18",
+      "title": "Aquarium",
+      "body": "# Aquarium\n\nThe aquarium filter circulates water through a biological medium. Fish are introduced gradually."
+    },
+    {
+      "key": "distractor-19",
+      "title": "Coffee",
+      "body": "# Coffee\n\nGrind size changes how quickly water flows through ground coffee. The grinder is cleaned regularly."
+    },
+    {
+      "key": "distractor-20",
+      "title": "Badminton",
+      "body": "# Badminton\n\nPlayers use light rackets to hit a shuttle over the net. A rally ends when the shuttle lands outside the boundary."
+    },
+    {
+      "key": "distractor-21",
+      "title": "Geology",
+      "body": "# Geology\n\nGranite contains quartz and feldspar. Its crystals form as magma cools below the surface."
+    },
+    {
+      "key": "distractor-22",
+      "title": "Sourdough jar",
+      "body": "# Sourdough jar\n\nA clean jar holds a fermenting flour culture. A loose cover allows gas to escape."
+    },
+    {
+      "key": "distractor-23",
+      "title": "Origami",
+      "body": "# Origami\n\nA paper crane begins with diagonal folds. Precise creases make the later steps easier."
+    },
+    {
+      "key": "distractor-24",
+      "title": "Weaving",
+      "body": "# Weaving\n\nWarp threads are tensioned on a loom. The shuttle carries the weft across them."
+    },
+    {
+      "key": "distractor-25",
+      "title": "Footwear",
+      "body": "# Footwear\n\nLeather shoes are brushed before polish is applied. Damp shoes dry away from direct heat."
+    },
+    {
+      "key": "distractor-26",
+      "title": "Table setting",
+      "body": "# Table setting\n\nForks are placed to the left of the plate. A water glass stands above the knife."
+    },
+    {
+      "key": "distractor-27",
+      "title": "Cartography",
+      "body": "# Cartography\n\nA map scale relates a measured distance on paper to a distance on the ground."
+    },
+    {
+      "key": "distractor-28",
+      "title": "Fossils",
+      "body": "# Fossils\n\nA fossil shell is documented in its rock layer before removal. Its location is recorded in the field notebook."
+    },
+    {
+      "key": "distractor-29",
+      "title": "Calligraphy",
+      "body": "# Calligraphy\n\nThe nib angle affects the width of a stroke. Practice begins with consistent straight lines."
+    },
+    {
+      "key": "distractor-30",
+      "title": "Theatre",
+      "body": "# Theatre\n\nThe stage manager calls lighting cues from a prompt book. Rehearsal marks differ from actual performance records."
+    },
+    {
+      "key": "distractor-31",
+      "title": "Bonsai",
+      "body": "# Bonsai\n\nSmall trees are repotted when roots crowd the pot. Branch wire is checked so it does not cut the bark."
+    },
+    {
+      "key": "distractor-32",
+      "title": "Soap",
+      "body": "# Soap\n\nThe soap maker measures oils and alkali carefully. Finished bars cure on a ventilated rack."
+    },
+    {
+      "key": "distractor-33",
+      "title": "Dye",
+      "body": "# Dye\n\nNatural fibres absorb a dye bath at different rates. A small swatch is tested before a larger piece."
+    },
+    {
+      "key": "distractor-34",
+      "title": "Birds",
+      "body": "# Birds\n\nA field guide helps distinguish similar birds by markings and call. Observations include the habitat."
+    },
+    {
+      "key": "distractor-35",
+      "title": "Sandwich",
+      "body": "# Sandwich\n\nBread slices hold roasted vegetables and cheese. The sandwich is wrapped for lunch."
+    },
+    {
+      "key": "distractor-36",
+      "title": "Clocks",
+      "body": "# Clocks\n\nA pendulum clock is levelled before it is adjusted. The escapement releases the gear train in steps."
+    },
+    {
+      "key": "distractor-37",
+      "title": "Stamps",
+      "body": "# Stamps\n\nCollectors store postage stamps in acid-free albums. Hinges can alter an unused stamp."
+    },
+    {
+      "key": "distractor-38",
+      "title": "Kites",
+      "body": "# Kites\n\nA balanced bridle controls a kite in steady wind. Flying near overhead wires is unsafe."
+    },
+    {
+      "key": "distractor-39",
+      "title": "Shells",
+      "body": "# Shells\n\nA beach notebook records shell shapes without removing living animals. Tides change what is visible."
+    }
+  ],
+  "cases": [
+    {
+      "query": "recovering transactions after a sudden power outage",
+      "target": "durability",
+      "relevant": [
+        "durability",
+        "durability-related"
+      ]
+    },
+    {
+      "query": "How does the store restore acknowledged records after an abrupt loss of power?",
+      "target": "durability",
+      "relevant": [
+        "durability",
+        "durability-related"
+      ]
+    },
+    {
+      "query": "turn spoken words into writing",
+      "target": "voice",
+      "relevant": [
+        "voice",
+        "voice-related"
+      ]
+    },
+    {
+      "query": "How can a spoken discussion become an editable transcript?",
+      "target": "voice",
+      "relevant": [
+        "voice",
+        "voice-related"
+      ]
+    },
+    {
+      "query": "cultivating herbs in a sunny raised plot",
+      "target": "garden",
+      "relevant": [
+        "garden",
+        "garden-related"
+      ]
+    },
+    {
+      "query": "What helps rosemary grow in a raised outdoor bed?",
+      "target": "garden",
+      "relevant": [
+        "garden",
+        "garden-related"
+      ]
+    },
+    {
+      "query": "storing sunshine to run cabin lights after sunset",
+      "target": "energy",
+      "relevant": [
+        "energy",
+        "energy-related"
+      ]
+    },
+    {
+      "query": "What powers the cabin lamps when the photovoltaic panels are no longer producing?",
+      "target": "energy",
+      "relevant": [
+        "energy",
+        "energy-related"
+      ]
+    },
+    {
+      "query": "automatically expiring permissions for short term visitors",
+      "target": "access",
+      "relevant": [
+        "access",
+        "access-related"
+      ]
+    },
+    {
+      "query": "How are temporary guest credentials ended without manual removal?",
+      "target": "access",
+      "relevant": [
+        "access",
+        "access-related"
+      ]
+    },
+    {
+      "query": "why dough expands before it is baked",
+      "target": "bread",
+      "relevant": [
+        "bread",
+        "bread-related"
+      ]
+    },
+    {
+      "query": "What causes an unbaked loaf to increase in volume during a warm rest?",
+      "target": "bread",
+      "relevant": [
+        "bread",
+        "bread-related"
+      ]
+    },
+    {
+      "query": "collecting roof runoff for irrigation",
+      "target": "water",
+      "relevant": [
+        "water",
+        "water-related"
+      ]
+    },
+    {
+      "query": "How can rainfall from a building roof be stored for watering vegetables?",
+      "target": "water",
+      "relevant": [
+        "water",
+        "water-related"
+      ]
+    },
+    {
+      "query": "taking clear photographs in dim conditions",
+      "target": "vision",
+      "relevant": [
+        "vision",
+        "vision-related"
+      ]
+    },
+    {
+      "query": "What can keep a stationary evening photograph sharp without a bright flash?",
+      "target": "vision",
+      "relevant": [
+        "vision",
+        "vision-related"
+      ]
+    },
+    {
+      "query": "moving a train reservation to a different departure",
+      "target": "travel",
+      "relevant": [
+        "travel",
+        "travel-related"
+      ]
+    },
+    {
+      "query": "Which rail fare lets a passenger change their journey before leaving?",
+      "target": "travel",
+      "relevant": [
+        "travel",
+        "travel-related"
+      ]
+    },
+    {
+      "query": "protecting temperature sensitive medicine during transport",
+      "target": "cold",
+      "relevant": [
+        "cold",
+        "cold-related"
+      ]
+    },
+    {
+      "query": "What evidence shows whether a refrigerated medicine parcel stayed within its allowed range?",
+      "target": "cold",
+      "relevant": [
+        "cold",
+        "cold-related"
+      ]
+    },
+    {
+      "query": "changing a database schema without stopping older clients",
+      "target": "migration",
+      "relevant": [
+        "migration",
+        "migration-related"
+      ]
+    },
+    {
+      "query": "How is a new required field introduced while legacy application versions remain active?",
+      "target": "migration",
+      "relevant": [
+        "migration",
+        "migration-related"
+      ]
+    },
+    {
+      "query": "extending a borrowed book loan when nobody is waiting",
+      "target": "library",
+      "relevant": [
+        "library",
+        "library-related"
+      ]
+    },
+    {
+      "query": "When may a reader renew a library book instead of returning it after three weeks?",
+      "target": "library",
+      "relevant": [
+        "library",
+        "library-related"
+      ]
+    },
+    {
+      "query": "quantum error correction with superconducting qubits",
+      "target": null,
+      "relevant": []
+    },
+    {
+      "query": "commercial aviation fuel hedging strategy",
+      "target": null,
+      "relevant": []
+    },
+    {
+      "query": "medieval manuscript carbon dating",
+      "target": null,
+      "relevant": []
+    },
+    {
+      "query": "ocean trench hydrothermal vent ecology",
+      "target": null,
+      "relevant": []
+    },
+    {
+      "query": "enzyme catalysis activation energies",
+      "target": null,
+      "relevant": []
+    },
+    {
+      "query": "safely calibrating a hospital magnetic resonance scanner",
+      "target": null,
+      "relevant": []
+    },
+    {
+      "query": "volcanic aerosol effects on global stratospheric circulation",
+      "target": null,
+      "relevant": []
+    },
+    {
+      "query": "patent infringement statutory damages",
+      "target": null,
+      "relevant": []
+    },
+    {
+      "query": "What survives when electricity fails before all database writes finish?",
+      "target": "durability",
+      "relevant": [
+        "durability",
+        "durability-related"
+      ]
+    },
+    {
+      "query": "Can we review recognized speech as text before adding it to a note?",
+      "target": "voice",
+      "relevant": [
+        "voice",
+        "voice-related"
+      ]
+    },
+    {
+      "query": "What conditions keep rosemary roots healthy in a garden bed?",
+      "target": "garden",
+      "relevant": [
+        "garden",
+        "garden-related"
+      ]
+    },
+    {
+      "query": "How does the cabin keep its lamps working overnight using daytime energy?",
+      "target": "energy",
+      "relevant": [
+        "energy",
+        "energy-related"
+      ]
+    },
+    {
+      "query": "What limits apply to a visitor account and how does its access expire?",
+      "target": "access",
+      "relevant": [
+        "access",
+        "access-related"
+      ]
+    },
+    {
+      "query": "Why does yeast make resting bread dough larger?",
+      "target": "bread",
+      "relevant": [
+        "bread",
+        "bread-related"
+      ]
+    },
+    {
+      "query": "What prevents leaves and insects from entering stored roof water?",
+      "target": "water",
+      "relevant": [
+        "water",
+        "water-related"
+      ]
+    },
+    {
+      "query": "How can a photographer avoid camera shake in a dark stationary scene?",
+      "target": "vision",
+      "relevant": [
+        "vision",
+        "vision-related"
+      ]
+    },
+    {
+      "query": "May a flexible railway booking move to another departure before the original train leaves?",
+      "target": "travel",
+      "relevant": [
+        "travel",
+        "travel-related"
+      ]
+    },
+    {
+      "query": "How does a receiver know whether a medicine delivery became too warm?",
+      "target": "cold",
+      "relevant": [
+        "cold",
+        "cold-related"
+      ]
+    },
+    {
+      "query": "What steps allow an old application to coexist with a newly required database column?",
+      "target": "migration",
+      "relevant": [
+        "migration",
+        "migration-related"
+      ]
+    },
+    {
+      "query": "Can a book borrower renew if another reader has reserved the same copy?",
+      "target": "library",
+      "relevant": [
+        "library",
+        "library-related"
+      ]
+    },
+    {
+      "query": "molecular mechanisms of antibiotic resistance",
+      "target": null,
+      "relevant": []
+    },
+    {
+      "query": "calculating orbital eccentricity for binary stars",
+      "target": null,
+      "relevant": []
+    },
+    {
+      "query": "income tax residency rules for cross border workers",
+      "target": null,
+      "relevant": []
+    },
+    {
+      "query": "neutron diffraction patterns in superconducting alloys",
+      "target": null,
+      "relevant": []
+    }
+  ]
+}

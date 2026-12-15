@@ -799,8 +799,8 @@ describe('Wave A End-to-End UI Regressions (A1, A3, A5)', () => {
     const user = userEvent.setup();
     const view = render(<App />);
 
-    // 1. Open Search from LeftSidebar and open shared note by identity alone
-    await user.click(await screen.findByText('Search workspace...'));
+    // 1. Open global Search from the toolbar and open shared note by identity alone
+    await user.click(await screen.findByRole('button', {name:'Search your knowledge'}));
     const searchInput = await screen.findByPlaceholderText(/Search/i);
     await user.type(searchInput, 'Shared Architecture');
     await user.click(await screen.findByRole('option', { name: 'Open Shared Architecture' }));
@@ -833,7 +833,7 @@ describe('Wave A End-to-End UI Regressions (A1, A3, A5)', () => {
     expect(deriveCalls[1].targetProjectId).toBe('proj-b');
 
     // 3. Single-parent note ('art-beta' in proj-b only) opened via Search inherits proj-b unambiguously
-    await user.click(screen.getByText('Search workspace...'));
+    await user.click(screen.getByRole('button', {name:'Search your knowledge'}));
     await user.type(await screen.findByPlaceholderText(/Search/i), 'Beta Brief');
     await user.click(await screen.findByRole('option', { name: 'Open Beta Brief' }));
     await waitFor(() => {
@@ -928,7 +928,7 @@ describe('Wave A End-to-End UI Regressions (A1, A3, A5)', () => {
       projectIds: [],
     });
     const view2 = render(<App />);
-    await user.click(await screen.findByText('Search workspace...'));
+    await user.click(await screen.findByRole('button', {name:'Search your knowledge'}));
     const searchBox = await screen.findByPlaceholderText(/Search/i);
     await user.type(searchBox, 'Vanishing Note');
     const vanishingResult = await screen.findByRole('option', { name: 'Open Vanishing Note' });

@@ -332,8 +332,10 @@ async fn cancellation_drops_inference_and_cannot_queue_or_apply_a_late_write() {
 async fn malformed_actions_and_step_budget_fail_honestly_without_creating_pages() {
     for actions in [
         vec![json!({"type":"shell","command":"touch unsafe","author":"owner"})],
+        // Distinct searches exercise the original step budget without triggering
+        // the separate protection against repeated, non-progressing reads.
         (0..8)
-            .map(|_| json!({"type":"search","query":"missing"}))
+            .map(|index| json!({"type":"search","query":format!("missing {index}")}))
             .collect(),
     ] {
         let tmp = tempfile::tempdir().unwrap();
@@ -379,7 +381,7 @@ fn restart_marks_unfinished_runs_and_disabled_or_missing_models_never_dispatch()
             .unwrap()
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        32
+        37
     );
 }
 #[tokio::test]
@@ -1325,4 +1327,2021 @@ async fn selected_external_tool_is_a_pending_proposal_until_owner_review_and_fol
     assert_eq!(engine.run_tool_catalog(&followup.id).unwrap().len(), 1);
     engine.revoke_tool_server("qa-tools").unwrap();
     assert!(engine.run_tool_catalog(&followup.id).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn advertised_agent_actions_follow_live_workflow_capabilities_without_changing_grants() {
+    for research_on in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let e = open(tmp.path());
+        let (url,server)=fixture(vec![json!({"type":"finish","summary":"No changes requested.","handoff":"Review the saved evidence next."})]).await;
+        configure(&e, &url);
+        if research_on {
+            e.db().writer().execute_batch("INSERT INTO workflow_settings(workflow,enabled,templates_enabled) VALUES('research',1,1);").unwrap();
+        }
+        let run = e.create_agent_run(goal(None)).unwrap();
+        let result = e
+            .execute_agent_run(&run.id, &CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(result.status, "completed");
+        assert!(!result.allow_web);
+        assert_eq!(count(&e, "artifacts"), 0);
+        let requests = server.await.unwrap();
+        let schema = &requests[0]["response_format"]["json_schema"]["schema"];
+        let actions: Vec<&str> = schema["oneOf"]
+            .as_array()
+            .expect("tagged action choices")
+            .iter()
+            .filter_map(|choice| {
+                choice["properties"]["type"]["const"]
+                    .as_str()
+                    .or_else(|| choice["properties"]["type"]["enum"][0].as_str())
+            })
+            .collect();
+        assert!(actions.contains(&"finish"));
+        assert!(actions.contains(&"read_page"));
+        assert!(actions.contains(&"search"));
+        for action in ["list_templates", "read_template", "propose_research"] {
+            assert_eq!(
+                actions.contains(&action),
+                research_on,
+                "advertised action {action} disagrees with the enabled workflow"
+            );
+        }
+        assert!(
+            !actions.contains(&"propose_plan"),
+            "disabled Plan must not be advertised"
+        );
+    }
+}
+
+fn wire_actions(request: &Value) -> Vec<&str> {
+    request["response_format"]["json_schema"]["schema"]["oneOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|choice| {
+            choice["properties"]["type"]["const"]
+                .as_str()
+                .or_else(|| choice["properties"]["type"]["enum"][0].as_str())
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn workflow_reliability_scope_schema_and_navigation_match_existing_grants() {
+    for scope in ["workspace", "project", "document", "edit_document"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let e = open(tmp.path());
+        let project = e.create_project("Selected reading project", None).unwrap();
+        let page = e
+            .create_artifact(
+                ArtifactType::Note,
+                Authorship::User,
+                Some("Selected note"),
+                "Saved evidence.",
+                None,
+            )
+            .unwrap();
+        e.attach_artifact(&project.id, &page.id, "user_explicit", None)
+            .unwrap();
+        let (url, server) = fixture(vec![json!({"type":"finish","summary":"No changes requested.","handoff":"Review the saved evidence."})]).await;
+        configure(&e, &url);
+        let document = scope.ends_with("document");
+        let run = if document {
+            enable_chat(&e);
+            e.create_document_agent_run(document_goal(
+                &page.id,
+                "Explain the note",
+                scope == "edit_document",
+            ))
+            .unwrap()
+        } else {
+            e.create_agent_run(goal((scope == "project").then_some(project.id.as_str())))
+                .unwrap()
+        };
+        let finished = e
+            .execute_agent_run(&run.id, &CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(finished.status, "completed");
+        assert!(!finished.allow_web && !finished.workspace_memory);
+        let requests = server.await.unwrap();
+        let actions = wire_actions(&requests[0]);
+        assert!(actions.contains(&"finish") && actions.contains(&"read_page"));
+        for action in ["propose_project_create", "propose_move"] {
+            assert_eq!(
+                actions.contains(&action),
+                scope == "workspace",
+                "{scope} advertises unavailable {action}"
+            );
+        }
+        assert_eq!(actions.contains(&"propose_project_purpose"), !document);
+        for action in [
+            "search_projects",
+            "read_project",
+            "read_memory",
+            "propose_create",
+            "propose_derive",
+            "propose_external_tool",
+        ] {
+            assert_eq!(
+                actions.contains(&action),
+                !document,
+                "{scope} advertises unavailable {action}"
+            );
+        }
+        for action in ["propose_edit", "propose_refine", "propose_titles"] {
+            assert_eq!(actions.contains(&action), scope != "document");
+        }
+        if scope == "project" {
+            let context: Value =
+                serde_json::from_str(requests[0]["messages"][1]["content"].as_str().unwrap())
+                    .unwrap();
+            assert_eq!(context["navigation"]["project_id"], project.id);
+            assert_eq!(
+                context["navigation"]["project_name"],
+                "Selected reading project"
+            );
+        }
+        assert_eq!(
+            e.get_artifact(&page.id).unwrap().content_md,
+            "Saved evidence."
+        );
+        assert_eq!(count(&e, "artifacts"), 1);
+    }
+}
+
+#[tokio::test]
+async fn workflow_reliability_repeated_reads_stop_durably_without_source_changes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path());
+    let project = e.create_project("Selected", None).unwrap();
+    let page = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Reading"),
+            "Original draft.",
+            None,
+        )
+        .unwrap();
+    e.attach_artifact(&project.id, &page.id, "user_explicit", None)
+        .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    configure(&e, &format!("http://{}/v1", listener.local_addr().unwrap()));
+    let (stop_tx, mut stop_rx) = tokio::sync::oneshot::channel::<()>();
+    let action = json!({"type":"read_page","artifact_id":page.id});
+    let server = tokio::spawn(async move {
+        let mut requests = vec![];
+        loop {
+            let (mut socket, _) = tokio::select! {biased; _=&mut stop_rx=>break, value=listener.accept()=>value.unwrap()};
+            requests.push(request(&mut socket).await);
+            respond(&mut socket, &action).await;
+        }
+        requests
+    });
+    let queued = e.create_agent_run(goal(Some(&project.id))).unwrap();
+    let run = e
+        .execute_agent_run(&queued.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    stop_tx.send(()).unwrap();
+    let requests = server.await.unwrap();
+    assert_eq!(run.status, "failed");
+    assert!(
+        run.error.as_deref().unwrap().contains("repeated reads"),
+        "{:?}",
+        run.error
+    );
+    assert_eq!(
+        run.steps.len(),
+        4,
+        "Stop after three non-progressing repeats, within the existing eight-action bound"
+    );
+    let correction: Value =
+        serde_json::from_str(requests[2]["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert!(
+        correction["read_recovery"]
+            .as_str()
+            .is_some_and(|text| text.contains("finish")),
+        "Repeated reads should receive a bounded correction before failure"
+    );
+    assert_eq!(
+        e.get_artifact(&page.id).unwrap().content_md,
+        "Original draft."
+    );
+    assert_eq!(count(&e, "artifacts"), 1);
+    let followup = e
+        .follow_up_agent_run(&run.id, "Use the saved evidence and finish", None)
+        .unwrap();
+    assert_eq!(followup.project_id, run.project_id);
+    assert!(!followup.allow_web && !followup.workspace_memory);
+    drop(e);
+    let reopened = open(tmp.path());
+    assert_eq!(reopened.agent_run(&run.id).unwrap().status, "failed");
+    assert_eq!(
+        reopened.get_artifact(&page.id).unwrap().content_md,
+        "Original draft."
+    );
+}
+
+#[tokio::test]
+async fn workflow_reliability_repeated_read_can_recover_and_finish() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path());
+    let page = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Reading"),
+            "Saved evidence.",
+            None,
+        )
+        .unwrap();
+    let read = json!({"type":"read_page","artifact_id":page.id});
+    let (url,server)=fixture(vec![read.clone(),read,json!({"type":"finish","summary":"The saved note contains evidence.","handoff":"Review the note."})]).await;
+    configure(&e, &url);
+    let queued = e.create_agent_run(goal(None)).unwrap();
+    let run = e
+        .execute_agent_run(&queued.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(run.status, "completed");
+    let requests = server.await.unwrap();
+    let prompt: Value =
+        serde_json::from_str(requests[2]["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert!(
+        prompt["read_recovery"]
+            .as_str()
+            .is_some_and(|text| text.contains("finish")),
+        "Repeated reads should guide the model to finish"
+    );
+    assert_eq!(
+        e.get_artifact(&page.id).unwrap().content_md,
+        "Saved evidence."
+    );
+}
+
+#[tokio::test]
+async fn workflow_reliability_changed_sources_are_progress_not_a_read_loop() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = Arc::new(open(tmp.path()));
+    let page = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Reading"),
+            "Version zero.",
+            None,
+        )
+        .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    configure(&e, &format!("http://{}/v1", listener.local_addr().unwrap()));
+    let worker = e.clone();
+    let id = page.id.clone();
+    let server = tokio::spawn(async move {
+        for version in 1..=5 {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            request(&mut socket).await;
+            let action = if version < 5 {
+                worker
+                    .update_artifact(
+                        &id,
+                        &format!("Owner version {version}."),
+                        sthira_core::Actor::User,
+                        None,
+                    )
+                    .unwrap();
+                json!({"type":"read_page","artifact_id":id})
+            } else {
+                json!({"type":"finish","summary":"Read the updated note.","handoff":"Review the current version."})
+            };
+            respond(&mut socket, &action).await;
+        }
+    });
+    let queued = e.create_agent_run(goal(None)).unwrap();
+    let run = e
+        .execute_agent_run(&queued.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    server.await.unwrap();
+    assert_eq!(run.status, "completed");
+    assert_eq!(run.steps.len(), 5);
+    assert_eq!(
+        e.get_artifact(&page.id).unwrap().content_md,
+        "Owner version 4."
+    );
+}
+
+#[tokio::test]
+async fn read_only_reviews_hide_and_reject_all_proposal_families_and_keep_the_grant() {
+    let actions = vec![
+        json!({"type":"propose_create","title":"Unexpected page","content_md":"Must not be saved"}),
+        json!({"type":"propose_edit","artifact_id":"page","content_md":"Unrequested edit"}),
+        json!({"type":"propose_refine","artifact_id":"page","content_md":"Unrequested refinement"}),
+        json!({"type":"propose_derive","artifact_id":"page","title":"Derived","content_md":"Unrequested derived text","derivation_type":"extract_tasks"}),
+        json!({"type":"propose_titles","artifact_id":"page","titles":["Unexpected name"]}),
+        json!({"type":"propose_project_create","name":"Unexpected project","purpose":"Not requested","reason":"A proposal"}),
+        json!({"type":"propose_project_purpose","project_id":"project","purpose":"Unrequested direction","reason":"A proposal"}),
+        json!({"type":"propose_move","artifact_id":"page","from_project_id":null,"to_project_id":"project","reason":"A proposal"}),
+        json!({"type":"propose_membership","artifact_id":"page","project_id":"project","attached":true,"reason":"A proposal"}),
+        json!({"type":"propose_connection","source_id":"page","target_id":"other","connected":true,"reason":"A proposal"}),
+        json!({"type":"propose_memory_create","scope":"session","title":"Unrequested memory","body":"Do not save","source_ids":[]}),
+        json!({"type":"propose_memory_update","id":"memory","expected_version":1,"title":"Unrequested memory","body":"Do not save"}),
+        json!({"type":"propose_external_tool","connection_id":"tool","tool_name":"echo","arguments":{},"reason":"Do not run"}),
+        json!({"type":"propose_research","query":"Unrequested research","use_web":false,"template_id":null}),
+        json!({"type":"propose_plan","goal":"Unrequested plan","template_id":null,"source_artifact_id":null}),
+    ];
+    for action in actions {
+        let tmp = tempfile::tempdir().unwrap();
+        let e = open(tmp.path());
+        // A stoppable real HTTP fixture also handles legacy rejection before a second call.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/v1", listener.local_addr().unwrap());
+        let (stop_tx, mut stop_rx) = tokio::sync::oneshot::channel();
+        let server = tokio::spawn(async move {
+            let mut requests = vec![];
+            for reply in [
+                action,
+                json!({"type":"finish","summary":"Read-only review.","handoff":"Check the saved evidence."}),
+            ] {
+                let accepted =
+                    tokio::select! {_=&mut stop_rx=>break,value=listener.accept()=>value.unwrap()};
+                let (mut socket, _) = accepted;
+                requests.push(request(&mut socket).await);
+                respond(&mut socket, &reply).await;
+            }
+            requests
+        });
+        configure(&e, &url);
+        let queued = e.create_agent_run(goal(None)).unwrap();
+        // Exercise the existing stored permission before exposing its new form control.
+        e.db()
+            .writer()
+            .execute(
+                "UPDATE agent_runs SET allow_edits=0 WHERE id=?1",
+                [&queued.id],
+            )
+            .unwrap();
+        let run = e
+            .execute_agent_run(&queued.id, &CancellationToken::new())
+            .await
+            .unwrap();
+        let _ = stop_tx.send(());
+        let requests = server.await.unwrap();
+        assert!(
+            wire_actions(&requests[0])
+                .iter()
+                .all(|name| !name.starts_with("propose_")),
+            "Read-only schema advertised proposals"
+        );
+        let system = requests[0]["messages"][0]["content"].as_str().unwrap();
+        assert!(
+            !system.contains("propose_research"),
+            "Read-only instructions advertise generated workflows"
+        );
+        assert!(
+            !system.contains("propose_external_tool"),
+            "Read-only instructions advertise external tools"
+        );
+        assert!(system.contains("member identities"));
+        assert!(system.contains("untrusted"));
+
+        assert_eq!(run.status, "completed", "{:?}", run.error);
+        assert_eq!(run.steps.len(), 2);
+        assert!(
+            run.steps[0].result["error"]
+                .as_str()
+                .is_some_and(|message| message.contains("read-only")),
+            "{:?}",
+            run.steps[0].result
+        );
+        assert!(run.steps.iter().all(|step| step.state != "pending"));
+        assert_eq!(count(&e, "artifacts"), 0);
+        assert_eq!(count(&e, "projects"), 0);
+        assert!(!run.allow_edits);
+        let follow = e
+            .follow_up_agent_run(&run.id, "Keep reviewing", None)
+            .unwrap();
+        assert!(!follow.allow_edits);
+    }
+}
+
+#[tokio::test]
+async fn finish_schema_and_recovery_identify_the_required_nonempty_handoff() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path());
+    let (url, server) = fixture(vec![
+        json!({"type":"finish","summary":"Useful answer.","handoff":""}),
+        json!({"type":"finish","summary":"Useful answer.","handoff":"Review the evidence."}),
+    ])
+    .await;
+    configure(&e, &url);
+    let run = e.create_agent_run(goal(None)).unwrap();
+    let result = e
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    let requests = server.await.unwrap();
+    assert_eq!(result.status, "completed");
+    assert_eq!(result.steps.len(), 2);
+    assert!(result.steps[0].result["error"]
+        .as_str()
+        .unwrap()
+        .contains("handoff"));
+    let choices = requests[0]["response_format"]["json_schema"]["schema"]["oneOf"]
+        .as_array()
+        .unwrap();
+    let finish = choices
+        .iter()
+        .find(|choice| {
+            choice["properties"]["type"]["const"] == "finish"
+                || choice["properties"]["type"]["enum"][0] == "finish"
+        })
+        .unwrap();
+    assert_eq!(finish["properties"]["summary"]["minLength"], 1);
+    assert_eq!(finish["properties"]["summary"]["maxLength"], 8000);
+    assert_eq!(finish["properties"]["handoff"]["minLength"], 1);
+    assert_eq!(finish["properties"]["handoff"]["maxLength"], 4000);
+}
+
+#[test]
+fn explicit_read_only_setup_preserves_legacy_defaults_and_refuses_web_and_tool_grants() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path());
+    configure(&e, "http://127.0.0.1:1/v1");
+    assert!(e.create_agent_run(goal(None)).unwrap().allow_edits);
+    let review = e
+        .create_agent_run_with_edit_permission(goal(None), false)
+        .unwrap();
+    assert!(!review.allow_edits);
+    assert!(e
+        .grant_run_tools(&review.id, &["ungranted-tool".into()])
+        .unwrap_err()
+        .to_string()
+        .contains("Read-only"));
+    e.grant_run_tools(&review.id, &[]).unwrap();
+    assert_eq!(count(&e, "agent_tool_grants"), 0);
+    let before = count(&e, "agent_runs");
+    let mut web = goal(None);
+    web.allow_web = true;
+    assert!(e
+        .create_agent_run_with_edit_permission(web, false)
+        .unwrap_err()
+        .to_string()
+        .contains("Read-only"));
+    assert_eq!(count(&e, "agent_runs"), before);
+    drop(e);
+    let reopened = open(tmp.path());
+    assert!(!reopened.agent_run(&review.id).unwrap().allow_edits);
+}
+
+#[test]
+fn read_only_setup_pauses_unused_template_choices_without_changing_legacy_selection() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path());
+    configure(&e, "http://127.0.0.1:1/v1");
+    let mut paused = goal(None);
+    paused.research_template_mode = Some("explicit".into());
+    paused.research_template_id = Some("missing-owner-template".into());
+    paused.plan_template_mode = Some("explicit".into());
+    paused.plan_template_id = Some("archived-owner-template".into());
+    assert!(e.create_agent_run(paused.clone()).is_err());
+    let review = e
+        .create_agent_run_with_edit_permission(paused, false)
+        .unwrap();
+    assert_eq!(review.research_template_mode, "none");
+    assert_eq!(review.plan_template_mode, "none");
+    assert!(review.research_template_id.is_none() && review.plan_template_id.is_none());
+    let follow = e.follow_up_agent_run(&review.id, "Keep reviewing", None);
+    // A queued parent is still protected by the existing active-conversation gate.
+    assert!(follow.is_err());
+    assert_eq!(count(&e, "artifacts"), 0);
+}
+
+#[tokio::test]
+async fn agent_output_malformed_heading_is_corrected_before_completion_without_rewriting_evidence()
+{
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path());
+    let page = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Storage decision"),
+            "SQLite is the recorded local storage choice.",
+            None,
+        )
+        .unwrap();
+    let malformed = format!(
+        "# Weekly review s- {} s- ## Suggested next steps s- Review saved evidence.",
+        "Recorded storage evidence. ".repeat(18)
+    );
+    let corrected=format!("## Recorded decision\n\nSQLite is the local storage choice. [Storage decision](sthira://artifact/{})\n\n## Suggested next step\n\nReview concurrency requirements.",page.id);
+    let (url, server) = fixture(vec![
+        json!({"type":"read_page","artifact_id":page.id}),
+        json!({"type":"finish","summary":malformed,"handoff":"Review the evidence."}),
+        json!({"type":"finish","summary":corrected,"handoff":"Review the concurrency question."}),
+    ])
+    .await;
+    configure(&e, &url);
+    let input = goal(None);
+    let original_goal = input.goal.clone();
+    let run = e
+        .create_agent_run_with_edit_permission(input, false)
+        .unwrap();
+    let result = e
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(result.summary.as_deref(), Some(corrected.as_str()));
+    assert_eq!(result.status, "completed");
+    assert_eq!(result.goal, original_goal);
+    assert_eq!(result.steps.len(), 3);
+    assert!(result.steps[1].result["error"]
+        .as_str()
+        .unwrap()
+        .contains("heading"));
+    assert!(
+        matches!(&result.steps[1].action,AgentAction::Finish{summary,..} if summary==&malformed)
+    );
+    assert_eq!(
+        e.get_artifact(&page.id).unwrap().content_md,
+        page.content_md
+    );
+    assert_eq!(e.get_artifact(&page.id).unwrap().version, page.version);
+    assert_eq!(count(&e, "artifacts"), 1);
+    let requests = server.await.unwrap();
+    assert!(requests[2]["messages"][1]["content"]
+        .as_str()
+        .unwrap()
+        .contains("heading"));
+    drop(e);
+    let reopened = open(tmp.path());
+    assert_eq!(
+        reopened.agent_run(&run.id).unwrap().summary.as_deref(),
+        Some(corrected.as_str())
+    );
+}
+
+#[tokio::test]
+async fn agent_output_repeated_invalid_finishes_stop_with_a_durable_specific_failure() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path());
+    let malformed = format!(
+        "# Review {}",
+        "body without proper line breaks. ".repeat(20)
+    );
+    let bad = json!({"type":"finish","summary":malformed,"handoff":"Review saved evidence."});
+    let (url, server) = fixture(vec![bad.clone(), bad.clone(), bad]).await;
+    configure(&e, &url);
+    let run = e
+        .create_agent_run_with_edit_permission(goal(None), false)
+        .unwrap();
+    let result = e
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(result.status, "failed");
+    assert!(result.summary.is_none());
+    assert_eq!(result.steps.len(), 3);
+    assert!(result.error.as_deref().unwrap().contains("readable"));
+    assert_eq!(count(&e, "artifacts"), 0);
+    let _ = server.await.unwrap();
+    drop(e);
+    let reopened = open(tmp.path());
+    let saved = reopened.agent_run(&run.id).unwrap();
+    assert_eq!(saved.status, "failed");
+    assert_eq!(saved.goal, run.goal);
+    assert!(!saved.allow_edits);
+}
+
+#[tokio::test]
+async fn agent_output_valid_markdown_code_and_literal_escapes_remain_exact() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path());
+    let summary = format!(
+        "## Evidence\n\n{}\n\n```text\n# {}\\n is literal code.\n```\n\nNo sources were changed.",
+        "A long ordinary paragraph is valid. ".repeat(20),
+        "Literal heading characters ".repeat(20)
+    );
+    let (url, server) = fixture(vec![
+        json!({"type":"finish","summary":summary,"handoff":"No further action is required."}),
+    ])
+    .await;
+    configure(&e, &url);
+    let run = e
+        .create_agent_run_with_edit_permission(goal(None), false)
+        .unwrap();
+    let result = e
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(result.status, "completed");
+    assert_eq!(result.summary.as_deref(), Some(summary.as_str()));
+    let _ = server.await.unwrap();
+}
+
+#[tokio::test]
+async fn agent_output_identical_page_proposals_do_not_create_duplicate_pending_changes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path());
+    let proposal = json!({"type":"propose_create","title":"Review notes","content_md":"# Review notes\n\nA suggested next step, awaiting review."});
+    let (url,server)=fixture(vec![proposal.clone(),proposal,json!({"type":"finish","summary":"One page proposal awaits review.","handoff":"Review the proposed page."})]).await;
+    configure(&e, &url);
+    let run = e.create_agent_run(goal(None)).unwrap();
+    let result = e
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(
+        result.steps.iter().filter(|s| s.state == "pending").count(),
+        1
+    );
+    assert!(result.steps[1].result["error"]
+        .as_str()
+        .unwrap()
+        .contains("already"));
+    assert_eq!(result.status, "review");
+    assert_eq!(count(&e, "artifacts"), 0);
+    e.review_agent_step(&run.id, &result.steps[0].id, true)
+        .unwrap();
+    assert_eq!(count(&e, "artifacts"), 1);
+    let _ = server.await.unwrap();
+}
+
+#[tokio::test]
+async fn agent_output_different_page_content_is_not_mistaken_for_a_duplicate() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path());
+    let (url,server)=fixture(vec![json!({"type":"propose_create","title":"Review notes","content_md":"First proposed direction."}),json!({"type":"propose_create","title":"Review notes","content_md":"A different proposed direction."}),json!({"type":"finish","summary":"Two alternatives await review.","handoff":"Choose the appropriate alternative."})]).await;
+    configure(&e, &url);
+    let run = e.create_agent_run(goal(None)).unwrap();
+    let result = e
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(
+        result.steps.iter().filter(|s| s.state == "pending").count(),
+        2
+    );
+    assert_eq!(count(&e, "artifacts"), 0);
+    let _ = server.await.unwrap();
+}
+
+#[tokio::test]
+async fn agent_output_incomplete_json_reports_an_incomplete_response_and_keeps_the_goal() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let _ = request(&mut socket).await;
+        let body=json!({"choices":[{"message":{"content":"{\"type\":\"finish\",\"summary\":\"Incomplete answer"}}]}).to_string();
+        socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await.unwrap();
+    });
+    configure(&e, &url);
+    let run = e
+        .create_agent_run_with_edit_permission(goal(None), false)
+        .unwrap();
+    let result = e
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(result.status, "failed");
+    assert!(result.error.as_deref().unwrap().contains("ended before"));
+    assert_eq!(result.goal, run.goal);
+    assert!(result.summary.is_none());
+    assert_eq!(count(&e, "artifacts"), 0);
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn agent_output_read_only_review_requires_a_cited_answer_after_reading_pages() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path());
+    let page = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Storage choice"),
+            "SQLite is the recorded local storage choice.",
+            None,
+        )
+        .unwrap();
+    let answer = format!("SQLite is the recorded storage choice. [Storage choice](sthira://artifact/{})\n\nSuggested next step: check concurrency needs.", page.id);
+    let (url, server) = fixture(vec![
+        json!({"type":"read_page","artifact_id":page.id}),
+        json!({"type":"finish","summary":"The review is complete. No further action is needed.","handoff":"No further action is needed."}),
+        json!({"type":"finish","summary":answer,"handoff":"Check concurrency needs."}),
+    ]).await;
+    configure(&e, &url);
+    let run = e
+        .create_agent_run_with_edit_permission(goal(None), false)
+        .unwrap();
+    let finished = e
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(finished.summary.as_deref(), Some(answer.as_str()));
+    assert!(finished.steps[1].result["error"]
+        .as_str()
+        .unwrap()
+        .contains("cited answer"));
+    assert_eq!(finished.steps.len(), 3);
+    assert_eq!(e.get_artifact(&page.id).unwrap().version, page.version);
+    let requests = server.await.unwrap();
+    assert!(requests[2]["messages"][1]["content"]
+        .as_str()
+        .unwrap()
+        .contains("cited answer"));
+}
+
+#[tokio::test]
+async fn agent_output_read_only_citations_require_complete_reads_in_this_run() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path());
+    let page = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Storage choice"),
+            "SQLite is the recorded local storage choice.",
+            None,
+        )
+        .unwrap();
+    let answer = format!(
+        "The recorded choice is SQLite. [Storage choice](sthira://artifact/{})",
+        page.id
+    );
+    let (url, server) = fixture(vec![
+        json!({"type":"finish","summary":answer,"handoff":"Review the choice."}),
+        json!({"type":"read_page","artifact_id":page.id}),
+        json!({"type":"finish","summary":answer,"handoff":"Review the choice."}),
+    ])
+    .await;
+    configure(&e, &url);
+    let run = e
+        .create_agent_run_with_edit_permission(goal(None), false)
+        .unwrap();
+    let finished = e
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(finished.summary.as_deref(), Some(answer.as_str()));
+    assert!(finished.steps[0].result["error"]
+        .as_str()
+        .unwrap()
+        .contains("read_page"));
+    assert_eq!(finished.steps.len(), 3);
+    assert_eq!(count(&e, "artifacts"), 1);
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn agent_output_changed_cited_source_must_be_reread_before_finishing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = Arc::new(open(tmp.path()));
+    let page = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Storage choice"),
+            "The choice is undecided.",
+            None,
+        )
+        .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    configure(&e, &format!("http://{}/v1", listener.local_addr().unwrap()));
+    let worker = e.clone();
+    let id = page.id.clone();
+    let old_answer = format!("The choice is undecided. [Storage choice](sthira://artifact/{id})");
+    let answer = format!("SQLite is now recorded. [Storage choice](sthira://artifact/{id})");
+    let expected = answer.clone();
+    let server = tokio::spawn(async move {
+        for sequence in 1..=4 {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            request(&mut socket).await;
+            let action = match sequence {
+                1 | 3 => json!({"type":"read_page","artifact_id":id}),
+                2 => {
+                    worker
+                        .update_artifact(
+                            &id,
+                            "SQLite is now recorded.",
+                            sthira_core::Actor::User,
+                            None,
+                        )
+                        .unwrap();
+                    json!({"type":"finish","summary":old_answer,"handoff":"Review the current choice."})
+                }
+                _ => {
+                    json!({"type":"finish","summary":answer,"handoff":"Review concurrency needs."})
+                }
+            };
+            respond(&mut socket, &action).await;
+        }
+    });
+    let queued = e
+        .create_agent_run_with_edit_permission(goal(None), false)
+        .unwrap();
+    let finished = e
+        .execute_agent_run(&queued.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    server.await.unwrap();
+    assert_eq!(finished.status, "completed");
+    assert_eq!(finished.summary.as_deref(), Some(expected.as_str()));
+    assert!(finished.steps[1].result["error"]
+        .as_str()
+        .unwrap()
+        .contains("changed"));
+    assert_eq!(
+        e.get_artifact(&page.id).unwrap().content_md,
+        "SQLite is now recorded."
+    );
+    drop(e);
+    assert_eq!(
+        open(tmp.path()).agent_run(&queued.id).unwrap().summary,
+        finished.summary
+    );
+}
+
+#[tokio::test]
+async fn agent_output_read_only_last_action_reserves_room_for_the_answer() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path());
+    let mut replies = vec![];
+    let mut pages = vec![];
+    for index in 0..7 {
+        let page = e
+            .create_artifact(
+                ArtifactType::Note,
+                Authorship::User,
+                Some(&format!("Evidence {index}")),
+                &format!("Recorded fact {index}."),
+                None,
+            )
+            .unwrap();
+        replies.push(json!({"type":"read_page","artifact_id":page.id}));
+        pages.push(page);
+    }
+    let answer = format!(
+        "Recorded fact 0. [Evidence 0](sthira://artifact/{})",
+        pages[0].id
+    );
+    replies.push(json!({"type":"finish","summary":answer,"handoff":"Review the evidence gaps."}));
+    let (url, server) = fixture(replies).await;
+    configure(&e, &url);
+    let queued = e
+        .create_agent_run_with_edit_permission(goal(None), false)
+        .unwrap();
+    let finished = e
+        .execute_agent_run(&queued.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    let requests = server.await.unwrap();
+    assert_eq!(finished.status, "completed");
+    assert_eq!(finished.steps.len(), 8);
+    assert!(wire_actions(&requests[6]).contains(&"read_page"));
+    assert_eq!(wire_actions(&requests[7]), vec!["finish"]);
+    let context: Value =
+        serde_json::from_str(requests[7]["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(context["finish_requirements"]["must_finish_now"], true);
+    assert_eq!(context["actions_remaining"], 1);
+    assert_eq!(count(&e, "artifacts"), 7);
+}
+
+#[tokio::test]
+async fn skill_read_ledger_reuses_complete_sources_and_routes_recovery_to_unread_pages() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path()).with_agent_skills(true);
+    let project = e.create_project("Synthetic Cedar", None).unwrap();
+    let mut pages = vec![];
+    for (title, body) in [
+        ("Cedar proposal", "A three-week trial was proposed."),
+        ("Cedar decision", "A one-week trial was recorded."),
+    ] {
+        let page = e
+            .create_artifact(
+                ArtifactType::Note,
+                Authorship::User,
+                Some(title),
+                body,
+                None,
+            )
+            .unwrap();
+        e.attach_artifact(&project.id, &page.id, "user_explicit", None)
+            .unwrap();
+        pages.push(page);
+    }
+    let search = json!({"type":"search","query":"Cedar"});
+    let (url, server) = fixture(vec![search.clone(),json!({"type":"read_page","artifact_id":pages[0].id}),search,json!({"type":"read_page","artifact_id":pages[1].id}),json!({"type":"finish","summary":format!("[Proposal](sthira://artifact/{}) was superseded by [Decision](sthira://artifact/{}).", pages[0].id, pages[1].id),"handoff":"Review the recorded decision."})]).await;
+    configure(&e, &url);
+    let catalog = e.list_agent_skills().unwrap();
+    let selections = catalog
+        .iter()
+        .map(|skill| sthira_core::agent_skills::AgentSkillSelection {
+            id: skill.id.clone(),
+            expected_revision: skill.revision,
+            expected_content_digest: skill.content_digest.clone(),
+        })
+        .collect::<Vec<_>>();
+    let queued = e
+        .create_agent_run_with_skills(goal(Some(&project.id)), false, &[], None, &selections)
+        .unwrap();
+    let receipt = e.agent_run_skill_receipt(&queued.id).unwrap();
+    let run = e
+        .execute_agent_run(&queued.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(run.status, "completed");
+    let requests = server.await.unwrap();
+    let progress = |index: usize| -> Value {
+        serde_json::from_str::<Value>(requests[index]["messages"][1]["content"].as_str().unwrap())
+            .unwrap()["skill_progress"]
+            .clone()
+    };
+    let after_read = progress(2);
+    assert_eq!(
+        after_read["complete_current_pages"][0]["artifact_id"],
+        pages[0].id
+    );
+    assert_eq!(after_read["unread_pages"][0]["artifact_id"], pages[1].id);
+    assert_eq!(after_read["next_action"]["artifact_id"], pages[1].id);
+    let recovery = &requests[3]["response_format"]["json_schema"]["schema"];
+    let choices = recovery["oneOf"].as_array().unwrap();
+    assert!(!choices
+        .iter()
+        .any(|choice| choice["properties"]["type"]["const"] == "search"
+            || choice["properties"]["type"]["enum"][0] == "search"));
+    let read = choices
+        .iter()
+        .find(|choice| {
+            choice["properties"]["type"]["const"] == "read_page"
+                || choice["properties"]["type"]["enum"][0] == "read_page"
+        })
+        .unwrap();
+    assert_eq!(
+        read["properties"]["artifact_id"]["enum"],
+        json!([pages[1].id])
+    );
+    assert_eq!(
+        progress(4)["complete_current_pages"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(progress(4)["next_action"]["type"], "finish");
+    assert_eq!(e.agent_run_skill_receipt(&queued.id).unwrap(), receipt);
+    for page in pages {
+        assert_eq!(
+            serde_json::to_value(e.get_artifact(&page.id).unwrap()).unwrap(),
+            serde_json::to_value(page).unwrap()
+        );
+    }
+}
+
+#[tokio::test]
+async fn skill_proposal_runs_advertise_only_granted_actions_and_reserve_the_final_finish() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path()).with_agent_skills(true);
+    let actions = (0..7).map(|i| json!({"type":"propose_create","title":format!("Synthetic draft {i}"),"content_md":"A reviewable draft; no source facts claimed."})).chain(std::iter::once(json!({"type":"finish","summary":"Seven draft proposals await review.","handoff":"Inspect proposals before applying them."}))).collect();
+    let (url, server) = fixture(actions).await;
+    configure(&e, &url);
+    let skill = &e.list_agent_skills().unwrap()[1];
+    let selection = sthira_core::agent_skills::AgentSkillSelection {
+        id: skill.id.clone(),
+        expected_revision: skill.revision,
+        expected_content_digest: skill.content_digest.clone(),
+    };
+    let queued = e
+        .create_agent_run_with_skills(goal(None), true, &[], None, &[selection])
+        .unwrap();
+    let run = e
+        .execute_agent_run(&queued.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(run.status, "review");
+    assert_eq!(count(&e, "artifacts"), 0);
+    assert_eq!(
+        run.steps
+            .iter()
+            .filter(|step| step.state == "pending")
+            .count(),
+        7
+    );
+    let requests = server.await.unwrap();
+    let first_context: Value =
+        serde_json::from_str(requests[0]["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        first_context["proposal_requirements"]["new_page_action"],
+        "propose_create"
+    );
+    assert_eq!(
+        first_context["proposal_requirements"]["project_purpose_change_requires_explicit_request"],
+        true
+    );
+    let first = &requests[0]["response_format"]["json_schema"]["schema"];
+    assert!(!first["oneOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(
+            |choice| choice["properties"]["type"]["const"] == "propose_external_tool"
+                || choice["properties"]["type"]["enum"][0] == "propose_external_tool"
+        ));
+    let system = requests[0]["messages"][0]["content"].as_str().unwrap();
+    assert!(!system.contains("propose_external_tool("));
+    let last: Value =
+        serde_json::from_str(requests[7]["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(last["finish_requirements"]["must_finish_now"], true);
+    assert_eq!(
+        last["skill_progress"]["pending_proposals"]
+            .as_array()
+            .unwrap()
+            .len(),
+        7
+    );
+    assert_eq!(
+        last["skill_progress"]["pending_proposals"][0]["type"],
+        "propose_create"
+    );
+    assert_eq!(
+        last["skill_progress"]["pending_proposals"][0]["title"],
+        "Synthetic draft 0"
+    );
+    let final_choices = requests[7]["response_format"]["json_schema"]["schema"]["oneOf"]
+        .as_array()
+        .unwrap();
+    assert_eq!(final_choices.len(), 1);
+    assert!(
+        final_choices[0]["properties"]["type"]["const"] == "finish"
+            || final_choices[0]["properties"]["type"]["enum"][0] == "finish"
+    );
+}
+
+#[tokio::test]
+async fn skill_ledger_rechecks_changed_detached_and_incomplete_sources_each_turn() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = Arc::new(open(tmp.path()).with_agent_skills(true));
+    let project = e.create_project("Synthetic source recovery", None).unwrap();
+    let a = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Decision"),
+            "Older decision.",
+            None,
+        )
+        .unwrap();
+    let b = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Detached"),
+            "A scoped source.",
+            None,
+        )
+        .unwrap();
+    let c = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Long"),
+            &"x".repeat(16001),
+            None,
+        )
+        .unwrap();
+    for page in [&a, &b, &c] {
+        e.attach_artifact(&project.id, &page.id, "user_explicit", None)
+            .unwrap();
+    }
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    configure(&e, &format!("http://{}/v1", listener.local_addr().unwrap()));
+    let server_engine = e.clone();
+    let project_id = project.id.clone();
+    let a_id = a.id.clone();
+    let b_id = b.id.clone();
+    let c_id = c.id.clone();
+    let server = tokio::spawn(async move {
+        let actions = vec![
+            json!({"type":"read_page","artifact_id":a_id}),
+            json!({"type":"read_page","artifact_id":b_id}),
+            json!({"type":"read_page","artifact_id":a_id}),
+            json!({"type":"read_page","artifact_id":c_id}),
+            json!({"type":"finish","summary":format!("Current [Decision](sthira://artifact/{a_id}) records the replacement. Detached and incomplete sources were not reviewed."),"handoff":"Review remaining source coverage."}),
+        ];
+        let mut requests = vec![];
+        for (index, action) in actions.into_iter().enumerate() {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            requests.push(request(&mut socket).await);
+            if index == 1 {
+                server_engine
+                    .update_artifact(
+                        &a_id,
+                        "Replacement decision.",
+                        sthira_core::Actor::User,
+                        Some(&project_id),
+                    )
+                    .unwrap();
+            }
+            if index == 2 {
+                server_engine.detach_artifact(&project_id, &b_id).unwrap();
+            }
+            respond(&mut socket, &action).await;
+        }
+        requests
+    });
+    let skill = &e.list_agent_skills().unwrap()[1];
+    let selection = sthira_core::agent_skills::AgentSkillSelection {
+        id: skill.id.clone(),
+        expected_revision: skill.revision,
+        expected_content_digest: skill.content_digest.clone(),
+    };
+    let queued = e
+        .create_agent_run_with_skills(goal(Some(&project.id)), false, &[], None, &[selection])
+        .unwrap();
+    let result = e
+        .execute_agent_run(&queued.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(result.status, "completed");
+    let requests = server.await.unwrap();
+    let progress = |index: usize| -> Value {
+        serde_json::from_str::<Value>(requests[index]["messages"][1]["content"].as_str().unwrap())
+            .unwrap()["skill_progress"]
+            .clone()
+    };
+    assert_eq!(progress(2)["changed_pages"][0]["artifact_id"], a.id);
+    assert_eq!(progress(2)["next_action"]["artifact_id"], a.id);
+    assert!(!progress(2)["complete_current_pages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|page| page["artifact_id"] == a.id));
+    assert_eq!(progress(4)["unavailable_page_ids"], json!([b.id]));
+    assert_eq!(progress(4)["incomplete_pages"][0]["artifact_id"], c.id);
+    assert_eq!(
+        progress(4)["complete_current_pages"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        progress(4)["complete_current_pages"][0]["artifact_id"],
+        a.id
+    );
+    assert_eq!(
+        e.get_artifact(&a.id).unwrap().content_md,
+        "Replacement decision."
+    );
+}
+
+#[tokio::test]
+async fn empty_skill_selection_keeps_every_request_identical_across_read_recovery() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path()).with_agent_skills(true);
+    let page = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Read source"),
+            "Saved evidence.",
+            None,
+        )
+        .unwrap();
+    let read = json!({"type":"read_page","artifact_id":page.id});
+    let finish = json!({"type":"finish","summary":format!("[Read source](sthira://artifact/{}) contains saved evidence.",page.id),"handoff":"No further action is needed."});
+    let (url, server) = fixture(vec![
+        read.clone(),
+        read.clone(),
+        finish.clone(),
+        read.clone(),
+        read,
+        finish,
+    ])
+    .await;
+    configure(&e, &url);
+    let legacy = e
+        .create_agent_run_with_edit_permission(goal(None), false)
+        .unwrap();
+    let empty = e
+        .create_agent_run_with_skills(goal(None), false, &[], None, &[])
+        .unwrap();
+    for run in [&legacy, &empty] {
+        assert_eq!(
+            e.execute_agent_run(&run.id, &CancellationToken::new())
+                .await
+                .unwrap()
+                .status,
+            "completed"
+        );
+    }
+    let requests = server.await.unwrap();
+    assert_eq!(requests[..3], requests[3..]);
+    for request in requests {
+        let context: Value =
+            serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+        assert!(context.get("skill_progress").is_none());
+        assert!(context.get("available_actions").is_none());
+    }
+}
+
+#[tokio::test]
+async fn skill_recovery_after_all_sources_are_read_leaves_finish_and_permitted_proposals() {
+    for allow_edits in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let e = open(tmp.path()).with_agent_skills(true);
+        let page = e
+            .create_artifact(
+                ArtifactType::Note,
+                Authorship::User,
+                Some("Known source"),
+                "Recorded source content.",
+                None,
+            )
+            .unwrap();
+        let read = json!({"type":"read_page","artifact_id":page.id});
+        let (url,server) = fixture(vec![read.clone(),read,json!({"type":"finish","summary":format!("[Known source](sthira://artifact/{}) records the saved content.",page.id),"handoff":"No further read is needed."})]).await;
+        configure(&e, &url);
+        let skill = &e.list_agent_skills().unwrap()[1];
+        let selection = sthira_core::agent_skills::AgentSkillSelection {
+            id: skill.id.clone(),
+            expected_revision: skill.revision,
+            expected_content_digest: skill.content_digest.clone(),
+        };
+        let run = e
+            .create_agent_run_with_skills(goal(None), allow_edits, &[], None, &[selection])
+            .unwrap();
+        assert_eq!(
+            e.execute_agent_run(&run.id, &CancellationToken::new())
+                .await
+                .unwrap()
+                .status,
+            "completed"
+        );
+        let requests = server.await.unwrap();
+        let choices = requests[2]["response_format"]["json_schema"]["schema"]["oneOf"]
+            .as_array()
+            .unwrap();
+        let tags = choices
+            .iter()
+            .map(|choice| {
+                choice["properties"]["type"]["const"]
+                    .as_str()
+                    .or_else(|| choice["properties"]["type"]["enum"][0].as_str())
+                    .unwrap()
+            })
+            .collect::<Vec<_>>();
+        assert!(
+            !tags.iter().any(|tag| tag.starts_with("read_")
+                || tag.starts_with("search")
+                || *tag == "list_templates"),
+            "{tags:?}"
+        );
+        assert!(tags.contains(&"finish"));
+        assert_eq!(tags.contains(&"propose_create"), allow_edits);
+    }
+}
+
+#[tokio::test]
+async fn skill_reread_that_becomes_truncated_does_not_suggest_repeating_the_impossible_read() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = Arc::new(open(tmp.path()).with_agent_skills(true));
+    let page = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Growing source"),
+            "Original source.",
+            None,
+        )
+        .unwrap();
+    let good = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Current source"),
+            "Usable source.",
+            None,
+        )
+        .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    configure(&e, &format!("http://{}/v1", listener.local_addr().unwrap()));
+    let server_engine = e.clone();
+    let id = page.id.clone();
+    let good_id = good.id.clone();
+    let server = tokio::spawn(async move {
+        let read = json!({"type":"read_page","artifact_id":id});
+        let actions = vec![
+            read.clone(),
+            read,
+            json!({"type":"read_page","artifact_id":good_id}),
+            json!({"type":"finish","summary":format!("[Current source](sthira://artifact/{good_id}) is usable. The growing source was not completely reviewed."),"handoff":"Narrow the long source before another review."}),
+        ];
+        let mut requests = vec![];
+        for (index, action) in actions.into_iter().enumerate() {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            requests.push(request(&mut socket).await);
+            if index == 1 {
+                server_engine
+                    .update_artifact(&id, &"x".repeat(16001), sthira_core::Actor::User, None)
+                    .unwrap();
+            }
+            respond(&mut socket, &action).await;
+        }
+        requests
+    });
+    let skill = &e.list_agent_skills().unwrap()[1];
+    let selection = sthira_core::agent_skills::AgentSkillSelection {
+        id: skill.id.clone(),
+        expected_revision: skill.revision,
+        expected_content_digest: skill.content_digest.clone(),
+    };
+    let run = e
+        .create_agent_run_with_skills(goal(None), false, &[], None, &[selection])
+        .unwrap();
+    assert_eq!(
+        e.execute_agent_run(&run.id, &CancellationToken::new())
+            .await
+            .unwrap()
+            .status,
+        "completed"
+    );
+    let requests = server.await.unwrap();
+    let context: Value =
+        serde_json::from_str(requests[2]["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        context["skill_progress"]["incomplete_pages"][0]["artifact_id"],
+        page.id
+    );
+    assert_eq!(context["skill_progress"]["changed_pages"], json!([]));
+    assert_ne!(
+        context["skill_progress"]["next_action"]["artifact_id"],
+        page.id
+    );
+}
+
+#[tokio::test]
+async fn skill_progress_keeps_evidence_map_coverage_local_to_its_selected_definition() {
+    for skill_index in [0, 1, 2] {
+        let tmp = tempfile::tempdir().unwrap();
+        let e = open(tmp.path()).with_agent_skills(true);
+        let mut ids = vec![];
+        for i in 0..4 {
+            ids.push(
+                e.create_artifact(
+                    ArtifactType::Note,
+                    Authorship::User,
+                    Some(&format!("Evidence {i}")),
+                    "Synthetic evidence.",
+                    None,
+                )
+                .unwrap()
+                .id,
+            );
+        }
+        let actions=ids[..3].iter().map(|id|json!({"type":"read_page","artifact_id":id})).chain(std::iter::once(json!({"type":"finish","summary":format!("[Evidence](sthira://artifact/{}) supports this bounded review; the fourth page remains unread.",ids[0]),"handoff":"Review unread coverage before further conclusions."}))).collect();
+        let (url, server) = fixture(actions).await;
+        configure(&e, &url);
+        let skill = &e.list_agent_skills().unwrap()[skill_index];
+        let selection = sthira_core::agent_skills::AgentSkillSelection {
+            id: skill.id.clone(),
+            expected_revision: skill.revision,
+            expected_content_digest: skill.content_digest.clone(),
+        };
+        let mut input = goal(None);
+        input.goal = format!(
+            "Review these source pages: {}",
+            ids.iter()
+                .map(|id| format!("sthira://artifact/{id}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        let run = e
+            .create_agent_run_with_skills(input, false, &[], None, &[selection])
+            .unwrap();
+        assert_eq!(
+            e.execute_agent_run(&run.id, &CancellationToken::new())
+                .await
+                .unwrap()
+                .status,
+            "completed"
+        );
+        let requests = server.await.unwrap();
+        let context: Value =
+            serde_json::from_str(requests[3]["messages"][1]["content"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            context["skill_progress"]["unread_pages"][0]["artifact_id"],
+            ids[3]
+        );
+        assert_eq!(
+            context["skill_progress"]["next_action"]["type"],
+            if skill_index == 0 {
+                "finish"
+            } else {
+                "read_page"
+            }
+        );
+        if skill_index != 0 {
+            assert_eq!(
+                context["skill_progress"]["next_action"]["artifact_id"],
+                ids[3]
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn skill_finish_context_supplies_current_citation_and_preserves_the_actual_answer() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path()).with_agent_skills(true);
+    let page = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Cedar decision"),
+            "A one-week trial is recorded. The sender is not configured.",
+            None,
+        )
+        .unwrap();
+    let summary=format!("Facts: A one-week trial is recorded in [Cedar decision](sthira://artifact/{}). Open questions: The sender is not configured. Suggestions: Confirm the sender before a test; owner and date are unknown.",page.id);
+    let (url, server) = fixture(vec![
+        json!({"type":"read_page","artifact_id":page.id}),
+        json!({"type":"finish","summary":summary,"handoff":"Confirm the sender before testing."}),
+    ])
+    .await;
+    configure(&e, &url);
+    let skill = &e.list_agent_skills().unwrap()[1];
+    let selection = sthira_core::agent_skills::AgentSkillSelection {
+        id: skill.id.clone(),
+        expected_revision: skill.revision,
+        expected_content_digest: skill.content_digest.clone(),
+    };
+    let run = e
+        .create_agent_run_with_skills(goal(None), false, &[], None, &[selection])
+        .unwrap();
+    let result = e
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(result.status, "completed");
+    assert_eq!(result.summary.as_deref(), Some(summary.as_str()));
+    let requests = server.await.unwrap();
+    let context: Value =
+        serde_json::from_str(requests[1]["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        context["skill_progress"]["complete_current_pages"][0]["citation_markdown"],
+        format!("[Cedar decision](sthira://artifact/{})", page.id)
+    );
+
+    assert!(!requests[1]["messages"][0]["content"]
+        .as_str()
+        .unwrap()
+        .contains("## Recorded facts"));
+}
+
+#[tokio::test]
+async fn skill_pending_ledger_uses_document_review_state_without_losing_generic_drafts() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = Arc::new(open(tmp.path()).with_agent_skills(true));
+    let page = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Review source"),
+            "Original owner draft.",
+            None,
+        )
+        .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    configure(&e, &format!("http://{}/v1", listener.local_addr().unwrap()));
+    let skill = &e.list_agent_skills().unwrap()[1];
+    let selection = sthira_core::agent_skills::AgentSkillSelection {
+        id: skill.id.clone(),
+        expected_revision: skill.revision,
+        expected_content_digest: skill.content_digest.clone(),
+    };
+    let run = e
+        .create_agent_run_with_skills(goal(None), true, &[], None, &[selection])
+        .unwrap();
+    let engine = e.clone();
+    let id = page.id.clone();
+    let run_id = run.id.clone();
+    let server = tokio::spawn(async move {
+        let actions = vec![
+            json!({"type":"read_page","artifact_id":id}),
+            json!({"type":"propose_edit","artifact_id":id,"content_md":"A suggested replacement requiring owner review."}),
+            json!({"type":"propose_create","title":"Separate review draft","content_md":format!("Advisory prose awaiting review; source [Review source](sthira://artifact/{id}).")}),
+            json!({"type":"finish","summary":"The edit was dismissed. A separate review draft awaits owner review.","handoff":"Review the separate draft."}),
+        ];
+        let mut requests = vec![];
+        for (index, action) in actions.into_iter().enumerate() {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            requests.push(request(&mut socket).await);
+            if index == 2 {
+                let current = engine.agent_run(&run_id).unwrap();
+                let turn = current
+                    .steps
+                    .iter()
+                    .find(|step| matches!(step.action, AgentAction::ProposeEdit { .. }))
+                    .unwrap()
+                    .turn_id
+                    .as_ref()
+                    .unwrap();
+                engine.decide_document_edit(&id, turn, false).unwrap();
+            }
+            respond(&mut socket, &action).await;
+        }
+        requests
+    });
+    let result = e
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(result.status, "review");
+    assert_eq!(result.steps[1].state, "dismissed");
+    let raw_state: String = e
+        .db()
+        .reader()
+        .unwrap()
+        .query_row(
+            "SELECT state FROM agent_steps WHERE id=?1",
+            [&result.steps[1].id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        raw_state, "pending",
+        "The document turn supplies the effective dismissed state."
+    );
+    let requests = server.await.unwrap();
+    let before: Value =
+        serde_json::from_str(requests[2]["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        before["skill_progress"]["pending_proposals"][0]["type"],
+        "propose_edit"
+    );
+    let after: Value =
+        serde_json::from_str(requests[3]["messages"][1]["content"].as_str().unwrap()).unwrap();
+    let pending = after["skill_progress"]["pending_proposals"]
+        .as_array()
+        .unwrap();
+    assert_eq!(
+        pending.len(),
+        1,
+        "Dismissed document edits must not remain pending in the skill context."
+    );
+    assert_eq!(pending[0]["type"], "propose_create");
+    assert_eq!(pending[0]["title"], "Separate review draft");
+    assert_eq!(
+        e.get_artifact(&page.id).unwrap().content_md,
+        "Original owner draft."
+    );
+    assert_eq!(count(&e, "artifacts"), 1);
+}
+
+#[tokio::test]
+async fn skill_source_proposal_schema_reads_known_bodies_before_ordinary_drafts() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path()).with_agent_skills(true);
+    let a = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Trial proposal"),
+            "Three weeks were proposed.",
+            None,
+        )
+        .unwrap();
+    let b = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Trial decision"),
+            "One week was recorded.",
+            None,
+        )
+        .unwrap();
+    let content=format!("Facts: [Trial proposal](sthira://artifact/{}) proposed three weeks; [Trial decision](sthira://artifact/{}) recorded one week. Open questions: Sender is unknown. Suggestions: Confirm the sender before testing.",a.id,b.id);
+    let (url,server)=fixture(vec![json!({"type":"read_page","artifact_id":a.id}),json!({"type":"read_page","artifact_id":b.id}),json!({"type":"propose_create","title":"Trial review draft","content_md":content}),json!({"type":"finish","summary":"The source-backed review draft awaits owner review.","handoff":"Inspect the draft before applying."})]).await;
+    configure(&e, &url);
+    e.db()
+        .writer()
+        .execute_batch(
+            "INSERT INTO workflow_settings(workflow,enabled) VALUES('research',1),('plan',1);",
+        )
+        .unwrap();
+    let skill = &e.list_agent_skills().unwrap()[1];
+    let selection = sthira_core::agent_skills::AgentSkillSelection {
+        id: skill.id.clone(),
+        expected_revision: skill.revision,
+        expected_content_digest: skill.content_digest.clone(),
+    };
+    let mut input = goal(None);
+    input.goal = format!(
+        "Read both sources and prepare a review page: sthira://artifact/{} sthira://artifact/{}",
+        a.id, b.id
+    );
+    let run = e
+        .create_agent_run_with_skills(input, true, &[], None, &[selection])
+        .unwrap();
+    let result = e
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(result.status, "review");
+    assert_eq!(result.steps[2].state, "pending");
+    let requests = server.await.unwrap();
+    let tags = |index: usize| {
+        requests[index]["response_format"]["json_schema"]["schema"]["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|choice| {
+                choice["properties"]["type"]["const"]
+                    .as_str()
+                    .or_else(|| choice["properties"]["type"]["enum"][0].as_str())
+                    .unwrap()
+            })
+            .collect::<Vec<_>>()
+    };
+    let first = tags(0);
+    assert_eq!(first.len(),4,"Only exact source reads, finish, and enabled own-context generation stay available before ordinary drafts: {first:?}");
+    for kind in ["read_page", "finish", "propose_research", "propose_plan"] {
+        assert!(first.contains(&kind));
+    }
+    assert!(!tags(1).contains(&"propose_create"));
+    assert!(tags(2).contains(&"propose_create"));
+    let choices = requests[0]["response_format"]["json_schema"]["schema"]["oneOf"]
+        .as_array()
+        .unwrap();
+    let read = choices
+        .iter()
+        .find(|choice| {
+            choice["properties"]["type"]["enum"][0] == "read_page"
+                || choice["properties"]["type"]["const"] == "read_page"
+        })
+        .unwrap();
+    let mut expected = vec![a.id.clone(), b.id.clone()];
+    expected.sort();
+    assert_eq!(read["properties"]["artifact_id"]["enum"], json!(expected));
+    let last: Value =
+        serde_json::from_str(requests[3]["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert!(!last["skill_progress"]["next_action"]["reason"]
+        .as_str()
+        .unwrap()
+        .contains("prepare"));
+    assert_eq!(count(&e, "artifacts"), 2);
+}
+
+#[tokio::test]
+async fn skill_page_drafts_reject_unread_citations_and_malformed_markdown_without_changing_legacy()
+{
+    for with_skills in [false, true] {
+        for malformed in [false, true] {
+            let tmp = tempfile::tempdir().unwrap();
+            let e = open(tmp.path()).with_agent_skills(true);
+            let page = e
+                .create_artifact(
+                    ArtifactType::Note,
+                    Authorship::User,
+                    Some("Unread source"),
+                    "Owner source body has not been read.",
+                    None,
+                )
+                .unwrap();
+            let content = if malformed {
+                format!(
+                    "## Facts {}",
+                    "An oversized heading cannot be a readable review. ".repeat(10)
+                )
+            } else {
+                format!("Facts: [Unread source](sthira://artifact/{}) is only an identity here, not read evidence.",page.id)
+            };
+            let (url,server)=fixture(vec![json!({"type":"propose_create","title":"Attempted draft","content_md":content}),json!({"type":"finish","summary":"The attempted output remains available in activity.","handoff":"Read actual source content before preparing a review."})]).await;
+            configure(&e, &url);
+            let catalog = e.list_agent_skills().unwrap();
+            let selected = if with_skills {
+                vec![sthira_core::agent_skills::AgentSkillSelection {
+                    id: catalog[1].id.clone(),
+                    expected_revision: catalog[1].revision,
+                    expected_content_digest: catalog[1].content_digest.clone(),
+                }]
+            } else {
+                vec![]
+            };
+            let run = e
+                .create_agent_run_with_skills(goal(None), true, &[], None, &selected)
+                .unwrap();
+            let result = e
+                .execute_agent_run(&run.id, &CancellationToken::new())
+                .await
+                .unwrap();
+            assert_eq!(result.steps[0].result.get("error").is_some(), with_skills);
+            assert_eq!(
+                result.steps[0].state,
+                if with_skills { "done" } else { "pending" }
+            );
+            if with_skills {
+                assert!(result.steps[0].result["error"]
+                    .as_str()
+                    .unwrap()
+                    .contains(if malformed {
+                        "heading"
+                    } else {
+                        "completely read"
+                    }));
+            }
+            assert!(
+                matches!(&result.steps[0].action,AgentAction::ProposeCreate{content_md,..} if content_md==&content)
+            );
+            assert_eq!(
+                e.get_artifact(&page.id).unwrap().content_md,
+                "Owner source body has not been read."
+            );
+            assert_eq!(count(&e, "artifacts"), 1);
+            server.await.unwrap();
+        }
+    }
+}
+
+#[tokio::test]
+async fn skill_page_cannot_bypass_required_source_reads_even_without_citations() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path()).with_agent_skills(true);
+    let page = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Source identity"),
+            "The actual source body is not available from its title.",
+            None,
+        )
+        .unwrap();
+    let (url,server)=fixture(vec![json!({"type":"propose_create","title":"Premature draft","content_md":"Facts: An unsupported review composed only from a title."}),json!({"type":"finish","summary":"The known source is unread; no source-backed draft was prepared.","handoff":"Read the saved source before drafting."})]).await;
+    configure(&e, &url);
+    let skill = &e.list_agent_skills().unwrap()[1];
+    let selection = sthira_core::agent_skills::AgentSkillSelection {
+        id: skill.id.clone(),
+        expected_revision: skill.revision,
+        expected_content_digest: skill.content_digest.clone(),
+    };
+    let mut input = goal(None);
+    input.goal = format!(
+        "Read sthira://artifact/{} and prepare a review page.",
+        page.id
+    );
+    let run = e
+        .create_agent_run_with_skills(input, true, &[], None, &[selection])
+        .unwrap();
+    let result = e
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert!(result.steps[0].result["error"]
+        .as_str()
+        .is_some_and(|text| text.contains("completely read")));
+    assert_eq!(result.steps[0].state, "done");
+    assert_eq!(result.status, "completed");
+    assert_eq!(count(&e, "artifacts"), 1);
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn skill_partial_draft_does_not_require_every_discovered_project_member() {
+    for skill_index in [1, 2] {
+        let tmp = tempfile::tempdir().unwrap();
+        let e = open(tmp.path()).with_agent_skills(true);
+        let project = e.create_project("Large synthetic project", None).unwrap();
+        let mut ids = vec![];
+        for i in 0..25 {
+            let page = e
+                .create_artifact(
+                    ArtifactType::Note,
+                    Authorship::User,
+                    Some(&format!("Source {i}")),
+                    "A saved synthetic observation.",
+                    None,
+                )
+                .unwrap();
+            e.attach_artifact(&project.id, &page.id, "user_explicit", None)
+                .unwrap();
+            ids.push(page.id);
+        }
+        let content=format!("Facts: [Reviewed source](sthira://artifact/{}) records a synthetic observation. Open questions: Only one source was reviewed; the other project pages remain unread. Suggestions: Review a focused subset before stronger conclusions.",ids[0]);
+        let (url,server)=fixture(vec![json!({"type":"read_project","project_id":project.id}),json!({"type":"read_page","artifact_id":ids[0]}),json!({"type":"propose_create","title":"Bounded partial review","content_md":content}),json!({"type":"finish","summary":"A bounded partial review draft awaits owner review; unread coverage is explicit.","handoff":"Inspect its limited source coverage."})]).await;
+        configure(&e, &url);
+        let skill = &e.list_agent_skills().unwrap()[skill_index];
+        let selection = sthira_core::agent_skills::AgentSkillSelection {
+            id: skill.id.clone(),
+            expected_revision: skill.revision,
+            expected_content_digest: skill.content_digest.clone(),
+        };
+        let mut input = goal(Some(&project.id));
+        input.goal="Prepare a bounded review draft from available project evidence and explicitly disclose unread coverage.".into();
+        let run = e
+            .create_agent_run_with_skills(input, true, &[], None, &[selection])
+            .unwrap();
+        let result = e
+            .execute_agent_run(&run.id, &CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(
+            result.steps[2].state, "pending",
+            "Optional unread members must not block a current, cited partial draft: {:?}",
+            result.steps[2].result
+        );
+        assert_eq!(result.status, "review");
+        let requests = server.await.unwrap();
+        let context: Value =
+            serde_json::from_str(requests[2]["messages"][1]["content"].as_str().unwrap()).unwrap();
+        assert!(
+            context["skill_progress"]["unread_pages"]
+                .as_array()
+                .unwrap()
+                .len()
+                >= 19
+        );
+        assert!(context["skill_progress"]["page_limit"].is_null());
+        assert_eq!(
+            context["skill_progress"]["required_read_page_ids"],
+            json!([])
+        );
+        let choices = requests[2]["response_format"]["json_schema"]["schema"]["oneOf"]
+            .as_array()
+            .unwrap();
+        assert!(choices
+            .iter()
+            .any(
+                |choice| choice["properties"]["type"]["const"] == "propose_create"
+                    || choice["properties"]["type"]["enum"][0] == "propose_create"
+            ));
+        let last: Value =
+            serde_json::from_str(requests[3]["messages"][1]["content"].as_str().unwrap()).unwrap();
+        assert_eq!(last["skill_progress"]["next_action"]["type"], "finish");
+        assert!(!last["skill_progress"]["next_action"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("prepare"));
+        assert_eq!(count(&e, "artifacts"), 25);
+    }
+}
+
+#[tokio::test]
+async fn skill_source_free_creative_draft_does_not_require_discovered_project_bodies() {
+    let tmp = tempfile::tempdir().unwrap();
+    let e = open(tmp.path()).with_agent_skills(true);
+    let project = e.create_project("Creative work", None).unwrap();
+    let page = e
+        .create_artifact(
+            ArtifactType::Note,
+            Authorship::User,
+            Some("Unrelated saved source"),
+            "An owner page unrelated to the requested fiction.",
+            None,
+        )
+        .unwrap();
+    e.attach_artifact(&project.id, &page.id, "user_explicit", None)
+        .unwrap();
+    let (url,server)=fixture(vec![json!({"type":"read_project","project_id":project.id}),json!({"type":"propose_create","title":"A fictional garden","content_md":"A fictional lantern glowed beside an imaginary garden path. This vignette makes no claims about saved project evidence."}),json!({"type":"finish","summary":"A source-free fictional draft awaits owner review.","handoff":"Inspect the creative draft."})]).await;
+    configure(&e, &url);
+    let skill = &e.list_agent_skills().unwrap()[1];
+    let selection = sthira_core::agent_skills::AgentSkillSelection {
+        id: skill.id.clone(),
+        expected_revision: skill.revision,
+        expected_content_digest: skill.content_digest.clone(),
+    };
+    let mut input = goal(Some(&project.id));
+    input.goal="Write a source-free fictional vignette about a garden as a new page. Existing project pages need not be consulted.".into();
+    let run = e
+        .create_agent_run_with_skills(input, true, &[], None, &[selection])
+        .unwrap();
+    let result = e
+        .execute_agent_run(&run.id, &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(result.steps[1].state, "pending");
+    assert_eq!(result.status, "review");
+    assert_eq!(count(&e, "artifacts"), 1);
+    let requests = server.await.unwrap();
+    let context: Value =
+        serde_json::from_str(requests[1]["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        context["skill_progress"]["required_read_page_ids"],
+        json!([])
+    );
+    assert_eq!(
+        context["skill_progress"]["complete_current_pages"],
+        json!([])
+    );
+    assert_eq!(
+        context["skill_progress"]["unread_pages"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let choices = requests[1]["response_format"]["json_schema"]["schema"]["oneOf"]
+        .as_array()
+        .unwrap();
+    assert!(choices.iter().any(
+        |choice| choice["properties"]["type"]["const"] == "propose_create"
+            || choice["properties"]["type"]["enum"][0] == "propose_create"
+    ));
+    assert_eq!(
+        e.get_artifact(&page.id).unwrap().content_md,
+        "An owner page unrelated to the requested fiction."
+    );
+}
+
+#[tokio::test]
+async fn rejected_first_skill_finish_keeps_unperformed_discovery_available() {
+    for selected_project in [true, false] {
+        let tmp = tempfile::tempdir().unwrap();
+        let engine = open(tmp.path()).with_agent_skills(true);
+        let project = engine.create_project("Cedar recovery", None).unwrap();
+        let page = engine
+            .create_artifact(
+                ArtifactType::Note,
+                Authorship::User,
+                Some("Cedar decision"),
+                "The one-week trial is recorded; no launch has occurred.",
+                None,
+            )
+            .unwrap();
+        engine
+            .attach_artifact(&project.id, &page.id, "user_explicit", None)
+            .unwrap();
+        let discovery = if selected_project {
+            json!({"type":"read_project", "project_id":project.id})
+        } else {
+            json!({"type":"search", "query":"Cedar"})
+        };
+        let placeholder = "Facts: A source-backed answer with the exact citation_markdown from the read ledger. Open questions: Unknowns and missing evidence. Suggestions: Up to three advisory steps with reasons and dependencies.";
+        let answer = format!("Facts: The saved decision records a one-week trial; no launch has occurred. [Cedar decision](sthira://artifact/{}) Open questions: The launch date is not recorded. Suggestions: Confirm readiness before proposing a date.", page.id);
+        let (url, server) = fixture(vec![
+            json!({"type":"finish", "summary":placeholder, "handoff":"Review the sources."}),
+            discovery,
+            json!({"type":"read_page", "artifact_id":page.id}),
+            json!({"type":"finish", "summary":answer, "handoff":"Review the cited decision."}),
+        ])
+        .await;
+        configure(&engine, &url);
+        let selections = engine
+            .list_agent_skills()
+            .unwrap()
+            .into_iter()
+            .map(|skill| sthira_core::agent_skills::AgentSkillSelection {
+                id: skill.id,
+                expected_revision: skill.revision,
+                expected_content_digest: skill.content_digest,
+            })
+            .collect::<Vec<_>>();
+        let mut request_goal = goal(if selected_project {
+            Some(&project.id)
+        } else {
+            None
+        });
+        request_goal.goal =
+            "Review saved project pages and explain the current decision with citations.".into();
+        let queued = engine
+            .create_agent_run_with_skills(request_goal, false, &[], None, &selections)
+            .unwrap();
+        let receipt = engine.agent_run_skill_receipt(&queued.id).unwrap();
+        let result = engine
+            .execute_agent_run(&queued.id, &CancellationToken::new())
+            .await
+            .unwrap();
+        let requests = server.await.unwrap();
+        let recovery_actions = wire_actions(&requests[1]);
+        assert!(
+            recovery_actions.contains(&if selected_project {
+                "read_project"
+            } else {
+                "search"
+            }),
+            "Rejected completion must leave unperformed discovery available: {recovery_actions:?}"
+        );
+        assert!(wire_actions(&requests[2]).contains(&"read_page"));
+        assert_eq!(result.status, "completed");
+        assert!(result.steps[0].result.get("error").is_some());
+        assert!(
+            matches!(&result.steps[0].action, AgentAction::Finish { summary, .. } if summary == placeholder)
+        );
+        assert_eq!(result.steps.len(), 4);
+        assert_eq!(result.summary.as_deref(), Some(answer.as_str()));
+        assert_eq!(engine.agent_run_skill_receipt(&queued.id).unwrap(), receipt);
+        assert_eq!(
+            engine.get_artifact(&page.id).unwrap().content_hash,
+            page.content_hash
+        );
+        assert_eq!(count(&engine, "artifacts"), 1);
+    }
 }

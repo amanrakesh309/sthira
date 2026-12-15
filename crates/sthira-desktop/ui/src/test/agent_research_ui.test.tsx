@@ -46,7 +46,7 @@ it('defaults web research off and sends the chosen template modes and explicit t
     goal: 'Research a tradition', project_id: null, workspace_memory: false, model_id: 'm',
     allow_web: false, research_template_mode: 'explicit', research_template_id: 'research-four-lenses',
     plan_template_mode: 'none', plan_template_id: null,
-  }, []));
+  }, [],true));
 });
 
 it('blocks allowing web research when no search provider is configured', async () => {
@@ -323,4 +323,32 @@ it('only intercepts internal citation fragments in Research review', () => {
   expect(screen.getByRole('link', { name: 'Jump' })).toHaveAttribute('href', '#research-source-1');
   rerender(<DocumentEditReview researchCitations current="Before" proposed="[Source 1](#research-source-1)" summary="Research" stale={false} pending={false} busy={false} error={null} onClose={noop} onApply={noop} onDismiss={noop} />);
   expect(screen.getByRole('link', { name: 'Source 1' })).toHaveClass('research-citation-link');
+});
+
+it.each(['failed','interrupted','cancelled'])('retains a generated draft with truthful review availability after %s', async status => {
+  const step: api.AgentStep = {id:'recovery-step',sequence:1,action:{type:'propose_research',query:'tradition',use_web:true},state:'pending',artifact_id:null,turn_id:null,change_set_id:null,basis_content_md:null,result:{packet:{operation:'research',title:'Retained research',content_md:'# Retained research\n\nOriginal generated draft.',destination:{kind:'new_page',project_id:'project-a'},documents:[]}}};
+  const run = {...saved,status,summary:null,handoff:null,error:'Finish did not complete.',steps:[step]};
+  vi.mocked(api.listAgentRuns).mockResolvedValue([run]);vi.mocked(api.getAgentRun).mockResolvedValue(run);
+  render(<AgentView onOpenArtifact={vi.fn()} />);
+  await userEvent.click(await screen.findByRole('button',{name:/Research a tradition/}));
+  const review = await screen.findByRole('button',{name:'Review proposal'});
+  if(status==='cancelled') expect(review).toBeDisabled();
+  else {
+    expect(review).toBeEnabled();
+    expect(screen.getByText(/generated draft is available for review/i)).toBeInTheDocument();
+    await userEvent.click(review);
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Original generated draft.');
+  }
+  expect(screen.queryByRole('region',{name:'Agent result'})).not.toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('Finish did not complete.');
+});
+
+it('keeps a rejected generated draft readable in error activity without offering Apply', async () => {
+  const run:api.AgentRun={...saved,status:'failed',summary:null,handoff:null,error:'Research cited a source number outside the supplied source packet.',steps:[{id:'rejected-step',sequence:1,action:{type:'propose_research',query:'tradition',use_web:false},state:'done',artifact_id:null,turn_id:null,change_set_id:null,basis_content_md:null,result:{error:'Research cited a source number outside the supplied source packet.',retained_generation:true,title:'Retained invalid research',content_md:'A retained generated sentence with an invalid citation. [Source 99]',validation:'rejected'}}]};
+  vi.mocked(api.listAgentRuns).mockResolvedValue([run]);vi.mocked(api.getAgentRun).mockResolvedValue(run);
+  render(<AgentView onOpenArtifact={vi.fn()} />);await userEvent.click(await screen.findByRole('button',{name:/Research a tradition/}));
+  await userEvent.click(await screen.findByRole('button',{name:'Research proposal'}));
+  expect(await screen.findByText(/A retained generated sentence with an invalid citation/,{selector:"p"})).toBeVisible();
+  expect(screen.getByText('Tool error')).toBeVisible();expect(screen.queryByRole('button',{name:'Review proposal'})).not.toBeInTheDocument();
+  expect(screen.queryByRole('region',{name:'Agent result'})).not.toBeInTheDocument();expect(api.reviewAgentStep).not.toHaveBeenCalled();
 });

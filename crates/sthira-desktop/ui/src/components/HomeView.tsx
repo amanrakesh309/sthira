@@ -1,3 +1,4 @@
+import { GlobalSearchButton } from './GlobalSearchButton';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -20,20 +21,22 @@ import {
   type HomeBlockView,
   type HomeLayoutView,
 } from '../api/homeLayout';
-import { UniversalInputBar } from './UniversalInputBar';
+import { UniversalInputBar, type HomeComposerWorkflow, type HomeComposerContext } from './UniversalInputBar';
 import { Button } from './ui';
 import { isPublicBeta, spatialCanvasEnabled } from '../releaseProfile';
 import { useCreatedHighlight } from '../utils/motion';
 import type {
   HomeStateView,
-  OperationalMode,
   RecentItemView,
   WebResearchResult,
   WebSearchMode,
   WorkspaceIndexTab,
 } from '../types/sthira';
 
+export type HomeComposerDraft = { text: string; mode: HomeComposerWorkflow; context?: HomeComposerContext };
+
 interface HomeViewProps {
+  composerDraftRef?: React.MutableRefObject<HomeComposerDraft>;
   homeState: HomeStateView;
   onOpenProject: (projectId: string) => void;
   onOpenArtifact: (artifactId: string, projectId?: string | null) => void;
@@ -55,6 +58,7 @@ interface HomeViewProps {
     projectId?: string | null,
     templateId?: string | null,
     modelId?: string | null,
+    scopeProjectId?: string | null,
   ) => Promise<WebResearchResult | null>;
   onStartPlan?: (
     goal: string,
@@ -65,12 +69,15 @@ interface HomeViewProps {
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
+  composerDraftRef,
+  registerBeforeLeave,
   homeState,
   onOpenProject,
   onOpenArtifact,
   onOpenCanvas,
   onRefresh,
   onOpenSettings,
+  onOpenSearch,
   onOpenFlow,
   onNavigateWorkspaceIndex,
   onStartResearch,
@@ -88,10 +95,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [layoutLoading, setLayoutLoading] = useState(true);
   const [layoutError, setLayoutError] = useState('');
   const epoch = useRef(0);
-  const captureDraftRef = useRef<{ text: string; mode: OperationalMode }>({
-    text: '',
-    mode: 'capture',
-  });
+  const localDraftRef = useRef<HomeComposerDraft>({ text: '', mode: 'capture' });
+  const captureDraftRef = composerDraftRef ?? localDraftRef;
   const didMountHomeState = useRef(false);
   const prevHomeStateRef = useRef(homeState);
   const [recentAddedBlockId] = useCreatedHighlight();
@@ -177,9 +182,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
     };
   }, [isNewMenuOpen]);
 
-  const onCaptureDraftChange = useCallback((text: string, mode: OperationalMode) => {
-    captureDraftRef.current = { text, mode };
-  }, []);
+  const onCaptureDraftChange = useCallback((text: string, mode: HomeComposerWorkflow, expectedPreviousText?: string, context?: HomeComposerContext) => {
+    // A save may finish after Home unmounts and a newer draft has been entered.
+    if (expectedPreviousText !== undefined &&
+        (captureDraftRef.current.text !== expectedPreviousText || captureDraftRef.current.mode !== mode ||
+         (context && JSON.stringify(captureDraftRef.current.context) !== JSON.stringify(context)))) return;
+    captureDraftRef.current = { text, mode, context };
+  }, [captureDraftRef]);
 
   const activeProjects = homeState.projects.slice(0, 3);
   const seen = new Set<string>();
@@ -213,6 +222,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const renderBuiltInCapture = () => (
     <section aria-label="Universal input" data-guide-target="capture">
       <UniversalInputBar
+        registerBeforeLeave={registerBeforeLeave}
         onProjectSelect={onOpenProject}
         onOpenArtifact={onOpenArtifact}
         onRefresh={onRefresh}
@@ -222,6 +232,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         onStartPlan={onStartPlan}
         initialInputVal={captureDraftRef.current.text}
         initialMode={captureDraftRef.current.mode}
+        initialContext={captureDraftRef.current.context}
         onDraftChange={onCaptureDraftChange}
       />
     </section>
@@ -530,6 +541,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <header className="home-toolbar" aria-label="Home actions">
         <span className="home-location">Workspace / Home</span>
         <div className="home-toolbar-actions">
+          {onOpenSearch && <GlobalSearchButton onOpen={onOpenSearch} />}
           <Button
             type="button"
             data-testid="home-model-chip"

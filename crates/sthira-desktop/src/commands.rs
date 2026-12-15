@@ -1447,6 +1447,8 @@ pub fn handle_clear_vault_data(engine: &Engine) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM migration_imports;", [])
             .map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM plan_tasks;", [])
+            .map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM agent_runs;", [])
             .map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM external_connections;", [])
@@ -1485,6 +1487,8 @@ pub fn handle_clear_vault_data(engine: &Engine) -> Result<(), String> {
         tx.execute("DELETE FROM scheduled_topics;", [])
             .map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM object_instances;", [])
+            .map_err(|e| e.to_string())?;
+        tx.execute_batch("DELETE FROM retrieval_cache; DELETE FROM retrieval_index_state;")
             .map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM chunks;", [])
             .map_err(|e| e.to_string())?;
@@ -1583,7 +1587,12 @@ pub fn handle_search_all(engine: &Engine, query: String) -> Result<Vec<SearchRes
             .collect());
     }
     let reader = engine.db().reader().map_err(|e| e.to_string())?;
-    let pattern = format!("%{}%", query.trim());
+    let literal = query
+        .trim()
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    let pattern = format!("%{literal}%");
     let mut results = Vec::new();
 
     if query.trim().is_empty() {
@@ -1595,7 +1604,7 @@ pub fn handle_search_all(engine: &Engine, query: String) -> Result<Vec<SearchRes
         .prepare(
             "SELECT p.id, p.name, pp.purpose FROM projects p
          LEFT JOIN project_purposes pp ON p.id = pp.project_id AND pp.superseded_at IS NULL
-         WHERE p.deleted_at IS NULL AND p.status = 'active' AND (p.name LIKE ?1 OR pp.purpose LIKE ?1) LIMIT 10;",
+         WHERE p.deleted_at IS NULL AND p.status = 'active' AND (p.name LIKE ?1 ESCAPE '\\' OR pp.purpose LIKE ?1 ESCAPE '\\') LIMIT 10;",
         )
         .map_err(|e| e.to_string())?;
 
@@ -1618,7 +1627,7 @@ pub fn handle_search_all(engine: &Engine, query: String) -> Result<Vec<SearchRes
     // Search artifacts
     let mut art_stmt = reader
         .prepare(
-            "SELECT a.id, a.title, SUBSTR(a.content_md, 1, 120),
+            "SELECT a.id, a.title, SUBSTR(a.content_md, MAX(1, instr(lower(a.content_md), lower(?2)) - 60), 220),
                     CASE WHEN (
                         SELECT COUNT(*) FROM project_artifacts pa
                         JOIN projects p ON p.id = pa.project_id
@@ -1632,12 +1641,12 @@ pub fn handle_search_all(engine: &Engine, query: String) -> Result<Vec<SearchRes
                     )
                     ELSE NULL END
          FROM artifacts a
-         WHERE a.deleted_at IS NULL AND (a.title LIKE ?1 OR a.content_md LIKE ?1) LIMIT 15;",
+         WHERE a.deleted_at IS NULL AND (a.title LIKE ?1 ESCAPE '\\' OR a.content_md LIKE ?1 ESCAPE '\\') LIMIT 15;",
         )
         .map_err(|e| e.to_string())?;
 
     let arts = art_stmt
-        .query_map(params![pattern], |r| {
+        .query_map(params![pattern, query.trim()], |r| {
             Ok(SearchResultItem {
                 id: r.get(0)?,
                 title: r
@@ -2471,6 +2480,12 @@ pub fn handle_instantiate_object_from_template(
     title: String,
     project_id: Option<String>,
 ) -> Result<String, String> {
+    let valid_project_id = resolve_active_project_id(engine, project_id.clone());
+    if project_id.is_some() && valid_project_id.is_none() {
+        return Err(
+            "Project is unavailable. Choose a destination before creating this page.".into(),
+        );
+    }
     let reader = engine.db().reader().map_err(|e| e.to_string())?;
 
     let obj_type = sthira_core::db::objects_repo::get_object_type(&reader, &type_id)
@@ -2481,8 +2496,13 @@ pub fn handle_instantiate_object_from_template(
     let explicit_template = if requested.is_empty() || requested == "blank" {
         None
     } else {
-        sthira_core::db::objects_repo::get_object_template(&reader, requested)
+        let template = sthira_core::db::objects_repo::get_object_template(&reader, requested)
             .map_err(|e| e.to_string())?
+            .ok_or_else(|| "Template is unavailable. Choose another template.".to_string())?;
+        if template.object_type_id != type_id {
+            return Err("This template belongs to a different page type.".into());
+        }
+        Some(template)
     };
     drop(reader);
 
@@ -2527,7 +2547,6 @@ pub fn handle_instantiate_object_from_template(
         )
         .map_err(|e| e.to_string())?;
 
-    let valid_project_id = resolve_active_project_id(engine, project_id);
     if let Some(ref pid) = valid_project_id {
         engine
             .attach_artifact(pid, &art.id, "user_explicit", None)
@@ -3800,6 +3819,31 @@ pub fn cmd_get_search_providers(
     handle_get_search_providers(&state.engine)
 }
 
+pub fn handle_add_search_provider_preset(
+    engine: &Engine,
+    preset_id: String,
+) -> Result<SearchProviderSettings, String> {
+    let mut writer = engine.db().writer();
+    let tx = writer
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+    let entry = sthira_core::db::search_repo::add_search_provider_preset(
+        &tx,
+        &preset_id,
+        engine.clock().now_ms(),
+    )
+    .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(SearchProviderSettings::from(entry))
+}
+#[tauri::command]
+pub fn cmd_add_search_provider_preset(
+    preset_id: String,
+    state: State<'_, AppState>,
+) -> Result<SearchProviderSettings, String> {
+    handle_add_search_provider_preset(&state.engine, preset_id)
+}
+
 pub fn handle_save_search_provider(
     engine: &Engine,
     entry: sthira_core::search::SearchProviderEntry,
@@ -4146,6 +4190,14 @@ pub fn cmd_save_generated_artifact(
     )
 }
 
+#[derive(Default)]
+pub struct ResearchIntoPageOptions {
+    pub web_search_mode: Option<String>,
+    pub template_id: Option<String>,
+    pub model_id: Option<String>,
+    pub scope_project_id: Option<String>,
+}
+
 pub async fn handle_run_research_into_page(
     engine: &Engine,
     artifact_id: String,
@@ -4155,9 +4207,68 @@ pub async fn handle_run_research_into_page(
     model_id: Option<String>,
     on_progress: tauri::ipc::Channel<sthira_core::engines::research_engine::ResearchStage>,
 ) -> Result<sthira_core::engines::research_engine::WebResearchResult, String> {
+    handle_run_research_into_page_scoped(
+        engine,
+        artifact_id,
+        query,
+        ResearchIntoPageOptions {
+            web_search_mode,
+            template_id,
+            model_id,
+            scope_project_id: None,
+        },
+        on_progress,
+    )
+    .await
+}
+
+pub async fn handle_run_research_into_page_scoped(
+    engine: &Engine,
+    artifact_id: String,
+    query: String,
+    options: ResearchIntoPageOptions,
+    on_progress: tauri::ipc::Channel<sthira_core::engines::research_engine::ResearchStage>,
+) -> Result<sthira_core::engines::research_engine::WebResearchResult, String> {
+    handle_run_research_into_page_scoped_with_policy(
+        engine,
+        artifact_id,
+        query,
+        options,
+        on_progress,
+        sthira_core::llm::lifecycle::RequestPolicy::standard(),
+    )
+    .await
+}
+
+/// Explicit caller budget for an isolated or otherwise deliberately longer run.
+/// The ordinary desktop command always supplies the standard policy.
+pub async fn handle_run_research_into_page_scoped_with_policy(
+    engine: &Engine,
+    artifact_id: String,
+    query: String,
+    options: ResearchIntoPageOptions,
+    on_progress: tauri::ipc::Channel<sthira_core::engines::research_engine::ResearchStage>,
+    policy: sthira_core::llm::lifecycle::RequestPolicy,
+) -> Result<sthira_core::engines::research_engine::WebResearchResult, String> {
+    if policy.generation_budget.is_zero()
+        || policy.workflow_deadline.is_zero()
+        || policy.generation_budget > std::time::Duration::from_secs(900)
+        || policy.workflow_deadline > std::time::Duration::from_secs(900)
+    {
+        return Err(
+            "The explicit Research budget must be between one second and fifteen minutes.".into(),
+        );
+    }
+    let ResearchIntoPageOptions {
+        web_search_mode,
+        template_id,
+        model_id,
+        scope_project_id,
+    } = options;
     let model_id = crate::workflow_settings::workflow_model(engine, "research", model_id)?;
     use sthira_core::engines::research_engine::{
-        execute_research_with_options, ResearchRunOptions, WebSearchMode,
+        execute_research_with_options, validate_research_sources, ResearchRunOptions,
+        ResearchStage, WebSearchMode,
     };
 
     let template_choice =
@@ -4168,13 +4279,24 @@ pub async fn handle_run_research_into_page(
         .map(|template| template.snapshot());
     let resolved = {
         let reader = engine.db().reader().map_err(|e| e.to_string())?;
-        sthira_core::llm::resolve_model_provider(
+        sthira_core::llm::dispatcher::resolve_model_provider_with_policy(
             &reader,
             model_id.as_deref(),
             engine.model(),
+            policy,
             engine.credentials(),
         )
         .map_err(|e| e.to_string())?
+    };
+    let provider_name = {
+        let reader = engine.db().reader().map_err(|e| e.to_string())?;
+        reader
+            .query_row(
+                "SELECT display_name FROM providers WHERE id=?1",
+                [&resolved.provider_id],
+                |row| row.get::<_, String>(0),
+            )
+            .unwrap_or_else(|_| resolved.provider_id.clone())
     };
     let run_engine = engine.with_model(resolved.provider);
     let capability = {
@@ -4184,8 +4306,8 @@ pub async fn handle_run_research_into_page(
             .map(|(model, _, _)| model.web_search_capability)
             .unwrap_or(sthira_core::llm::WebSearchCapability::EngineAugmentedOnly)
     };
-    // Verify the target page exists and is active before doing any expensive work.
-    engine
+    // Capture the target before awaiting the model so a later owner edit wins.
+    let target_basis = engine
         .get_artifact(&artifact_id)
         .map_err(|e| e.to_string())?;
 
@@ -4194,7 +4316,9 @@ pub async fn handle_run_research_into_page(
         .map(WebSearchMode::from_str_lossy)
         .unwrap_or(WebSearchMode::Auto);
 
-    let active_provider = {
+    let active_provider = if mode == WebSearchMode::LocalVaultOnly {
+        None
+    } else {
         let reader = engine.db().reader().map_err(|e| e.to_string())?;
         sthira_core::db::search_repo::get_default_search_provider(&reader)
             .ok()
@@ -4221,81 +4345,133 @@ pub async fn handle_run_research_into_page(
         let _ = on_progress.send(stage);
     };
 
-    let research_budget =
-        Some(sthira_core::llm::lifecycle::RequestPolicy::standard().workflow_deadline);
-    let result = execute_research_with_options(
-        &run_engine,
-        query.trim(),
-        ResearchRunOptions {
-            mode,
-            search_provider: provider_ref,
-            provider_label: &provider_label,
-            limit_docs: 4,
-            capability: Some(capability),
-            template_id: None,
-            template_snapshot: template_snapshot.as_ref(),
-            exclude_artifact_id: Some(artifact_id.as_str()),
-            scope_project_id: None,
-            on_stage: Some(&progress),
-            cancellation: None,
-            budget: research_budget,
-        },
+    let research_deadline = policy.workflow_deadline;
+    let research_budget = Some(research_deadline);
+    // Planning, search, fetch and extraction consume this same overall limit.
+    // Keep persistence outside the timeout so an actual commit is reported truthfully.
+    let mut result = tokio::time::timeout(
+        research_deadline,
+        execute_research_with_options(
+            &run_engine,
+            query.trim(),
+            ResearchRunOptions {
+                mode,
+                search_provider: provider_ref,
+                provider_label: &provider_label,
+                limit_docs: 4,
+                capability: Some(capability),
+                template_id: None,
+                template_snapshot: template_snapshot.as_ref(),
+                exclude_artifact_id: Some(artifact_id.as_str()),
+                scope_project_id: scope_project_id.as_deref(),
+                on_stage: Some(&progress),
+                cancellation: None,
+                budget: research_budget,
+            },
+        ),
     )
     .await
+    .map_err(|_| {
+        sthira_core::llm::lifecycle::RequestErrorKind::WorkflowDeadline {
+            limit: research_deadline,
+        }
+        .user_message(
+            "The Research workflow",
+            "Your saved draft and existing receipts",
+        )
+    })?
     .map_err(|e| e.to_string())?;
 
-    handle_save_generated_artifact(
-        engine,
-        artifact_id.clone(),
-        result.synthesized_markdown.clone(),
-        result.title.clone(),
-        None,
-    )?;
-    let provider_name = {
-        let reader = engine.db().reader().map_err(|e| e.to_string())?;
-        reader
-            .query_row(
-                "SELECT display_name FROM providers WHERE id=?1",
-                [&resolved.provider_id],
-                |row| row.get::<_, String>(0),
-            )
-            .unwrap_or_else(|_| resolved.provider_id.clone())
-    };
+    validate_research_sources(&result).map_err(|error| error.to_string())?;
+    if result.synthesized_markdown.trim().is_empty() {
+        return Err("The model returned an empty document; the saved draft was kept.".into());
+    }
+    // Retain the exact intended document in both the save and the durable receipt.
+    if result.synthesized_markdown.starts_with("# ") {
+        result.synthesized_markdown = format!(
+            "# {}{}",
+            result.title,
+            result
+                .synthesized_markdown
+                .find('\n')
+                .map(|at| &result.synthesized_markdown[at..])
+                .unwrap_or("")
+        );
+    }
+    result.synthesized_markdown =
+        sthira_core::vault::normalize_content(&result.synthesized_markdown);
     let generation_key = format!("research:{}:{}", artifact_id, uuid::Uuid::new_v4());
-    let record = sthira_core::db::templates_repo::GenerationRecord {
-        workflow: "research",
-        artifact_id: Some(artifact_id.as_str()),
-        snapshot: result.template_snapshot.as_ref(),
-        template_mode: &template_choice.mode,
+    let receipt = sthira_core::conversation::ResearchGenerationReceipt {
         generation_key: &generation_key,
+        artifact_id: &artifact_id,
+        basis_content_md: &target_basis.content_md,
+        basis_version: target_basis.version,
+        basis_content_hash: &target_basis.content_hash,
+        result: &result,
+        model_id: &resolved.model_id,
         model_name: &resolved.display_name,
+        provider_id: &resolved.provider_id,
         provider_name: &provider_name,
-        status: "completed",
+        template_mode: &template_choice.mode,
     };
-    if let Err(error) = engine.record_generation_run(&record) {
-        eprintln!("[handle_run_research_into_page] Saved research but could not record template history: {error}");
+    let outcome = engine
+        .save_research_generation_if_current(
+            &artifact_id,
+            SaveArtifactRequest {
+                content_md: &result.synthesized_markdown,
+                title: Some(&result.title),
+                actor: Actor::Ai,
+                context_project_id: None,
+                authorship: Some(Authorship::AiGenerated),
+                is_unfinished_draft: Some(false),
+            },
+            target_basis.version,
+            &target_basis.content_hash,
+            &receipt,
+        )
+        .map_err(|error| error.to_string())?;
+    match outcome {
+        Some(outcome) => {
+            if let Some(error) = outcome.mirror_sync_error {
+                eprintln!("[handle_run_research_into_page] Saved research but could not sync its vault mirror: {error}");
+            }
+        }
+        None => {
+            let stage = ResearchStage {
+                stage: "target_changed".into(),
+                message: "The page or a Research source changed during generation. Your saved draft was kept; the generated result and receipt are available in the document conversation for review.".into(),
+            };
+            progress(stage.clone());
+            result.stages.push(stage);
+        }
     }
 
     Ok(result)
 }
 
 #[tauri::command]
+// Keep existing IPC fields compatible; the engine adapter groups them into options.
+#[allow(clippy::too_many_arguments)]
 pub async fn cmd_run_research_into_page(
     artifact_id: String,
     query: String,
     web_search_mode: Option<String>,
     template_id: Option<String>,
     model_id: Option<String>,
+    scope_project_id: Option<String>,
     on_progress: tauri::ipc::Channel<sthira_core::engines::research_engine::ResearchStage>,
     state: State<'_, AppState>,
 ) -> Result<sthira_core::engines::research_engine::WebResearchResult, String> {
-    handle_run_research_into_page(
+    handle_run_research_into_page_scoped(
         &state.engine,
         artifact_id,
         query,
-        web_search_mode,
-        template_id,
-        model_id,
+        ResearchIntoPageOptions {
+            web_search_mode,
+            template_id,
+            model_id,
+            scope_project_id,
+        },
         on_progress,
     )
     .await
@@ -4339,16 +4515,7 @@ pub async fn handle_stream_adaptive_run(
 
 /// Dispatch-time identity for a directly streamed generation. The snapshot is captured
 /// before streaming and must be saved with the completed document, never re-resolved.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GenerationReceipt {
-    pub generation_key: String,
-    pub workflow: String,
-    pub template_mode: String,
-    pub template: Option<sthira_core::SynthesisTemplateSnapshot>,
-    pub model_id: String,
-    pub model_name: String,
-    pub provider_name: String,
-}
+pub use sthira_core::plan_tasks::PlanGeneration as GenerationReceipt;
 
 /// Prepare a directly streamed generation exactly once: model resolution, template
 /// decision, prompt, and the dispatch-time receipt used later at save time.

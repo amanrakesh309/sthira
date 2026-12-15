@@ -433,9 +433,7 @@ pub fn count_objects_by_type(conn: &Connection) -> Result<HashMap<String, usize>
 pub fn seed_default_object_types_if_empty(conn: &Connection, now_ms: i64) -> Result<(), CoreError> {
     let count: i64 = conn.query_row("SELECT COUNT(*) FROM object_types;", [], |r| r.get(0))?;
     if count > 0 {
-        // Phase 16: Templates are keyed by deterministic ids and upserted, so this is
-        // safe (and desirable) to run on every startup — it back-fills templates for
-        // workspaces created before the template system existed.
+        // Backfill missing built-ins without rewriting saved owner templates.
         seed_default_object_templates(conn, now_ms)?;
         return Ok(());
     }
@@ -593,8 +591,7 @@ pub fn seed_default_object_types_if_empty(conn: &Connection, now_ms: i64) -> Res
 
 /// Phase 16: Seeds one canonical named template per built-in system type.
 ///
-/// Idempotent: templates are upserted by a deterministic id (`<type>-default`), so
-/// re-running this never duplicates rows.
+/// Insert-only by stable identity: preserve owner edits, defaults and explicit deletions.
 pub fn seed_default_object_templates(conn: &Connection, now_ms: i64) -> Result<(), CoreError> {
     let presets: [(&str, &str, &str, &str, serde_json::Value); 4] = [
         (
@@ -638,7 +635,22 @@ pub fn seed_default_object_templates(conn: &Connection, now_ms: i64) -> Result<(
             body_template_md: body.to_string(),
             created_at: now_ms,
         };
-        save_object_template(conn, &template)?;
+        let exists: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM object_templates WHERE id = ?1)
+             OR EXISTS(SELECT 1 FROM vault_meta WHERE key = 'deleted-object-template:' || ?1);",
+            params![template.id],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            let has_templates: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM object_templates WHERE object_type_id = ?1);",
+                params![type_id],
+                |row| row.get(0),
+            )?;
+            let mut template = template;
+            template.is_default = !has_templates;
+            save_object_template(conn, &template)?;
+        }
     }
 
     Ok(())

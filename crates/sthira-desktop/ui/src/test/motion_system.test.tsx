@@ -610,6 +610,15 @@ describe('Shared motion primitives and interactions', () => {
     await emitAgentTasksChanged();
     expect(screen.queryByTestId('agent-completion-notice')).not.toBeInTheDocument();
   });
+  it('names a Plan completion without calling it an agent goal',async()=>{
+    vi.useFakeTimers();storedTasks=[{...makeTask('plan','running'),kind:'plan',document_id:'draft'}];
+    render(<AgentTasksProvider><AgentCompletionNotice onOpenRun={vi.fn()}/></AgentTasksProvider>);
+    await act(async()=>{await Promise.resolve();});
+    storedTasks=[{...makeTask('plan','completed',2),kind:'plan',document_id:'draft'}];await emitAgentTasksChanged();
+    expect(screen.getByTestId('agent-completion-notice')).toHaveTextContent('Plan finished');
+    expect(screen.getByTestId('agent-completion-notice')).not.toHaveTextContent('Agent finished');
+  });
+
   it('coalesces simultaneous completions and preserves a focused notice when later work finishes', async () => {
     vi.useFakeTimers();
     storedTasks=[makeTask('a','running'),makeTask('b','running'),makeTask('c','running')];

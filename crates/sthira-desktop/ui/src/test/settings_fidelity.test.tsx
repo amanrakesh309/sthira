@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ModelSettingsModal } from '../components/ModelSettingsModal';
 import { App } from '../App';
@@ -91,7 +91,7 @@ describe('Model & Workspace Settings Visual Fidelity and Functionality', () => {
     });
   });
 
-  it('renders modal with editorial Fraunces heading, Sthira brand badge, and amber rule', async () => {
+  it('renders the Settings title, Sthira identity and an accessible close action', async () => {
     render(
       <ThemeProvider>
         <ModelSettingsModal isOpen={true} onClose={vi.fn()} onVaultMutated={vi.fn()} />
@@ -101,7 +101,7 @@ describe('Model & Workspace Settings Visual Fidelity and Functionality', () => {
     // Brand badge
     expect(screen.getByText('Sthira')).toBeInTheDocument();
 
-    // Fraunces serif heading
+    // The dialog has its own title, separate from the selected section heading.
     const heading = screen.getByRole('heading', { level: 2, name: /Settings/i });
     expect(heading).toBeInTheDocument();
     expect(heading).toHaveClass('settings-title');
@@ -124,11 +124,39 @@ describe('Model & Workspace Settings Visual Fidelity and Functionality', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
     expect(screen.getByRole('heading', { name: 'Appearance' })).toBeInTheDocument();
     expect(screen.getByTestId('theme-option-system')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Web Search' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     expect(screen.getByRole('heading', { name: 'Web Search Providers' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'AI & Models' }));
     expect(await screen.findByText('Ollama (Local)')).toBeInTheDocument();
     expect(screen.getAllByText('Not checked')).toHaveLength(2);
+  });
+
+  it('names category groups and the selected content for keyboard and screen-reader navigation', async () => {
+    const user = userEvent.setup();
+    render(<ThemeProvider><ModelSettingsModal isOpen onClose={vi.fn()} onVaultMutated={vi.fn()} /></ThemeProvider>);
+    await screen.findByText('Llama 3 8B');
+    const navigation = screen.getByRole('navigation', { name: 'Settings categories' });
+    const personal = within(navigation).getByRole('group', { name: 'Personal' });
+    expect(within(personal).getByRole('button', { name: 'Home layout' })).toBeInTheDocument();
+    const intelligence = within(navigation).getByRole('group', { name: 'AI & workflows' });
+    expect(within(intelligence).getByRole('button', { name: 'AI & Models' })).toHaveAttribute('aria-current', 'page');
+    expect(within(navigation).getByRole('group', { name: 'App & data' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'AI & Models' })).toBeInTheDocument();
+
+    await user.click(within(intelligence).getByRole('button', { name: 'AI & Models' }));
+    await user.tab({ shift: true });
+    await user.tab({ shift: true });
+    expect(within(personal).getByRole('button', { name: 'Appearance' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(within(personal).getByRole('button', { name: 'Appearance' })).toHaveAttribute('aria-current', 'page');
+    expect(within(screen.getByRole('region', { name: 'Appearance' })).getByRole('heading', { name: 'Appearance' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'AI & Models' })).not.toBeInTheDocument();
+
+    await user.tab({ shift: true });
+    expect(within(personal).getByRole('button', { name: 'Account & devices' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(within(personal).getByRole('button', { name: 'Account & devices' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('heading', { name: 'Account & devices' })).toBeInTheDocument();
   });
 
   it('keeps model details on demand and supports setting the workspace default', async () => {
@@ -245,7 +273,7 @@ describe('Model & Workspace Settings Visual Fidelity and Functionality', () => {
 
   it('keeps navigation available across sections and contains destructive actions', () => {
     render(<ThemeProvider><ModelSettingsModal isOpen onClose={vi.fn()} onVaultMutated={vi.fn()} /></ThemeProvider>);
-    for (const name of ['Workflows', 'Templates', 'Web Search', 'Appearance', 'Account & devices', 'Help & updates', 'Workspace & Data', 'AI & Models']) {
+    for (const name of ['Workflows', 'Templates', 'Search', 'Appearance', 'Account & devices', 'Help & updates', 'Workspace & Data', 'AI & Models']) {
       fireEvent.click(screen.getByRole('button', { name }));
       expect(screen.getByRole('navigation', { name: 'Settings categories' }).querySelectorAll('button')).toHaveLength(11);
     }

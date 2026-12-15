@@ -1,5 +1,6 @@
+import { openAgentTasks } from '../api/workspaceAgent';
 import { PageMediaTools, type PageMediaToolsHandle } from './PageMediaTools';
-import { isPublicBeta } from '../releaseProfile';
+import { floatingDictationEnabled, isPublicBeta } from '../releaseProfile';
 import { applyDocumentTitle } from '../api/naming';
 import { TitleSuggestionsPanel, type TitleBasis } from './TitleSuggestionsPanel';
 import { DocumentChatPanel } from './DocumentChatPanel';
@@ -13,7 +14,6 @@ import {
   History,
   Check,
   Quote,
-  Search,
   Loader2,
   CheckSquare,
   Info,
@@ -111,10 +111,12 @@ interface FocusViewProps {
   sessionNamespace?: string;
   projectId?: string | null;
   artifactId?: string;
+  sourceReopenRequest?: number;
   onBack: () => void;
   backLabel?: string;
   onOpenStandaloneNotes?: () => void;
   onOpenCanvas: (canvasId?: string) => void;
+  /** Compatibility for existing callers; global search lives in the main toolbar. */
   onOpenSearch?: () => void;
   onContentUpdate?: (content: string) => void;
   onSave?: (savedArtifact: Artifact) => void;
@@ -135,10 +137,10 @@ export const FocusView: React.FC<FocusViewProps> = ({
   registerBeforeLeave, onDocumentLoaded, onCloseUnavailable, initialScrollTop = 0, onScrollPosition, onOpenInNewTab, sessionNamespace,
   projectId,
   artifactId,
+  sourceReopenRequest = 0,
   onBack,
   backLabel = 'Home',
   onOpenStandaloneNotes,
-  onOpenSearch,
   onContentUpdate,
   onSave,
   onTitleUpdate,
@@ -149,6 +151,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
   onDismissDocumentRun,
 }) => {
   const pageMediaActive = useRef(false);
+  const [dictationTarget, setDictationTarget] = useState<HTMLDivElement | null>(null);
   const pageMediaRef = useRef<PageMediaToolsHandle>(null);
   const mediaReviewChanged = useCallback((active: boolean) => { pageMediaActive.current=active; }, []);
   const [context, setContext] = useState<ArtifactContext | null>(null);
@@ -274,6 +277,8 @@ export const FocusView: React.FC<FocusViewProps> = ({
   const [chatReload, setChatReload] = useState(0);
   const [chatArtifactId, setChatArtifactId] = useState<string | null>(null);
   const [conversation, setConversation] = useState<Conversation | null>(null);
+  const [conversationReadVersion, setConversationReadVersion] = useState(0);
+  const conversationReadRef = useRef(0);
   const [showChat, setShowChat] = useState(() => { if(isPublicBeta())return false; try { return localStorage.getItem('sthira-document-chat-open') === 'true'; } catch { return false; } });
   const chatButtonRef = useRef<HTMLButtonElement>(null);
   const setChatOpen = (open: boolean) => {
@@ -295,12 +300,16 @@ export const FocusView: React.FC<FocusViewProps> = ({
       setChatApplyingState(false);
     }
     if (isPublicBeta() || !artifactId) return;
+    setConversationReadVersion(++conversationReadRef.current);
     const mode = documentRun?.artifactId === artifactId ? documentRun.kind : 'document';
-    getDocumentConversation(artifactId, mode, mode ? documentRun?.query : undefined).then(value => {
+    const request = documentRun?.artifactId === artifactId && documentRun.recoveredResearch
+      ? getDocumentConversation(artifactId)
+      : getDocumentConversation(artifactId, mode, mode ? documentRun?.query : undefined);
+    request.then(value => {
       if (active) { setConversation(value); setChatArtifactId(artifactId); if (value && showChat) { setShowConnections(false); setShowMargin(false); } }
     }).catch(() => { if (active) setChatLoadError('Couldn’t load this conversation. Try again.'); });
     return () => { active = false; };
-  }, [artifactId, documentRun?.kind, documentRun?.artifactId, chatReload]);
+  }, [artifactId, documentRun?.kind, documentRun?.artifactId, documentRun?.refreshToken, chatReload]);
   const openReference = (entity: EntityRef) => {
     setShowConnections(true); setShowMargin(false); setShowChat(false);
     setRequestedPreview({ entity, sequence: Date.now() });
@@ -889,6 +898,41 @@ export const FocusView: React.FC<FocusViewProps> = ({
     }
   };
 
+  // Explicit source reopening is a read, not an unconditional editor reset.
+  // Keep selection/undo for unchanged revisions and ignore late replies after
+  // typing, navigation, vault reset or an intervening saved mutation.
+  useEffect(() => {
+    if (!sourceReopenRequest || !artifactId || !isInitialLoadedRef.current) return;
+    let cancelled = false;
+    const request = loadRequestRef.current;
+    const lifecycle = lifecycleGenRef.current;
+    const basisContent = currentContentRef.current;
+    const basisTitle = currentTitleRef.current;
+    const current = () => !cancelled && isMountedRef.current && !vaultResetRef.current &&
+      lifecycleGenRef.current === lifecycle && request === loadRequestRef.current &&
+      currentArtIdRef.current === artifactId;
+    if (hasUnsavedChanges() || isMutationInFlight() || pageMediaActive.current) return;
+    getArtifactContext(artifactId).then(ctx => {
+      if (!current()) return;
+      if (currentContentRef.current !== basisContent || currentTitleRef.current !== basisTitle ||
+          hasUnsavedChanges() || isMutationInFlight() || pageMediaActive.current) {
+        setActionError('Your page changed while checking its saved source. Your newer edits are still here. Save before reopening the source.');
+        return;
+      }
+      const known = latestArtifactRef.current;
+      if (ctx.artifact.id !== artifactId || (known && ctx.artifact.version < known.version)) return;
+      if (known && ctx.artifact.version === known.version &&
+          ctx.artifact.content_hash === known.content_hash &&
+          ctx.artifact.content_md === known.content_md && ctx.artifact.title === known.title) return;
+      installDocument(ctx);
+    }).catch(() => {
+      if (current()) setActionError('Couldn’t refresh this source. Your current page is still open. Try opening it again.');
+    });
+    return () => { cancelled = true; };
+    // Reopen is an explicit event; ordinary editor renders must not issue reads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourceReopenRequest, artifactId]);
+
   const handleSave = useCallback(async () => {
     if (!isInitialLoadedRef.current || isSavingConflictRef.current || !isMountedRef.current || vaultResetRef.current) return false;
     const artId = context?.artifact?.id || artifactId || '';
@@ -1035,7 +1079,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
   // Phase 19/20: when a run finishes writing into this page, reload the body so the
   // grounded document replaces the draft placeholder.
   useEffect(() => {
-    if (!documentRun || documentRun.refreshToken === 0) return;
+    if (!documentRun || documentRun.refreshToken === 0 || documentRun.recoveredResearch) return;
     if (artifactId && documentRun.artifactId !== artifactId) return;
     loadProjectData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1687,7 +1731,6 @@ export const FocusView: React.FC<FocusViewProps> = ({
             disabled={isLoadingDocument || !!loadError} onClick={() => { titleInputRef.current?.focus(); titleInputRef.current?.select(); }}>{title || 'Untitled Note'}</button>
         </nav>
         <div className="focus-header-actions">
-          {onOpenSearch && <button type="button" onClick={onOpenSearch} className="focus-search-action focus-icon-button" aria-label="Search workspace" title="Search workspace"><Search size={16} /></button>}
           {!isPublicBeta() && explicitRouteProjectId && <button type="button" className="focus-header-action" aria-label="Resume" data-guide-target="resume-action" aria-expanded={showResume} disabled={isLoadingDocument||!!loadError} onClick={async()=>{const target=explicitRouteProjectId;if(isDirty&&!(await handleSave()))return;if(target===currentProjectIdRef.current)setShowResume(value=>!value);}}><Sparkles size={16}/><span>Resume</span></button>}
           <button type="button" className="focus-header-action" onClick={() => setIsHistoryOpen(true)} disabled={!history} aria-label="History" title={history ? 'Project history' : 'History is available for project documents'}><History size={16} /><span>History</span></button>
           {!isPublicBeta() && artifactId && <button type="button" disabled={!conversation && !chatLoadError} ref={chatButtonRef} className="focus-header-action" aria-label="Conversation" aria-expanded={showChat} aria-controls="document-chat" onClick={() => { if (chatLoadError) setChatReload(value => value + 1); else setChatOpen(!showChat); }}><MessageSquare size={16} /><span>Chat</span></button>}
@@ -1701,7 +1744,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
 
       {/* Main Full-Height Workspace Body */}
       <div className="focus-workspace-body">
-        <div className="focus-document-column">
+        <div className="focus-document-column" ref={setDictationTarget}>
           {/* Generous Full-Height Document Canvas */}
           <div className="focus-document-scroll" data-testid="document-scroll-region" ref={scrollRef} onScroll={event => onScrollPosition?.(event.currentTarget.scrollTop)}>
             <div className="focus-editor-contours" aria-hidden="true" />
@@ -1830,7 +1873,8 @@ export const FocusView: React.FC<FocusViewProps> = ({
                         <Globe className="w-3 h-3" />
                       )}
                       {documentRun.kind === 'plan'
-                        ? 'Planning'
+                        ? documentRun.status === 'running' ? 'Planning' : documentRun.status === 'done' ? 'Plan ready' : 'Plan needs attention'
+                        : documentRun.recoveredResearch ? 'Research draft recovered'
                         : documentRun.status === 'error' ? 'Research failed'
                         : documentRun.mode === 'local_vault_only' ||
                           documentRun.message.includes('Web search returned no results') ||
@@ -1842,7 +1886,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                       <span className="text-[10px] opacity-70 animate-pulse">live</span>
                     )}
                   </div>
-                  <p className={`mt-0.5 ${documentRun.status === 'error' ? 'whitespace-normal break-words' : 'truncate'}`} title={documentRun.message} data-testid="document-run-message">
+                  <p className={`mt-0.5 ${documentRun.status === 'error' || documentRun.recoveredResearch ? 'whitespace-normal break-words' : 'truncate'}`} title={documentRun.message} data-testid="document-run-message">
                     {documentRun.message}
                   </p>
                   <p className="mt-0.5 text-[10px] opacity-70 truncate">
@@ -1850,7 +1894,9 @@ export const FocusView: React.FC<FocusViewProps> = ({
                   </p>
                 </div>
 
-                {documentRun.status !== 'running' && onDismissDocumentRun && (
+                {documentRun.recoveredResearch && <button type="button" className="focus-brief-source" onClick={() => { setChatOpen(true); setChatReload(value => value + 1); }}>Open recovered research</button>}
+                {documentRun.kind === 'plan' && <button type="button" className="focus-brief-source" onClick={openAgentTasks}>Task controls</button>}
+                {documentRun.kind !== 'plan' && documentRun.status !== 'running' && onDismissDocumentRun && (
                   <button
                     type="button"
                     data-testid="btn-dismiss-document-run"
@@ -1898,11 +1944,11 @@ export const FocusView: React.FC<FocusViewProps> = ({
                 >
                   <span className="text-xs">🔗</span>
                   <span className="font-semibold text-sthira-text">Derived from:</span>
-                  <span className="underline decoration-stone-300 dark:decoration-stone-600 underline-offset-2 group-hover:decoration-stone-500">
+                  <span className="underline decoration-sthira-border-strong underline-offset-2 group-hover:decoration-sthira-text-muted">
                     {context.derived_from_title || 'Parent Note'}
                   </span>
                   {context.artifact.derivation_type && (
-                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-stone-200/80 dark:bg-stone-800 text-stone-600 dark:text-stone-300 font-mono">
+                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-sthira-surface-muted text-sthira-text-muted font-mono">
                       {context.artifact.derivation_type}
                     </span>
                   )}
@@ -1947,6 +1993,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                   <span>Structure</span>
                 </button>}
 {!isPublicBeta() && <button type="button" onClick={() => pageMediaRef.current?.openDictation()} disabled={isLoadingDocument || isAiStreaming || chatApplying || isSavingConflict}><Mic size={15}/><span>Dictate</span></button>}
+{floatingDictationEnabled() && <button type="button" onClick={() => pageMediaRef.current?.openAudioTools()} disabled={isLoadingDocument || isAiStreaming || chatApplying || isSavingConflict}><Mic size={15}/><span>Audio file &amp; speech setup…</span></button>}
 {!isPublicBeta() && <>
                 <div className="focus-ai-actions">
                   <button
@@ -2094,7 +2141,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
               />
             )}
 
-            {context?.artifact?.id && <PageMediaTools ref={pageMediaRef} hideButton key={context.artifact.id} artifactId={context.artifact.id} getEditor={()=>documentEditorRef.current} disabled={isLoadingDocument||isAiStreaming||chatApplying||isSavingConflict} onReviewActive={mediaReviewChanged} isCurrent={()=>isMountedRef.current&&!vaultResetRef.current}/>}
+            {context?.artifact?.id && <PageMediaTools ref={pageMediaRef} floatingTarget={dictationTarget} hideButton key={context.artifact.id} artifactId={context.artifact.id} getEditor={()=>documentEditorRef.current} disabled={isLoadingDocument||isAiStreaming||chatApplying||isSavingConflict} onReviewActive={mediaReviewChanged} isCurrent={()=>isMountedRef.current&&!vaultResetRef.current}/>}
 
             {/* Inline AI Streaming Status Banner */}
             {isAiStreaming && (
@@ -2157,7 +2204,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
           )}
         </div>
 
-        {conversation && artifactId && chatArtifactId === artifactId && <DocumentChatPanel onOpenArtifact={async id=>{if(await handleSave())onOpenArtifact?.(id);}} sessionNamespace={sessionNamespace} key={artifactId} artifactId={artifactId} initialConversation={conversation}
+        {conversation && artifactId && chatArtifactId === artifactId && <DocumentChatPanel onOpenArtifact={async id=>{if(await handleSave())onOpenArtifact?.(id);}} sessionNamespace={sessionNamespace} key={artifactId} artifactId={artifactId} initialConversation={conversation} conversationReadVersion={conversationReadVersion}
           open={showChat} busy={isLoadingDocument || isAiStreaming || (documentRun?.artifactId === artifactId && documentRun?.status === 'running')} modelId={conversation.model_id || activeModelId} modelName={conversation.model_name || activeModelName}
           currentContent={editorContent} onApplyingChange={handleChatPanelApplyingChange} onClose={() => setChatOpen(false)} beforeRequest={async () => {
             if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);

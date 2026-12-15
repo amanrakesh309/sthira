@@ -119,6 +119,11 @@ mod tests {
             "cmd_route_input",
             "cmd_route_input_steered",
             "cmd_stream_adaptive_run",
+            "cmd_local_search_status",
+            "cmd_rebuild_local_search_index",
+            "cmd_start_plan_task",
+            "cmd_stop_plan_task",
+            "cmd_retry_plan_task",
             "cmd_execute_web_research",
             "cmd_ask_workspace",
             "cmd_install_speech_pack",
@@ -132,6 +137,17 @@ mod tests {
             "cmd_start_migration_guidance",
             "cmd_seed_demo_workspace",
             "cmd_future_feature",
+            "cmd_semantic_index_status",
+            "cmd_rebuild_semantic_index",
+            "cmd_find_semantic",
+            "cmd_list_agent_presets",
+            "cmd_create_agent_preset",
+            "cmd_update_agent_preset",
+            "cmd_duplicate_agent_preset",
+            "cmd_set_agent_preset_archived",
+            "cmd_get_agent_run_preset_receipt",
+            "cmd_list_agent_skills",
+            "cmd_get_agent_run_skill_receipt",
         ] {
             assert!(!command_available(true, command), "{command}");
             assert!(command_available(false, command), "development: {command}");
@@ -212,6 +228,17 @@ mod ipc_tests {
             "cmd_seed_demo_workspace",
             "cmd_stream_adaptive_run",
             "cmd_future_feature",
+            "cmd_semantic_index_status",
+            "cmd_rebuild_semantic_index",
+            "cmd_find_semantic",
+            "cmd_list_agent_presets",
+            "cmd_create_agent_preset",
+            "cmd_update_agent_preset",
+            "cmd_duplicate_agent_preset",
+            "cmd_set_agent_preset_archived",
+            "cmd_get_agent_run_preset_receipt",
+            "cmd_list_agent_skills",
+            "cmd_get_agent_run_skill_receipt",
         ] {
             let error =
                 get_ipc_response(&window, request(command, serde_json::json!({}))).unwrap_err();

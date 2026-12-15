@@ -220,3 +220,29 @@ pub fn save_cached_web_document(
 
     Ok(())
 }
+
+/// Add a reviewed optional preset once. Existing owner-edited rows win unchanged.
+pub fn add_search_provider_preset(
+    conn: &Connection,
+    preset_id: &str,
+    now_ms: i64,
+) -> Result<SearchProviderEntry, CoreError> {
+    let (name, kind, endpoint) = match preset_id {
+        "keenable" => (
+            "Keenable",
+            "keenable_public",
+            crate::search::KEENABLE_SEARCH_ENDPOINT,
+        ),
+        "ollama-search" => (
+            "Ollama Search",
+            "ollama_search",
+            crate::search::OLLAMA_SEARCH_ENDPOINT,
+        ),
+        _ => return Err(CoreError::NotFound("Unknown search provider preset".into())),
+    };
+    conn.execute("INSERT INTO search_providers(id,display_name,provider_type,endpoint_url,api_key,is_enabled,is_default,created_at) VALUES (?1,?2,?3,?4,NULL,0,0,?5) ON CONFLICT(id) DO NOTHING",params![preset_id,name,kind,endpoint,now_ms])?;
+    list_search_providers(conn)?
+        .into_iter()
+        .find(|row| row.id == preset_id)
+        .ok_or_else(|| CoreError::NotFound("Search provider preset was not saved".into()))
+}

@@ -440,6 +440,7 @@ impl Engine {
                     "Continuation request ID was used for different content.",
                 ));
             }
+            self.require_agent_skills_for_run(&id)?;
             return self.agent_run(&id);
         }
         let h = get(&conn, &input.id)?;

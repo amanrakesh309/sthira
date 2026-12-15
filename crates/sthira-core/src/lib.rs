@@ -1,3 +1,5 @@
+pub mod agent_presets;
+pub mod agent_skills;
 pub mod agent_tools;
 pub mod conversation;
 pub mod credentials;
@@ -16,10 +18,12 @@ pub mod migration;
 pub mod models;
 pub mod naming;
 pub mod personal_backup;
+pub mod plan_tasks;
 mod project_actions;
 pub mod project_outcomes;
 pub mod references;
 pub mod resume;
+pub mod retrieval;
 pub mod reversibility;
 pub mod router;
 pub mod search;
@@ -305,6 +309,8 @@ pub struct SessionEvent {
 
 #[derive(Clone)]
 pub struct Engine {
+    agent_skills_enabled: bool,
+    retrieval: Option<Arc<retrieval::index::RetrievalRuntime>>,
     db: db::Db,
     vault_dir: PathBuf,
     clock: Arc<dyn Clock>,
@@ -401,6 +407,8 @@ impl Engine {
             let now_ms = clock.now_ms();
             if recover {
                 let tx = writer.transaction()?;
+                tx.execute("UPDATE retrieval_index_state SET state='interrupted',message='Index rebuild interrupted. Retry when ready; saved pages are unchanged.',updated_at=?1 WHERE state='running'", [now_ms])?;
+                tx.execute("UPDATE plan_tasks SET status='interrupted',payload=json_set(payload,'$.status','interrupted','$.error','The app stopped before Plan finished. Your draft was kept. Retry when ready.','$.revision',json_extract(payload,'$.revision')+1,'$.updated_at',?1),updated_at=?1 WHERE status='running'", [now_ms])?;
                 tx.execute("UPDATE document_conversation_turns SET error='The app stopped before this request finished. Send a follow-up to continue.',proposal_state='dismissed' WHERE reply IS NULL AND id IN (SELECT document_turn_id FROM agent_runs WHERE status IN ('queued','running'))",[])?;
                 tx.execute("UPDATE agent_runs SET revision=revision+1,status='interrupted',error='The app stopped before this run finished. Start a new run to continue.',progress_stage='interrupted',progress_message='Interrupted when the app stopped. Start a new run to continue.',updated_at=?1 WHERE status IN ('queued','running')", [now_ms])?;
                 tx.execute("UPDATE migration_guidance SET status='interrupted',error='The app stopped. Request new guidance to continue.',updated_at=?1 WHERE status IN ('queued','running')", [now_ms])?;
@@ -422,6 +430,8 @@ impl Engine {
             credentials::Credentials::new(&writer, db.path(), credential_store)?
         };
         let engine = Self {
+            agent_skills_enabled: false,
+            retrieval: None,
             db,
             vault_dir,
             clock,
@@ -491,6 +501,18 @@ impl Engine {
             model,
             ..self.clone()
         }
+    }
+
+    /// Explicit runtime opt-in. No persisted configuration can enable inference by itself.
+    pub fn with_retrieval(&self, backend: Arc<dyn retrieval::index::EmbeddingBackend>) -> Self {
+        Self {
+            retrieval: Some(Arc::new(retrieval::index::RetrievalRuntime::new(backend))),
+            ..self.clone()
+        }
+    }
+
+    pub fn retrieval_enabled(&self) -> bool {
+        self.retrieval.is_some()
     }
 
     pub fn model(&self) -> &Arc<dyn ModelProvider> {
@@ -1585,12 +1607,111 @@ impl Engine {
         artifact_id: &str,
         request: SaveArtifactRequest<'_>,
     ) -> Result<SaveArtifactOutcome, CoreError> {
+        self.save_artifact_inner(artifact_id, request, None, None)?
+            .ok_or_else(|| {
+                CoreError::InvariantViolation("An unconditional artifact save was rejected".into())
+            })
+    }
+
+    /// Saves Research only if the target still matches its dispatch-time version and hash.
+    /// Both a successful save receipt and a recoverable stale result are recorded in the
+    /// same transaction as the guarded decision. `None` leaves the target untouched.
+    /// Request, receipt and dispatch basis must agree; recorded generation keys cannot write again.
+    pub fn save_research_generation_if_current(
+        &self,
+        artifact_id: &str,
+        request: SaveArtifactRequest<'_>,
+        expected_version: i64,
+        expected_content_hash: &str,
+        receipt: &conversation::ResearchGenerationReceipt<'_>,
+    ) -> Result<Option<SaveArtifactOutcome>, CoreError> {
+        if receipt.artifact_id != artifact_id
+            || receipt.basis_version != expected_version
+            || receipt.basis_content_hash != expected_content_hash
+            || vault::compute_content_hash(receipt.basis_content_md) != receipt.basis_content_hash
+            || vault::normalize_content(request.content_md) != receipt.result.synthesized_markdown
+            || request.title != Some(receipt.result.title.as_str())
+        {
+            return Err(CoreError::InvariantViolation(
+                "The Research save does not match its captured document, draft and basis.".into(),
+            ));
+        }
+        self.save_artifact_inner(
+            artifact_id,
+            request,
+            Some((expected_version, expected_content_hash)),
+            Some(receipt),
+        )
+    }
+
+    fn save_artifact_inner(
+        &self,
+        artifact_id: &str,
+        request: SaveArtifactRequest<'_>,
+        expected_basis: Option<(i64, &str)>,
+        research_receipt: Option<&conversation::ResearchGenerationReceipt<'_>>,
+    ) -> Result<Option<SaveArtifactOutcome>, CoreError> {
         let now_ms = self.clock.now_ms();
         let normalized = vault::normalize_content(request.content_md);
 
         let mut writer = self.db.writer();
         let tx = writer.transaction()?;
         let mut existing = Self::get_artifact_tx(&tx, artifact_id)?;
+
+        if let Some(receipt) = research_receipt {
+            let recorded: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM document_conversation_turns WHERE id=?1)
+                 OR EXISTS(SELECT 1 FROM synthesis_template_runs WHERE generation_key=?1)",
+                [receipt.generation_key],
+                |row| row.get(0),
+            )?;
+            if recorded {
+                return Err(CoreError::InvariantViolation(
+                    "This Research generation has already been recorded.".into(),
+                ));
+            }
+        }
+        if let Some(receipt) = research_receipt {
+            let packet =
+                serde_json::json!({"local_source_basis":receipt.result.local_source_basis});
+            let scope = receipt
+                .result
+                .local_source_basis
+                .first()
+                .and_then(|basis| basis.scope_project_id.as_deref());
+            if workspace_agent::validate_research_basis(&tx, &packet, scope).is_err() {
+                conversation::record_research_generation_tx(
+                    &tx,
+                    receipt,
+                    conversation::ResearchGenerationDisposition::Recovered,
+                    now_ms,
+                )?;
+                tx.commit()?;
+                return Ok(None);
+            }
+        }
+        if let Some((version, hash)) = expected_basis {
+            if existing.version != version || existing.content_hash != hash {
+                if let Some(receipt) = research_receipt {
+                    conversation::record_research_generation_tx(
+                        &tx,
+                        receipt,
+                        conversation::ResearchGenerationDisposition::Recovered,
+                        now_ms,
+                    )?;
+                    tx.commit()?;
+                }
+                return Ok(None);
+            }
+        }
+        if let Some(receipt) = research_receipt {
+            conversation::record_research_generation_tx(
+                &tx,
+                receipt,
+                conversation::ResearchGenerationDisposition::Saved,
+                now_ms,
+            )?;
+        }
 
         let effective_title = match request.title {
             Some(t) => Some(t.to_string()),
@@ -1618,7 +1739,11 @@ impl Engine {
                     return Err(CoreError::NotFound(format!("Project {pid} not found")));
                 }
             }
-            drop(tx);
+            if research_receipt.is_some() {
+                tx.commit()?;
+            } else {
+                drop(tx);
+            }
             drop(writer);
 
             if let Some(ref rel_path) = existing.file_path {
@@ -1635,15 +1760,15 @@ impl Engine {
                             ) {
                                 Ok(_) => {
                                     existing.last_synced_hash = Some(existing.content_hash.clone());
-                                    Ok(SaveArtifactOutcome {
+                                    Ok(Some(SaveArtifactOutcome {
                                         artifact: existing,
                                         mirror_synced: true,
                                         mirror_sync_error: None,
                                         unchanged: true,
                                         repaired_mirror_only: true,
-                                    })
+                                    }))
                                 }
-                                Err(err) => Ok(SaveArtifactOutcome {
+                                Err(err) => Ok(Some(SaveArtifactOutcome {
                                     artifact: existing,
                                     mirror_synced: false,
                                     mirror_sync_error: Some(format!(
@@ -1651,27 +1776,27 @@ impl Engine {
                                     )),
                                     unchanged: true,
                                     repaired_mirror_only: false,
-                                }),
+                                })),
                             }
                         }
-                        Err(err) => Ok(SaveArtifactOutcome {
+                        Err(err) => Ok(Some(SaveArtifactOutcome {
                             artifact: existing,
                             mirror_synced: false,
                             mirror_sync_error: Some(err.to_string()),
                             unchanged: true,
                             repaired_mirror_only: false,
-                        }),
+                        })),
                     };
                 }
             }
 
-            return Ok(SaveArtifactOutcome {
+            return Ok(Some(SaveArtifactOutcome {
                 artifact: existing,
                 mirror_synced: true,
                 mirror_sync_error: None,
                 unchanged: true,
                 repaired_mirror_only: false,
-            });
+            }));
         }
 
         let mut updated = self.apply_artifact_update_tx(&tx, &existing, &request, now_ms)?;
@@ -1687,30 +1812,30 @@ impl Engine {
                 ) {
                     Ok(_) => {
                         updated.last_synced_hash = Some(updated.content_hash.clone());
-                        Ok(SaveArtifactOutcome {
+                        Ok(Some(SaveArtifactOutcome {
                             artifact: updated,
                             mirror_synced: true,
                             mirror_sync_error: None,
                             unchanged: false,
                             repaired_mirror_only: false,
-                        })
+                        }))
                     }
-                    Err(err) => Ok(SaveArtifactOutcome {
+                    Err(err) => Ok(Some(SaveArtifactOutcome {
                         artifact: updated,
                         mirror_synced: false,
                         mirror_sync_error: Some(format!("sync metadata update failed: {err}")),
                         unchanged: false,
                         repaired_mirror_only: false,
-                    }),
+                    })),
                 }
             }
-            Err(err) => Ok(SaveArtifactOutcome {
+            Err(err) => Ok(Some(SaveArtifactOutcome {
                 artifact: updated,
                 mirror_synced: false,
                 mirror_sync_error: Some(err.to_string()),
                 unchanged: false,
                 repaired_mirror_only: false,
-            }),
+            })),
         }
     }
 

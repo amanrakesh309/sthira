@@ -221,3 +221,36 @@ it('offers eight page starter examples with an inspectable structure in Settings
   await user.click(screen.getByRole('button',{name:'Close preview'}));
   expect(within(gallery).getByRole('button',{name:/Preview example Page: Meeting notes/})).toHaveFocus();
 });
+
+
+it('inserts passive sections, checks and tables without replacing template text', async () => {
+  vi.stubEnv('VITE_DEV_TEMPLATE_LIBRARY', '1');
+  const user = userEvent.setup();
+  render(<TemplateLibraryManager />);
+  await user.click(await screen.findByTestId('template-new'));
+  const body = screen.getByTestId('template-skeleton') as HTMLTextAreaElement;
+  await user.clear(body);
+  await user.type(body, 'Owner introduction');
+  await user.click(screen.getByRole('button', { name: 'Add checklist' }));
+  await user.click(screen.getByRole('button', { name: 'Add table' }));
+  await user.click(screen.getByRole('button', { name: 'Add section' }));
+  expect(body.value).toMatch(/^Owner introduction/);
+  expect(body.value).toContain('- [ ] [First check]');
+  expect(body.value).toContain('| Item | Notes |');
+  expect(body.value).toContain('## [Section title]');
+});
+
+it('keeps experimental structure buttons off without the development opt-in', async () => {
+  vi.stubEnv('VITE_DEV_TEMPLATE_LIBRARY', '0');
+  const user = userEvent.setup(); render(<TemplateLibraryManager />);
+  await user.click(await screen.findByTestId('template-new'));
+  expect(screen.queryByRole('button', { name: 'Add checklist' })).not.toBeInTheDocument();
+});
+
+it('portals the template editor outside a clipping Settings container', async () => {
+  const user = userEvent.setup();
+  render(<div data-testid="settings-clip" style={{overflow:'hidden',transform:'translateZ(0)'}}><TemplateLibraryManager /></div>);
+  await user.click(await screen.findByTestId('template-new'));
+  expect(screen.getByTestId('settings-clip')).not.toContainElement(screen.getByRole('dialog', {name:'Create template'}));
+  expect(screen.getByTestId('template-name')).toHaveFocus();
+});

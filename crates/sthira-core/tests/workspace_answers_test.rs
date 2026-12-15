@@ -38,13 +38,20 @@ fn setup(invalid: bool) -> (tempfile::TempDir, Engine, Arc<AnswerModel>) {
         invalid,
     });
     let engine = Engine::open(
-        &temp.path().join("qa.db"),
-        &temp.path().join("vault"),
+        temp.path().join("qa.db"),
+        temp.path().join("vault"),
         Arc::new(FakeClock::new(1700000000000)),
         model.clone(),
     )
     .unwrap();
     (temp, engine, model)
+}
+#[tokio::test]
+async fn unavailable_project_scope_is_an_error_without_a_model_call() {
+    let (_temp, engine, model) = setup(false);
+    let result = answer_workspace(&engine, "When is the launch?", Some("missing-project")).await;
+    assert!(result.unwrap_err().to_string().contains("project"));
+    assert!(model.prompts.lock().unwrap().is_empty());
 }
 #[tokio::test]
 async fn answers_from_saved_evidence_with_identity_and_version_without_creating_pages() {

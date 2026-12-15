@@ -512,10 +512,19 @@ export interface WebResearchResult {
   search_queries_used: string[];
   documents: ScrapedWebDocument[];
   findings: WebResearchFinding[];
+  evidence_gaps?: string[];
+  open_questions?: string[];
   synthesized_markdown: string;
   /** Which evidence path actually ran (local vault vs. live web). */
   mode_used: WebSearchMode;
   search_status?: string;
+  search_provider?: string | null;
+  search_diagnostics?: {
+    attempted_queries: string[];
+    skipped_query_count: number;
+    terminal_error?: string | null;
+    retry_after_seconds?: number | null;
+  } | null;
   external_sources_count?: number;
   matching_vault_artifacts?: string[];
   /** Ordered progress stages, replayable by the UI. */
@@ -769,11 +778,13 @@ export interface DocumentRunState {
   status: 'running' | 'done' | 'error' | 'warning';
   search_status?: string;
   external_sources_count?: number;
+  /** Research was retained in the conversation because the page changed. */
+  recoveredResearch?: boolean;
   /** Latest progress banner text, e.g. `Searching web for "..." via SearXNG...`. */
   message: string;
   /** Live accumulated markdown for token-streamed (`plan`) runs. */
   streamedMarkdown: string;
-  /** Bumped when the artifact body has been rewritten, so the editor reloads. */
+  /** Bumped when generation finishes; refresh the conversation and any saved body. */
   refreshToken: number;
   error?: string | null;
 }

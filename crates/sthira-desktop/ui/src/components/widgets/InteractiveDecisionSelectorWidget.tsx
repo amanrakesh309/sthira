@@ -66,10 +66,10 @@ export const InteractiveDecisionSelectorWidget: React.FC<InteractiveDecisionSele
   return (
     <div className="w-full space-y-3.5 my-4 font-sans">
       {/* Header */}
-      <div className="flex items-center justify-between pb-1 border-b border-[#E8E5DC]">
+      <div className="flex items-center justify-between pb-1 border-b border-sthira-border">
         <div className="flex items-center gap-2">
-          <HelpCircle className="w-4 h-4 text-[#7A7870]" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-[#7A7870]">
+          <HelpCircle className="w-4 h-4 text-sthira-text-muted" />
+          <span className="text-xs font-semibold uppercase tracking-wider text-sthira-text-muted">
             Interactive Decisions & Trade-offs ({decisions.length})
           </span>
         </div>
@@ -91,15 +91,15 @@ export const InteractiveDecisionSelectorWidget: React.FC<InteractiveDecisionSele
           return (
             <div
               key={decision.id}
-              className="rounded-xl border border-[#E8E5DC] bg-white p-4 shadow-xs"
+              className="rounded-xl border border-sthira-border bg-sthira-surface p-4 shadow-xs"
             >
               {/* Question */}
               <div className="flex items-start gap-2.5 mb-3">
-                <span className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-[#F2EFEB] text-[#363A31] text-[11px] font-bold shrink-0 mt-0.5">
+                <span className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-sthira-surface-muted text-sthira-text text-[11px] font-bold shrink-0 mt-0.5">
                   ?
                 </span>
                 <div>
-                  <h4 className="text-xs font-semibold text-[#1E201C] leading-snug">
+                  <h4 className="text-xs font-semibold text-sthira-text leading-snug">
                     {decision.question}
                   </h4>
                   {notice && (
@@ -130,14 +130,14 @@ export const InteractiveDecisionSelectorWidget: React.FC<InteractiveDecisionSele
                       className={`group relative text-left px-3 py-2 rounded-lg text-xs transition-[background-color,border-color,color] duration-150 flex items-center gap-2 border cursor-pointer ${
                         isSelected
                           ? 'bg-[#EBF2EA] text-[#1E3B21] border-[#B9D5B7] shadow-xs'
-                          : 'bg-[#FAF9F6] text-[#363A31] border-[#E8E5DC] hover:border-[#D5D0C3] hover:bg-[#F4F1EB]'
+                          : 'bg-sthira-surface-raised text-sthira-text border-sthira-border hover:border-sthira-border-strong hover:bg-sthira-surface-muted'
                       }`}
                     >
                       <div className="flex items-center gap-1.5">
                         {isSelected ? (
                           <Check className="w-3.5 h-3.5 text-[#3E7444] shrink-0" />
                         ) : (
-                          <div className="w-3 h-3 rounded-full border border-[#BCBAAF] group-hover:border-[#7A7870] shrink-0" />
+                          <div className="w-3 h-3 rounded-full border border-sthira-border-strong group-hover:border-sthira-border-strong shrink-0" />
                         )}
                         <span className="font-medium">{option}</span>
                       </div>

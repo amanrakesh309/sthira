@@ -40,6 +40,7 @@ export function CaptureTemplateDialog({ onClose, onInsert, hasContent, suggested
     initialFocus: closeButton,
     preventScrollOnWrap: true,
     shouldRestoreFocus: () => !inserted.current,
+    shouldContainFocus: () => !inserted.current,
   });
 
   const template = templates.find(value => value.id === selected) || null;

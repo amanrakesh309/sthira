@@ -148,10 +148,28 @@ pub fn is_hedged(text: &str) -> bool {
 }
 
 impl VerifiedQuote {
+    /// Verify a raw contiguous source span without normalized or sentence matches.
+    pub fn verify_exact(
+        artifact_body: &str,
+        basis_hash: &str,
+        claimed: &str,
+    ) -> Result<Self, QuoteError> {
+        Self::verify_with_mode(artifact_body, basis_hash, claimed, true)
+    }
+
     pub fn verify(
         artifact_body: &str,
         basis_hash: &str,
         claimed: &str,
+    ) -> Result<Self, QuoteError> {
+        Self::verify_with_mode(artifact_body, basis_hash, claimed, false)
+    }
+
+    fn verify_with_mode(
+        artifact_body: &str,
+        basis_hash: &str,
+        claimed: &str,
+        exact_only: bool,
     ) -> Result<Self, QuoteError> {
         let norm_claimed = normalize_quote_text(claimed);
         if norm_claimed.len() < 12 {
@@ -159,27 +177,68 @@ impl VerifiedQuote {
         }
 
         // Build line-by-line regions to forbid blockquotes and code fences
-        let mut in_code_fence = false;
+        let mut code_fence: Option<(char, usize)> = None;
         let mut byte_offset = 0;
         let mut forbidden_spans: Vec<(usize, usize, QuoteError)> = Vec::new();
 
-        for line in artifact_body.lines() {
-            let line_len = line.len();
+        for raw_line in artifact_body.split_inclusive('\n') {
+            let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
             let line_start = byte_offset;
-            let line_end = byte_offset + line_len;
+            let line_end = byte_offset + line.len();
             let trimmed = line.trim();
 
-            if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-                in_code_fence = !in_code_fence;
+            if let Some((marker, opening_length)) = code_fence {
                 forbidden_spans.push((line_start, line_end, QuoteError::InsideCodeBlock));
-            } else if in_code_fence {
+                let closing_length = trimmed
+                    .chars()
+                    .take_while(|character| *character == marker)
+                    .count();
+                if closing_length >= opening_length
+                    && trimmed[closing_length..].chars().all(char::is_whitespace)
+                {
+                    code_fence = None;
+                }
+            } else if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+                let marker = trimmed.chars().next().unwrap();
+                let opening_length = trimmed
+                    .chars()
+                    .take_while(|character| *character == marker)
+                    .count();
+                code_fence = Some((marker, opening_length));
                 forbidden_spans.push((line_start, line_end, QuoteError::InsideCodeBlock));
             } else if trimmed.starts_with('>') {
                 forbidden_spans.push((line_start, line_end, QuoteError::InsideBlockquote));
             }
 
-            // +1 for newline character in lines()
-            byte_offset = line_end + 1;
+            // Use original bytes: lines() drops CR in CRLF and shifts later guards.
+            byte_offset += raw_line.len();
+        }
+
+        // Preserve contiguous wrapped prose when the claimed bytes exist exactly.
+        // This path retains every existing forbidden-span guard and never joins
+        // separated lines or normalizes a changed quote into a match.
+        let raw_claimed = claimed.trim();
+        if exact_only || raw_claimed.contains('\n') {
+            if let Some(pos) = artifact_body.find(raw_claimed) {
+                let end_pos = pos + raw_claimed.len();
+                for &(f_start, f_end, ref err) in &forbidden_spans {
+                    if pos < f_end && end_pos > f_start {
+                        return Err(err.clone());
+                    }
+                }
+                let mut hasher = Sha256::new();
+                hasher.update(raw_claimed.as_bytes());
+                return Ok(Self {
+                    text: raw_claimed.to_string(),
+                    start: pos,
+                    end: end_pos,
+                    quote_hash: format!("{:x}", hasher.finalize()),
+                    basis_hash: basis_hash.to_string(),
+                });
+            }
+            if exact_only {
+                return Err(QuoteError::NotFound);
+            }
         }
 
         // Exact match check first
@@ -207,10 +266,10 @@ impl VerifiedQuote {
         }
 
         // If not exact byte-for-byte, search via sliding normalized line window
-        let lines: Vec<&str> = artifact_body.lines().collect();
         let mut line_offset = 0;
 
-        for line in &lines {
+        for raw_line in artifact_body.split_inclusive('\n') {
+            let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
             let line_len = line.len();
             let norm_line = normalize_quote_text(line);
 
@@ -237,7 +296,7 @@ impl VerifiedQuote {
                 });
             }
 
-            line_offset += line_len + 1;
+            line_offset += raw_line.len();
         }
 
         // Deterministic Sentence-Bounded Quote Snap
@@ -318,7 +377,8 @@ fn collect_candidate_sentences<'a>(
     let mut sentences = Vec::new();
     let mut byte_offset = 0;
 
-    for line in artifact_body.lines() {
+    for raw_line in artifact_body.split_inclusive('\n') {
+        let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
         let line_len = line.len();
         let line_start = byte_offset;
         let line_end = byte_offset + line_len;
@@ -387,7 +447,7 @@ fn collect_candidate_sentences<'a>(
             }
         }
 
-        byte_offset = line_end + 1;
+        byte_offset += raw_line.len();
     }
 
     sentences
@@ -525,6 +585,109 @@ pub fn derive_provenance(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn strict_quote_preserves_raw_spacing_crlf_unicode_and_byte_offsets() {
+        let body = "前書き\r\nCafé  stays “local”.\r\nTwo spaces  remain.\r\nTail";
+        let claimed = " \tCafé  stays “local”.\r\nTwo spaces  remain.\r\n ";
+        let quote = VerifiedQuote::verify_exact(body, "frozen-basis", claimed).unwrap();
+        assert_eq!(quote.text, "Café  stays “local”.\r\nTwo spaces  remain.");
+        assert_eq!((quote.start, quote.end), (11, 57));
+        assert_eq!(&body[quote.start..quote.end], quote.text);
+        assert_eq!(quote.basis_hash, "frozen-basis");
+    }
+
+    #[test]
+    fn strict_quote_rejects_reconstructed_whitespace_but_general_verify_retains_it() {
+        let body = "The chosen  evidence remains local.";
+        let claimed = "The chosen evidence remains local.";
+        assert!(VerifiedQuote::verify(body, "basis", claimed).is_ok());
+        assert_eq!(
+            VerifiedQuote::verify_exact(body, "basis", claimed),
+            Err(QuoteError::NotFound)
+        );
+    }
+
+    #[test]
+    fn strict_quote_rejects_a_changed_word_in_an_otherwise_matching_sentence() {
+        let body = "The narrow archive carefully documents the complete local workflow.";
+        let claimed = "The narrow record carefully documents the complete local workflow.";
+        assert!(VerifiedQuote::verify(body, "basis", claimed).is_ok());
+        assert_eq!(
+            VerifiedQuote::verify_exact(body, "basis", claimed),
+            Err(QuoteError::NotFound)
+        );
+    }
+
+    #[test]
+    fn strict_quote_rejects_unicode_normalization_as_a_raw_match() {
+        let body = "Cafe\u{301} evidence stays local.";
+        let claimed = "Café evidence stays local.";
+        assert!(VerifiedQuote::verify(body, "basis", claimed).is_ok());
+        assert_eq!(
+            VerifiedQuote::verify_exact(body, "basis", claimed),
+            Err(QuoteError::NotFound)
+        );
+    }
+
+    #[test]
+    fn strict_quote_preserves_fence_and_blockquote_guards_after_crlf() {
+        let claimed = "The chosen  evidence remains local.";
+        for (body, error) in [
+            (
+                "前書き\r\n> The chosen  evidence remains local.\r\n",
+                QuoteError::InsideBlockquote,
+            ),
+            (
+                "前書き\r\n```text\r\nThe chosen  evidence remains local.\r\n```",
+                QuoteError::InsideCodeBlock,
+            ),
+            (
+                "前書き\r\n````text\r\n```\r\nThe chosen  evidence remains local.\r\n````",
+                QuoteError::InsideCodeBlock,
+            ),
+            (
+                "前書き\r\n~~~~text\r\n~~~\r\nThe chosen  evidence remains local.\r\n~~~~",
+                QuoteError::InsideCodeBlock,
+            ),
+        ] {
+            assert_eq!(
+                VerifiedQuote::verify_exact(body, "basis", claimed),
+                Err(error),
+                "{body}"
+            );
+        }
+    }
+
+    #[test]
+    fn strict_quote_checks_the_raw_forbidden_duplicate_before_a_normalized_safe_copy() {
+        let claimed = "The chosen  evidence remains local.";
+        for (body, error) in [
+            (
+                "The chosen evidence remains local.\r\n\r\n> The chosen  evidence remains local.",
+                QuoteError::InsideBlockquote,
+            ),
+            (
+                "The chosen evidence remains local.\r\n\r\n```text\r\nThe chosen  evidence remains local.\r\n```",
+                QuoteError::InsideCodeBlock,
+            ),
+        ] {
+            assert!(VerifiedQuote::verify(body, "basis", claimed).is_ok());
+            assert_eq!(
+                VerifiedQuote::verify_exact(body, "basis", claimed),
+                Err(error),
+                "{body}"
+            );
+        }
+    }
+
+    #[test]
+    fn strict_quote_keeps_the_existing_minimum_length_guard() {
+        assert_eq!(
+            VerifiedQuote::verify_exact("A short span.", "basis", "short"),
+            Err(QuoteError::TooShort)
+        );
+    }
 
     #[test]
     fn test_exact_quote_match() {

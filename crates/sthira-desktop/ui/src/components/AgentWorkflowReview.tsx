@@ -152,6 +152,15 @@ export function AgentWorkflowReview({run,step,current,memory,projectNames={},sta
   const planGeneration=action.type==='propose_plan';
   const generation=researchGeneration||planGeneration;
   const packet=(step.result.packet as Record<string, unknown>|undefined)||{};
+  const diagnostics=packet.search_diagnostics && typeof packet.search_diagnostics==='object'
+    ? packet.search_diagnostics as Record<string,unknown> : null;
+  const attemptedQueries=Array.isArray(diagnostics?.attempted_queries)
+    ? diagnostics.attempted_queries.filter((value):value is string=>typeof value==='string').slice(0,3) : [];
+  const skippedQueries=typeof diagnostics?.skipped_query_count==='number' && Number.isSafeInteger(diagnostics.skipped_query_count)
+    ? Math.max(0,diagnostics.skipped_query_count) : 0;
+  const retryAfter=typeof diagnostics?.retry_after_seconds==='number' && Number.isSafeInteger(diagnostics.retry_after_seconds) && diagnostics.retry_after_seconds>0
+    ? diagnostics.retry_after_seconds : null;
+  const terminalName=({RateLimited:'rate limited',ChallengeDetected:'anti-bot challenge',AuthenticationOrConfig:'account or configuration error',ProviderDisabledOrUnknown:'provider unavailable',rate_limited:'rate limited',challenge:'anti-bot challenge'} as Record<string,string>)[String(diagnostics?.terminal_error||'')];
   const researchSourceList=Array.isArray(packet.sources)?packet.sources.map((entry,index)=>{
     const source=(entry as Record<string,unknown>)||{};
     return {number:sourceNumber(source,index),title:decodeSourceEntities(String(source.title||source.url||`Source ${index+1}`)),url:String(source.url||'')};
@@ -242,6 +251,12 @@ export function AgentWorkflowReview({run,step,current,memory,projectNames={},sta
     <p className="agent-helper">Prepared by {run.model_name} · {run.provider_name}</p>
     {generation&&<div className="agent-generation-evidence">
       {Array.isArray(packet.warnings)&&packet.warnings.length>0&&<div><p className="agent-helper">Warnings</p><ul>{packet.warnings.map((warning,index)=><li key={index}>{String(warning)}</li>)}</ul></div>}
+      {researchGeneration&&diagnostics&&<details><summary>Search request details</summary>
+        <p className="agent-helper">{attemptedQueries.length} search request{attemptedQueries.length===1?'':'s'} attempted{skippedQueries>0?` · ${skippedQueries} quer${skippedQueries===1?'y':'ies'} skipped`:''}.</p>
+        {attemptedQueries.length>0&&<ol>{attemptedQueries.map((query,index)=><li key={index}>{query}</li>)}</ol>}
+        {terminalName&&<p className="agent-helper">Search stopped: {terminalName}.</p>}
+        {retryAfter!==null&&<p className="agent-helper">Provider retry guidance: wait {retryAfter} seconds before trying again.</p>}
+      </details>}
       {provenanceKnown&&articleDocuments.length>0&&<p className="agent-helper">Article provenance: {freshArticles} fetched this run, {cachedArticles} from cache.</p>}
       {researchSourceList.length>0&&<div><p className="agent-helper">Retrieved sources</p><ol className="agent-source-list">{researchSourceList.map(source=><li key={source.number} value={source.number} id={`research-source-${source.number}`} tabIndex={0} aria-label={`Source ${source.number}: ${source.title}`}><span className="agent-source-number">{source.number}.</span>{source.url.startsWith('sthira://artifact/')?<button type="button" className="agent-link" disabled={pending} onClick={()=>{onClose();onOpenArtifact(source.url.slice('sthira://artifact/'.length));}}>{source.title}</button>:/^https?:\/\//i.test(source.url)?<a href={source.url} target="_blank" rel="noreferrer">{source.title}</a>:source.title}</li>)}</ol></div>}
       {Array.isArray(packet.stages)&&packet.stages.length>0&&<details><summary>Run stages and grounding</summary><ol>{packet.stages.map((stage,index)=>{const entry=stage as {message?:string};return <li key={index}>{String(entry.message||'')}</li>;})}</ol></details>}

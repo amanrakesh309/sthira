@@ -1,9 +1,17 @@
-import { isPublicBeta } from '../releaseProfile';
+import { ComposerPopover } from './ComposerPopover';
+import { WorkspaceAnswerResult } from './WorkspaceAnswerResult';
+import { askWorkspace, cancelWorkspaceAnswer, type WorkspaceAnswer } from '../api/workspaceAnswers';
+import {HomeDictation} from './HomeDictation';
+import '../styles/page-media.css';
+import { isPublicBeta, floatingDictationEnabled } from '../releaseProfile';
 import { useWorkflowSettings } from '../hooks/useWorkflowSettings';
 import { openWorkflowSettings } from '../api/workflowSettings';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowUp,
+  MessageCircle,
+  SlidersHorizontal,
+  Square,
   Plus,
   Sparkles,
   Check,
@@ -47,7 +55,15 @@ import type {
   WebResearchResult,
 } from '../types/sthira';
 
+export type HomeComposerWorkflow = OperationalMode | 'ask';
+export type HomeComposerContext = {
+  modelIds: Partial<Record<HomeComposerWorkflow, string>>;
+  sourceProjectId: string | null;
+  webSearchEnabled: boolean;
+};
+
 interface UniversalInputBarProps {
+  registerBeforeLeave?: (guard: (() => Promise<boolean>) | null) => void;
   onProjectSelect?: (projectId: string) => void;
   onOpenArtifact?: (artifactId: string, projectId?: string | null) => void;
   onRefresh?: () => void;
@@ -61,7 +77,7 @@ interface UniversalInputBarProps {
   onStartResearch?: (
     query: string,
     mode: WebSearchMode,
-    projectId?: string | null, templateId?: string | null, modelId?: string | null
+    projectId?: string | null, templateId?: string | null, modelId?: string | null, scopeProjectId?: string | null
   ) => Promise<WebResearchResult | null>;
   /**
    * Phase 20: creates a `Plan: <Goal>` draft and streams LLM tokens into the center
@@ -69,11 +85,13 @@ interface UniversalInputBarProps {
    */
   onStartPlan?: (goal: string, projectId?: string | null, templateId?: string | null, modelId?: string | null) => Promise<string | null>;
   initialInputVal?: string;
-  initialMode?: OperationalMode;
-  onDraftChange?: (val: string, mode: OperationalMode) => void;
+  initialMode?: HomeComposerWorkflow;
+  initialContext?: HomeComposerContext;
+  onDraftChange?: (val: string, mode: HomeComposerWorkflow, expectedPreviousText?: string, context?: HomeComposerContext) => void;
 }
 
 export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
+  registerBeforeLeave,
   onProjectSelect,
   onOpenArtifact,
   onRefresh,
@@ -83,35 +101,62 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
   onStartPlan,
   initialInputVal = '',
   initialMode = 'capture',
+  initialContext,
   onDraftChange,
 }) => {
   const workflows = useWorkflowSettings();
-  const sessionModels = useRef<Partial<Record<OperationalMode, string>>>({});
+  const sessionModels = useRef<Partial<Record<HomeComposerWorkflow, string>>>({ ...initialContext?.modelIds });
   const [inputVal, setInputVal] = useState(initialInputVal);
-  const [currentMode, setCurrentMode] = useState<OperationalMode>(initialMode);
+  const [dictationActive, setDictationActive] = useState(false);
+  const dictationActiveRef = useRef(false);
+  const [dictationTarget, setDictationTarget] = useState<HTMLDivElement | null>(null);
+  const [dictationEpoch, setDictationEpoch] = useState(0);
+  const draftRevision = useRef(0);
+  const speechInsertion = useRef<{text: string; revision: number; start: number; end: number} | null>(null);
+  const [currentMode, setCurrentMode] = useState<HomeComposerWorkflow>(isPublicBeta() ? 'capture' : initialMode);
   const [catalog, setCatalog] = useState<ProviderEntry[]>([]);
   const [selectedModel, setSelectedModel] = useState<ProviderModelEntry | null>(null);
-  const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
+  const [openControl, setOpenControl] = useState<'workflow' | 'model' | 'sources' | null>(null);
+  const [sourceProjectId, setSourceProjectId] = useState<string | null>(initialContext?.sourceProjectId ?? null);
+  const [answer, setAnswer] = useState<WorkspaceAnswer | null>(null);
+  const activeAnswer = useRef<string | null>(null);
+  const answerEpoch = useRef(0);
   const [isLoading, setIsLoading] = useState(false);
   const showSubmitSpinner = useDelayedPending(isLoading, 150);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [webSearchEnabled, setWebSearchEnabled] = useState(true);
+  const [webSearchEnabled, setWebSearchEnabled] = useState(initialContext?.webSearchEnabled ?? false);
 
   const modelSearchCapability = selectedModel?.web_search_capability || 'agentic_tool_call';
   const isUnsupported = modelSearchCapability === 'unsupported';
-  const isEngineAugmented = modelSearchCapability === 'engine_augmented_only';
 
   useEffect(() => {
     if (isUnsupported) {
       setWebSearchEnabled(false);
-    } else {
-      setWebSearchEnabled(true);
     }
   }, [isUnsupported]);
 
+  const draftContext = (): HomeComposerContext => ({
+    modelIds: { ...sessionModels.current }, sourceProjectId, webSearchEnabled,
+  });
   useEffect(() => {
-    onDraftChange?.(inputVal, currentMode);
-  }, [inputVal, currentMode, onDraftChange]);
+    onDraftChange?.(inputVal, currentMode, undefined, draftContext());
+  }, [inputVal, currentMode, selectedModel?.id, sourceProjectId, webSearchEnabled, openControl, onDraftChange]);
+
+  useEffect(() => {
+    if (!floatingDictationEnabled()) return;
+    registerBeforeLeave?.(async () => {
+      if (!dictationActiveRef.current) return true;
+      setStatusMsg('Finish or cancel dictation before leaving. Your draft is still here.');
+      return false;
+    });
+    return () => registerBeforeLeave?.(null);
+  }, [registerBeforeLeave]);
+
+  const clearSubmittedDraft = () => {
+    // Notify before navigation unmounts this view; only clear the submitted basis.
+    onDraftChange?.('', currentMode, inputVal, draftContext());
+    setInputVal('');
+  };
 
   // Results state
   const [structuredPreview, setStructuredPreview] = useState<StructuredPlanPreview | null>(null);
@@ -140,14 +185,21 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
     streamDecisions.length > 0;
 
   const handleLiveAdaptiveStream = async () => {
-    if (!inputVal.trim() || isAdaptiveStreaming || currentMode === 'capture' || !ready) return;
+    if (!inputVal.trim() || isAdaptiveStreaming || currentMode === 'capture' || currentMode === 'ask' || !ready) return;
     setStructuredPreview(null);
     setStatusMsg(null);
     try { await startStream(inputVal.trim(), currentMode, selectedModel?.id); }
     catch (error) { setStatusMsg(`Error: ${String(error)}`); }
   };
 
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const modelTrigger = useRef<HTMLButtonElement>(null);
+  const workflowTrigger = useRef<HTMLButtonElement>(null);
+  const sourcesTrigger = useRef<HTMLButtonElement>(null);
+  const closePopover = (restoreFocus = true) => {
+    const trigger = openControl === 'workflow' ? workflowTrigger : openControl === 'model' ? modelTrigger : sourcesTrigger;
+    setOpenControl(null);
+    if (restoreFocus) trigger.current?.focus();
+  };
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -157,12 +209,32 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
     input.style.height = `${Math.min(input.scrollHeight, 240)}px`;
   }, [inputVal]);
 
-  const modes: { mode: OperationalMode; label: string; icon: LucideIcon }[] = [
-    { mode: 'capture', label: 'Capture', icon: Pencil },
-    { mode: 'research', label: 'Research', icon: Search },
-    { mode: 'plan', label: 'Plan', icon: BookOpen },
-    { mode: 'act', label: 'Draft', icon: Zap },
-  ].filter(item => !isPublicBeta() || item.mode === 'capture') as { mode: OperationalMode; label: string; icon: LucideIcon }[];
+  const modes: { mode: HomeComposerWorkflow; label: string; description: string; icon: LucideIcon }[] = [
+    { mode: 'capture', label: 'Capture', description: 'Save your words as a page. No AI needed.', icon: Pencil },
+    { mode: 'ask', label: 'Ask', description: 'Answer from saved pages, with evidence.', icon: MessageCircle },
+    { mode: 'research', label: 'Research', description: 'Investigate a question and create a sourced page.', icon: Search },
+    { mode: 'plan', label: 'Plan', description: 'Turn a goal into a plan you can edit.', icon: BookOpen },
+    { mode: 'act', label: 'Draft', description: 'Develop your prompt into a new page.', icon: Zap },
+  ].filter(item => !isPublicBeta() || item.mode === 'capture') as typeof modes;
+  const activeWorkflow = modes.find(item => item.mode === currentMode) || modes[0];
+  const WorkflowIcon = activeWorkflow.icon;
+  const usesSavedPages = currentMode === 'ask' || currentMode === 'research';
+  const validSourceScope = !usesSavedPages || sourceProjectId === null || projects.some(project => project.id === sourceProjectId);
+  const sourceName = sourceProjectId === null ? 'All personal pages' : projects.find(project => project.id === sourceProjectId)?.name || 'Unavailable project';
+  const sourceSummary = usesSavedPages ? `${sourceName} · Web ${currentMode === 'research' && webSearchEnabled && !isUnsupported ? 'on' : 'off'}` : 'Your prompt · Web off';
+  const selectWorkflow = (mode: HomeComposerWorkflow) => {
+    setCurrentMode(mode); setAnswer(null); setStatusMsg(null); resetStream(); closePopover(false); inputRef.current?.focus();
+  };
+  const stopAnswer = () => {
+    ++answerEpoch.current;
+    const id = activeAnswer.current; activeAnswer.current = null; setIsLoading(false); setStatusMsg(null);
+    if (id) void cancelWorkspaceAnswer(id).catch(() => setStatusMsg('Error: Could not confirm cancellation. Late results will be ignored.'));
+  };
+  useEffect(() => {
+    const reset = () => { ++answerEpoch.current; const id = activeAnswer.current; activeAnswer.current = null; if (id) void cancelWorkspaceAnswer(id).catch(() => {}); setIsLoading(false); setAnswer(null); setInputVal(''); setCurrentMode('capture'); setSourceProjectId(null); setWebSearchEnabled(false); setOpenControl(null); ++draftRevision.current; speechInsertion.current = null; dictationActiveRef.current = false; setDictationActive(false); setDictationEpoch(value => value + 1); };
+    window.addEventListener('sthira:vault-reset', reset);
+    return () => { ++answerEpoch.current; if (activeAnswer.current) void cancelWorkspaceAnswer(activeAnswer.current).catch(() => {}); activeAnswer.current = null; window.removeEventListener('sthira:vault-reset', reset); };
+  }, []);
 
   // Fetch catalog on mount or refresh
   const loadCatalog = async () => {
@@ -171,6 +243,8 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
       setCatalog(cat);
       // If no selected model or currently selected model is no longer present, pick default
       setSelectedModel((current) => {
+        const restored = sessionModels.current[currentMode];
+        if (restored) return cat.filter(provider => provider.is_enabled).flatMap(provider => provider.models).find(model => model.id === restored && model.is_enabled) || null;
         if (current) {
           const stillExists = cat.some((p) => p.models.some((m) => m.id === current.id && m.is_enabled));
           if (stillExists) return current;
@@ -194,69 +268,43 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
     return () => window.removeEventListener('sthira:catalog-changed', refresh);
   }, []);
 
-  const workflowId = currentMode === 'act' ? 'draft' : currentMode;
-  const workflowEnabled = currentMode === 'capture' || (!workflows.loading && !workflows.error && workflows.settings[workflowId as 'research' | 'plan' | 'draft'].enabled);
-  const ready = currentMode === 'capture' || (workflowEnabled && !!selectedModel);
+  const workflowId = currentMode === 'act' ? 'draft' : currentMode === 'ask' ? 'chat' : currentMode;
+  const workflowEnabled = currentMode === 'capture' || (!workflows.loading && !workflows.error && workflows.settings[workflowId as 'research' | 'plan' | 'draft' | 'chat'].enabled);
+  const ready = currentMode === 'capture' || (workflowEnabled && !!selectedModel && validSourceScope && (currentMode !== 'ask' || Array.from(inputVal.trim()).length <= 2000));
   useEffect(() => {
     if (currentMode === 'capture') return;
     const models = catalog.filter(provider => provider.is_enabled).flatMap(provider => provider.models.filter(model => model.is_enabled));
-    const preference = workflows.settings[currentMode === 'act' ? 'draft' : currentMode];
+    const preference = workflows.settings[currentMode === 'act' ? 'draft' : currentMode === 'ask' ? 'chat' : currentMode];
     const id = sessionModels.current[currentMode] || preference.model_id;
     setSelectedModel((id ? models.find(model => model.id === id) : models.find(model => model.is_default)) || null);
   }, [currentMode, catalog, workflows.settings]);
 
-  const handleToggleModelDropdown = () => {
-    if (!isModelDropdownOpen) {
-      loadCatalog();
-    }
-    setIsModelDropdownOpen((prev) => !prev);
-  };
-
-  // Update default project selection when projects change
-  useEffect(() => {
-    if (projects.length > 0 && !selectedProjectId) {
-      setSelectedProjectId(projects[0].id);
-    }
-  }, [projects, selectedProjectId]);
-
-  // Close dropdown on outside click
-  useEffect(() => {
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setIsModelDropdownOpen(false);
-      }
-    };
-    if (isModelDropdownOpen) {
-      document.addEventListener('mousedown', handleOutsideClick);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
-    };
-  }, [isModelDropdownOpen]);
-
-  // Tab key cycles through modes, Enter key executes
+  // Tab follows ordinary focus order; selection never submits the input.
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Tab' && !e.shiftKey && modes.length > 1) {
-      e.preventDefault();
-      const currentIndex = modes.findIndex((m) => m.mode === currentMode);
-      const nextIndex = (currentIndex + 1) % modes.length;
-      setCurrentMode(modes[nextIndex].mode);
-    } else if (e.key === 'Escape') {
-      document.querySelector<HTMLButtonElement>(`[data-testid="mode-btn-${currentMode}"]`)?.focus();
-    } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      handleRoute();
-    }
+    if (e.key === 'Escape') { e.preventDefault(); workflowTrigger.current?.focus(); }
+    else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void handleRoute(); }
   };
 
   const handleRoute = async (e?: React.FormEvent, explicitMode?: OperationalMode) => {
     if (e) e.preventDefault();
     const trimmed = inputVal.trim();
-    if (!trimmed || isLoading || isAdaptiveStreaming) return;
+    if (!trimmed || isLoading || isAdaptiveStreaming || dictationActive) return;
 
     const modeToRun = explicitMode || currentMode;
-    if (modeToRun !== 'capture' && (workflows.loading || workflows.error || !workflows.settings[modeToRun === 'act' ? 'draft' : modeToRun].enabled || !selectedModel)) { openWorkflowSettings(); return; }
+    if (modeToRun !== 'capture' && (workflows.loading || workflows.error || !workflows.settings[modeToRun === 'act' ? 'draft' : modeToRun === 'ask' ? 'chat' : modeToRun].enabled || !selectedModel)) { openWorkflowSettings(); return; }
 
+    if (!validSourceScope) { setStatusMsg('Error: The selected source project is unavailable. Choose a source scope before continuing.'); return; }
+    if (modeToRun === 'ask') {
+      if (isPublicBeta()) return;
+      if (Array.from(trimmed).length > 2000) { setStatusMsg('Error: Ask accepts questions up to 2,000 characters. Your text is still here.'); return; }
+      const id = `workspace-answer:${crypto.randomUUID()}`, generation = ++answerEpoch.current;
+      activeAnswer.current = id; setIsLoading(true); setStatusMsg(null); setAnswer(null); setOpenControl(null);
+      try { const result = await askWorkspace(trimmed, selectedModel!.id, id, sourceProjectId); if (generation === answerEpoch.current) setAnswer(result); }
+      catch (error) { if (generation === answerEpoch.current) setStatusMsg(`Error: ${String(error)}`); }
+      finally { if (generation === answerEpoch.current) { activeAnswer.current = null; setIsLoading(false); } }
+      return;
+    }
+    setOpenControl(null);
     setIsLoading(true);
     setStatusMsg(null);
     setStructuredPreview(null);
@@ -272,7 +320,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
         await saveArtifact(newArt.id, content, title, null);
         emitItemCreated(newArt.id);
 
-        setInputVal('');
+        clearSubmittedDraft();
         if (onRefresh) onRefresh();
         if (onOpenArtifact) {
           onOpenArtifact(newArt.id, null);
@@ -285,17 +333,17 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
         const result = await onStartResearch(
           trimmed,
           webSearchEnabled && !isUnsupported ? 'always_search' : 'local_vault_only',
-          null, null, selectedModel?.id
+          null, null, selectedModel?.id, sourceProjectId
         );
         if (!result) throw new Error('Research failed. Your original prompt is still here.');
-        setInputVal('');
+        clearSubmittedDraft();
         if (onRefresh) onRefresh();
       } else if (modeToRun === 'plan' && onStartPlan) {
         // Phase 20: Plan creates a `Plan: <Goal>` draft and streams tokens into it.
         setStatusMsg('Planning...');
         const result = await onStartPlan(trimmed, null, null, selectedModel?.id);
         if (!result) throw new Error('Planning failed. Your original prompt is still here.');
-        setInputVal('');
+        clearSubmittedDraft();
         if (onRefresh) onRefresh();
       } else if (modeToRun === 'plan' || modeToRun === 'research' || modeToRun === 'act') {
         const title = trimmed.replace(/^#*\s*/, '').trim();
@@ -316,7 +364,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
         const newArt = await createPage(null, cleanTitle);
         await saveArtifact(newArt.id, finalContent, cleanTitle, null);
 
-        setInputVal('');
+        clearSubmittedDraft();
         if (onRefresh) onRefresh();
         if (onOpenArtifact) {
           onOpenArtifact(newArt.id, null);
@@ -337,7 +385,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
       const resId = await executePlanAction(action);
       setStatusMsg('Action executed successfully.');
       setStructuredPreview(null);
-      setInputVal('');
+      clearSubmittedDraft();
       if (onRefresh) onRefresh();
 
       if (action.action_type === 'create_project' && onProjectSelect) {
@@ -388,112 +436,79 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
     }
   };
 
-  // Provider icon helper
-  const getProviderIcon = (providerType?: string, providerId?: string) => {
-    if (providerId === 'ollama' || providerType === 'ollama') return '🦙';
-    if (providerId === 'anthropic' || providerType === 'anthropic') return '⚡';
-    if (providerId === 'openrouter') return '🌐';
-    if (providerId === 'groq') return '🚀';
-    if (providerId === 'deepseek') return '🐋';
-    if (providerId === 'openai') return '✨';
-    return '☁️';
-  };
-
   const modelChipLabel = selectedModel
     ? selectedModel.display_name.trim() || selectedModel.model_identifier.trim()
     : 'Select a model';
 
-  useEffect(() => {
-    if (!isModelDropdownOpen) return;
-    const dismiss = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsModelDropdownOpen(false);
-        dropdownRef.current?.querySelector('button')?.focus();
-      }
-    };
-    document.addEventListener('keydown', dismiss);
-    return () => document.removeEventListener('keydown', dismiss);
-  }, [isModelDropdownOpen]);
-
   return (
-    <div className="universal-input-card">
+    <div className="home-composer">
+      <div className="universal-input-card">
       <form onSubmit={handleRoute} className="universal-entry" aria-label="Capture or ask">
         <label htmlFor="home-universal-input" className="sr-only">Your thought or question</label>
-        <textarea id="home-universal-input" ref={inputRef} rows={2} value={inputVal}
-          onChange={(event) => setInputVal(event.target.value)} onKeyDown={handleKeyDown}
-          placeholder={currentMode === 'capture' ? 'Save a thought in your own words…' : currentMode === 'research' ? 'What would you like to investigate?' : currentMode === 'plan' ? 'What would you like to achieve?' : 'What would you like to draft?'} aria-describedby="universal-key-hint" />
-        <button type="submit" disabled={!ready || isLoading || isAdaptiveStreaming || !inputVal.trim()}
-          aria-label="Submit input" className="universal-submit">
-          {showSubmitSpinner ? <LoaderCircle size={20} className="animate-spin" /> : <ArrowUp size={22} />}
-        </button>
-      </form>
-      <span id="universal-key-hint" className="sr-only">Enter to submit. Tab to switch modes. Escape to move to mode controls; Shift Tab to leave the input. Shift Enter for a new line.</span>
-
-      {currentMode !== 'capture' && !ready && <p className="workflow-setup-notice" role="status">{workflows.loading ? 'Loading workflow settings…' : workflows.error ? 'Workflow settings are unavailable.' : !workflowEnabled ? 'Enable this workflow in Settings to continue.' : 'Choose an available model in Settings to continue.'} <button type="button" onClick={openWorkflowSettings}>Open Settings</button></p>}
-      <div className="universal-controls">
-        <div className="universal-modes" role="group" aria-label="Input mode">
-          {modes.map(({ mode, label, icon: Icon }, index) => (
-            <button key={mode} type="button" data-testid={`mode-btn-${mode}`}
-              aria-pressed={currentMode === mode} data-unavailable={mode !== 'capture' && !workflows.settings[mode === 'act' ? 'draft' : mode].enabled} className="universal-mode"
-              onClick={() => { setCurrentMode(mode); inputRef.current?.focus(); }}
-              onKeyDown={(event) => {
-                if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-                  event.preventDefault();
-                  const next = modes[(index + (event.key === 'ArrowRight' ? 1 : modes.length - 1)) % modes.length].mode;
-                  setCurrentMode(next);
-                  document.querySelector<HTMLButtonElement>(`[data-testid="mode-btn-${next}"]`)?.focus();
-                }
-              }}><Icon size={16} /><span>{label}</span></button>
-          ))}
+        <textarea id="home-universal-input" ref={inputRef} rows={2} value={inputVal} disabled={isLoading || isAdaptiveStreaming}
+          onChange={event => { ++draftRevision.current; setInputVal(event.target.value); setAnswer(null); }} onKeyDown={handleKeyDown}
+          placeholder={currentMode === 'capture' ? 'Save a thought in your own words…' : currentMode === 'ask' ? 'What would you like to know from your saved pages?' : currentMode === 'research' ? 'What would you like to investigate?' : currentMode === 'plan' ? 'What would you like to achieve?' : 'What would you like to draft?'} aria-describedby="universal-key-hint" />
+        <div className="universal-controls">
+          <div className="universal-control-group">
+            {isPublicBeta() ? <span className="composer-capture-label"><Pencil size={16} aria-hidden="true" />Capture</span> : <button ref={workflowTrigger} type="button" className="composer-control composer-workflow" aria-label={`Workflow: ${activeWorkflow.label}`} aria-haspopup="menu" aria-expanded={openControl === 'workflow'} aria-controls={openControl === 'workflow' ? 'home-workflow-menu' : undefined} disabled={isLoading || isAdaptiveStreaming}
+              onClick={() => setOpenControl(openControl === 'workflow' ? null : 'workflow')} onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); setOpenControl('workflow'); } }}><WorkflowIcon size={16} aria-hidden="true" /><span>{activeWorkflow.label}</span><ChevronDown size={14} aria-hidden="true" /></button>}
+            {currentMode !== 'capture' && <>
+              <button ref={modelTrigger} type="button" data-testid="home-model-selector" className="composer-control universal-model-trigger" aria-label={selectedModel ? `Choose model: ${modelChipLabel}` : 'Select a model'} aria-haspopup="dialog" aria-expanded={openControl === 'model'} disabled={isLoading || isAdaptiveStreaming}
+                onClick={() => { void loadCatalog(); setOpenControl(openControl === 'model' ? null : 'model'); }}><Cpu size={16} aria-hidden="true" /><span>{modelChipLabel}</span><ChevronDown size={14} aria-hidden="true" /></button>
+              <button ref={sourcesTrigger} type="button" className="composer-control composer-sources" aria-label={`Sources: ${sourceSummary}`} aria-haspopup="dialog" aria-expanded={openControl === 'sources'} disabled={isLoading || isAdaptiveStreaming}
+                onClick={() => setOpenControl(openControl === 'sources' ? null : 'sources')}><SlidersHorizontal size={16} aria-hidden="true" /><span>Sources</span><small className="composer-source-scope">{usesSavedPages ? sourceName : 'Your prompt'}</small><small className="composer-web-status">Web {currentMode === 'research' && webSearchEnabled && !isUnsupported ? 'on' : 'off'}</small><ChevronDown size={14} aria-hidden="true" /></button>
+            </>}
+          </div>
+          <div className="universal-submit-actions">
+          {floatingDictationEnabled() && <HomeDictation key={dictationEpoch} feedbackTarget={dictationTarget} disabled={isLoading || isAdaptiveStreaming}
+            beforeStart={() => {
+              const input = inputRef.current;
+              if (!input || input.disabled) throw new Error('The draft is unavailable. Your transcript is still here.');
+              speechInsertion.current = {text: input.value, revision: draftRevision.current, start: input.selectionEnd, end: input.selectionEnd};
+              setOpenControl(null);
+            }}
+            onActive={active => { dictationActiveRef.current = active; setDictationActive(active); if (!active) setStatusMsg(value => value?.startsWith('Finish or cancel dictation before leaving.') ? null : value); }}
+            onInsert={text => {
+              const input = inputRef.current, basis = speechInsertion.current;
+              if (!input || input.disabled || !basis) throw new Error('The draft is unavailable. Your transcript is still here.');
+              if (draftRevision.current !== basis.revision || input.value !== basis.text) throw new Error('Your draft changed. Choose a position and use the current cursor before inserting. Both drafts are still here.');
+              const left = basis.text.slice(0, basis.start), right = basis.text.slice(basis.end);
+              const before = left && !/\s$/.test(left) && !/^[\s,.!?;:)}\]]/.test(text) ? ' ' : '';
+              const after = right && !/^\s/.test(right) && !/\s$/.test(text) && !/^[,.!?;:)}\]]/.test(right) ? ' ' : '';
+              const inserted = before + text + after;
+              const next = left + inserted + right;
+              const insertionRevision = ++draftRevision.current; setInputVal(next); setAnswer(null);
+              requestAnimationFrame(() => { if (inputRef.current === input && draftRevision.current === insertionRevision && input.value === next) input.setSelectionRange(basis.start + inserted.length, basis.start + inserted.length); });
+            }}/>}
+          {currentMode === 'ask' && isLoading ? <button type="button" className="universal-submit" aria-label="Stop answering" onClick={stopAnswer}><Square size={17} aria-hidden="true" /></button> : <button type="submit" disabled={!ready || isLoading || isAdaptiveStreaming || dictationActive || !inputVal.trim()} aria-label="Submit input" title={currentMode === 'capture' ? 'Save page' : currentMode === 'ask' ? 'Ask saved pages' : `Start ${activeWorkflow.label.toLowerCase()}`} className="universal-submit">{showSubmitSpinner ? <LoaderCircle size={20} className="animate-spin" /> : <ArrowUp size={20} />}</button>}
+          </div>
         </div>
-        {currentMode !== 'capture' && <div className="universal-options">
-          <div className="universal-search">
-            <button type="button" data-testid="toggle-web-search" disabled={isUnsupported}
-              aria-label="Web search" aria-pressed={webSearchEnabled && !isUnsupported}
-              onClick={() => { if (!isUnsupported) setWebSearchEnabled((enabled) => !enabled); }}
-              title={isUnsupported ? 'Web search is disabled because the selected model is offline/unsupported.' : webSearchEnabled ? 'Web search is enabled' : 'Web search is disabled'}>
-              <Globe size={16} /><span>Web {webSearchEnabled && !isUnsupported ? 'on' : 'off'}</span>
-            </button>
-            {isEngineAugmented && <span data-testid="web-search-engine-augmented-hint" title="Sthira provides web context to this model." className="universal-capability-hint"><Info size={14} /></span>}
-            {isUnsupported && <span data-testid="web-search-unsupported-hint" className="universal-capability-hint">Offline</span>}
-          </div>
-          <div className="universal-model" ref={dropdownRef}>
-            <button type="button" data-testid="home-model-selector" onClick={handleToggleModelDropdown}
-              aria-label={selectedModel ? `Choose model: ${modelChipLabel}` : 'Select a model'}
-              aria-expanded={isModelDropdownOpen} aria-controls="home-model-options"
-              title={selectedModel ? `Switch model: ${modelChipLabel}` : 'Select a model or configure providers'} className="universal-model-trigger">
-              <Cpu size={16} /><span>{modelChipLabel}</span><ChevronDown size={14} />
-            </button>
-            {isModelDropdownOpen && (
-              <div id="home-model-options" className="universal-model-options sthira-popover" aria-label="Available models">
-                <div className="universal-model-heading">Model for this session<span>{modelChipLabel}</span></div>
-                {catalog.length === 0 && <p className="universal-model-empty">No models configured. Capture works without a model.</p>}
-                {catalog.map((provider) => {
-                  const enabledModels = provider.is_enabled ? provider.models.filter((model) => model.is_enabled) : [];
-                  return <div key={provider.id} className="universal-provider-group">
-                    <p>{getProviderIcon(provider.provider_type, provider.id)} {provider.display_name}</p>
-                    {enabledModels.length === 0 ? <span className="universal-model-empty">No enabled models</span> : enabledModels.map((model) => (
-                      <button type="button" key={model.id} aria-pressed={selectedModel?.id === model.id}
-                        onClick={() => { sessionModels.current[currentMode] = model.id; setSelectedModel(model); setIsModelDropdownOpen(false); dropdownRef.current?.querySelector('button')?.focus(); }}>
-                        <span className="universal-model-name"><span>{model.display_name || model.model_identifier}</span><small>{model.model_identifier}</small></span>
-                        <WebSearchCapabilityBadge capability={model.web_search_capability} />
-                        {selectedModel?.id === model.id && <Check size={16} />}
-                      </button>
-                    ))}
-                  </div>;
-                })}
-                {(currentMode === 'plan' || currentMode === 'research') && (
-                  <button type="button" onClick={handleLiveAdaptiveStream} disabled={!ready || isLoading || isAdaptiveStreaming || !inputVal.trim()} className="universal-live" title="Preview a live formatted response">
-                    <Sparkles size={15} /> {isAdaptiveStreaming ? 'Streaming…' : 'Live Stream'}
-                  </button>
-                )}
-                {onOpenSettings && <button type="button" className="universal-manage-models" onClick={() => { setIsModelDropdownOpen(false); onOpenSettings(); }}>Connect Providers &amp; Fetch Models <Plus size={16} /></button>}
-              </div>
-            )}
-          </div>
-
-        </div>}
+      </form>
+      {floatingDictationEnabled() && <div className="home-dictation-feedback" ref={setDictationTarget}/>}
       </div>
+      <p id="universal-key-hint" className="composer-key-hint">{currentMode === 'capture' ? 'Enter to save' : 'Enter to start'}<span>Shift Enter for a new line</span></p>
+      {currentMode !== 'capture' && !ready && <p className="workflow-setup-notice" role="status">{!validSourceScope ? 'The selected source project is unavailable. Choose another scope in Sources.' : currentMode === 'ask' && Array.from(inputVal.trim()).length > 2000 ? 'Ask accepts questions up to 2,000 characters. Your text is still here.' : workflows.loading ? 'Loading workflow settings…' : workflows.error ? 'Workflow settings are unavailable.' : !workflowEnabled ? 'Enable this workflow in Settings to continue.' : 'Choose an available model in Settings to continue.'} {validSourceScope && !(currentMode === 'ask' && Array.from(inputVal.trim()).length > 2000) && <button type="button" onClick={openWorkflowSettings}>Open Settings</button>}</p>}
+      {openControl === 'workflow' && <ComposerPopover id="home-workflow-menu" label="Choose a workflow" anchor={workflowTrigger} onClose={closePopover} menu>
+        {modes.map(({mode, label, description, icon: Icon}) => <button key={mode} type="button" role="menuitemradio" aria-checked={currentMode === mode} data-testid={`mode-btn-${mode}`} className="composer-workflow-option" onClick={() => selectWorkflow(mode)}><Icon size={17} aria-hidden="true" /><span><strong>{label}</strong><small>{description}</small></span>{currentMode === mode && <Check size={16} aria-hidden="true" />}</button>)}
+      </ComposerPopover>}
+      {openControl === 'model' && <ComposerPopover id="home-model-options" label="Available models" anchor={modelTrigger} onClose={closePopover} wide>
+        <div className="universal-model-heading">Model for this session<span>{modelChipLabel}</span></div>
+        {catalog.length === 0 && <p className="universal-model-empty">No models configured. Capture works without a model.</p>}
+        {catalog.map(provider => <div key={provider.id} className="universal-provider-group"><p>{provider.display_name}</p>
+          {(!provider.is_enabled || !provider.models.some(model => model.is_enabled)) ? <span className="universal-model-empty">No enabled models</span> : provider.models.filter(model => model.is_enabled).map(model => <button type="button" key={model.id} aria-pressed={selectedModel?.id === model.id} onClick={() => { sessionModels.current[currentMode] = model.id; setSelectedModel(model); setAnswer(null); closePopover(); }}><span className="universal-model-name"><span>{model.display_name || model.model_identifier}</span><small>{model.model_identifier}</small></span><WebSearchCapabilityBadge capability={model.web_search_capability} />{selectedModel?.id === model.id && <Check size={16} />}</button>)}
+        </div>)}
+        {(currentMode === 'plan' || currentMode === 'research') && <details className="composer-preview"><summary>Optional model preview</summary><p>Uses your prompt only. Run Research to apply the Sources settings.</p><button type="button" onClick={handleLiveAdaptiveStream} disabled={!ready || isLoading || isAdaptiveStreaming || !inputVal.trim()} className="universal-live"><Sparkles size={15} />{isAdaptiveStreaming ? 'Streaming…' : 'Live Stream'}</button></details>}
+        {onOpenSettings && <button type="button" className="universal-manage-models" onClick={() => { closePopover(false); onOpenSettings(); }}>Connect Providers &amp; Fetch Models <Plus size={16} /></button>}
+      </ComposerPopover>}
+      {openControl === 'sources' && <ComposerPopover id="home-sources-menu" label="Sources" anchor={sourcesTrigger} onClose={closePopover}>
+        <div className="composer-source-settings"><h3>Sources</h3>
+          {usesSavedPages ? <><label>Saved-page scope<select aria-label="Saved-page scope" value={sourceProjectId ?? ''} onChange={event => { setSourceProjectId(event.target.value || null); setAnswer(null); }}><option value="">All personal pages</option>{!validSourceScope && <option value={sourceProjectId!}>Unavailable project</option>}{projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
+            {currentMode === 'research' ? <><label className="composer-web-toggle"><span><Globe size={16} aria-hidden="true" />Web access</span><input type="checkbox" aria-label="Web access" data-testid="toggle-web-search" checked={webSearchEnabled && !isUnsupported} disabled={isUnsupported} onChange={event => setWebSearchEnabled(event.target.checked)} /></label>{isUnsupported && <p>This model is marked as unavailable for web research. Choose another model to enable web access.</p>}<p>With web access on, Research uses web sources. The saved-page scope applies when web is off or retrieval falls back to local pages. Only search terms go to the search provider; retrieved context goes to the selected model.</p></> : <p>Saved personal pages only. Web access is off. Relevant excerpts go to your selected model; no page is created.</p>}
+          </> : <p>{activeWorkflow.label} uses your prompt only. No saved pages or web sources are read.</p>}
+        </div>
+      </ComposerPopover>}
+      {currentMode === 'ask' && isLoading && <p role="status" className="composer-answer-status">Retrieving saved evidence and answering with {modelChipLabel}…</p>}
+      {answer && <WorkspaceAnswerResult answer={answer} onOpenArtifact={id => onOpenArtifact?.(id, null)} />}
 
       {/* Status Notice */}
       {statusMsg && (
@@ -506,20 +521,20 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
 
       {/* Interactive Action Preview Card for Plan & Research Modes */}
       {structuredPreview && (
-        <div className="sthira-motion-popover mt-4 pt-4 border-t border-[#ECE9E0] dark:border-[#2C2E27] bg-[#FAF8F3] dark:bg-[#161714] -mx-6 -mb-6 p-6 rounded-b-2xl space-y-4">
+        <div className="sthira-motion-popover mt-4 pt-4 border-t border-sthira-border bg-sthira-canvas p-6 rounded-b-2xl space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded bg-[#282C25] dark:bg-[#383B32] text-white text-[10px] font-bold uppercase tracking-wider">
+              <span className="px-2 py-0.5 rounded bg-sthira-primary text-sthira-on-primary text-[10px] font-bold uppercase tracking-wider">
                 {structuredPreview.mode} Mode
               </span>
-              <span className="text-xs font-semibold text-[#1E201C] dark:text-[#EDEAE2]">
+              <span className="text-xs font-semibold text-sthira-text">
                 {structuredPreview.summary}
               </span>
             </div>
             <button
               type="button"
               onClick={() => setStructuredPreview(null)}
-              className="text-[#6E6D66] dark:text-[#9E9C93] hover:text-[#1E201C] dark:hover:text-[#EDEAE2] p-1 rounded-lg hover:bg-[#EFECE4] dark:hover:bg-[#22241F] transition-colors"
+              className="text-sthira-text-muted hover:text-sthira-text p-1 rounded-lg hover:bg-sthira-surface-muted transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -528,14 +543,14 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
           {/* Identified Phases */}
           {structuredPreview.identified_phases.length > 0 && (
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#6E6D66] dark:text-[#9E9C93] mb-1.5 flex items-center gap-1">
-                <Layers className="w-3.5 h-3.5 text-[#282C25] dark:text-[#EDEAE2]" />
+              <div className="text-[11px] font-bold uppercase tracking-wider text-sthira-text-muted mb-1.5 flex items-center gap-1">
+                <Layers className="w-3.5 h-3.5 text-sthira-text" />
                 Deconstructed Phases &amp; Milestones
               </div>
-              <ul className="space-y-1 bg-[#FFFFFF] dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-xl p-3 text-xs text-[#1E201C] dark:text-[#EDEAE2]">
+              <ul className="space-y-1 bg-sthira-surface border border-sthira-border rounded-xl p-3 text-xs text-sthira-text">
                 {structuredPreview.identified_phases.map((phase, idx) => (
                   <li key={idx} className="flex items-start gap-2">
-                    <span className="w-4 h-4 rounded-full bg-[#EFECE4] text-[#282C25] font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                    <span className="w-4 h-4 rounded-full bg-sthira-surface-muted text-sthira-text font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
                       {idx + 1}
                     </span>
                     <span>{phase}</span>
@@ -548,14 +563,14 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
           {/* Open Questions */}
           {structuredPreview.open_questions.length > 0 && (
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#6E6D66] mb-1.5 flex items-center gap-1">
-                <HelpCircle className="w-3.5 h-3.5 text-[#282C25]" />
+              <div className="text-[11px] font-bold uppercase tracking-wider text-sthira-text-muted mb-1.5 flex items-center gap-1">
+                <HelpCircle className="w-3.5 h-3.5 text-sthira-text" />
                 Unresolved Invariants &amp; Open Questions
               </div>
-              <ul className="space-y-1 bg-[#FFFFFF] border border-[#E8E5DC] rounded-xl p-3 text-xs text-[#6E6D66]">
+              <ul className="space-y-1 bg-sthira-surface border border-sthira-border rounded-xl p-3 text-xs text-sthira-text-muted">
                 {structuredPreview.open_questions.map((q, idx) => (
                   <li key={idx} className="flex items-start gap-1.5">
-                    <span className="text-[#1E201C] font-semibold">•</span>
+                    <span className="text-sthira-text font-semibold">•</span>
                     <span>{q}</span>
                   </li>
                 ))}
@@ -570,7 +585,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
               type="button"
               onClick={handleCreateProjectAction}
               disabled={isLoading}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#282C25] text-white text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer shadow-xs disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-sthira-primary text-sthira-on-primary text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer shadow-xs disabled:opacity-50"
             >
               <FolderPlus className="w-3.5 h-3.5" />
               <span>Create as Project</span>
@@ -582,7 +597,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
                 type="button"
                 onClick={() => setIsAddPageDropdownOpen((prev) => !prev)}
                 disabled={isLoading}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#EFECE4] hover:bg-[#E5E1D6] text-[#1E201C] text-xs font-medium border border-[#E8E5DC] transition-colors cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-sthira-surface-muted hover:bg-sthira-surface-muted text-sthira-text text-xs font-medium border border-sthira-border transition-colors cursor-pointer disabled:opacity-50"
               >
                 <FileText className="w-3.5 h-3.5" />
                 <span>
@@ -591,19 +606,19 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
                     ? `(${projects.find((p) => p.id === selectedProjectId)?.name})`
                     : ''}
                 </span>
-                <ChevronDown className="w-3 h-3 text-[#6E6D66]" />
+                <ChevronDown className="w-3 h-3 text-sthira-text-muted" />
               </button>
 
               {isAddPageDropdownOpen && (
-                <div className="sthira-motion-popover sthira-popover absolute left-0 bottom-full mb-1.5 w-60 bg-[#FFFFFF] border border-[#E8E5DC] rounded-xl shadow-xl z-50 p-2 space-y-1" data-placement="top">
-                  <div className="text-[10px] font-bold text-[#8C8A82] uppercase tracking-wider px-2 py-0.5">
+                <div className="sthira-motion-popover sthira-popover absolute left-0 bottom-full mb-1.5 w-60 bg-sthira-surface border border-sthira-border rounded-xl shadow-xl z-50 p-2 space-y-1" data-placement="top">
+                  <div className="text-[10px] font-bold text-sthira-text-muted uppercase tracking-wider px-2 py-0.5">
                     Select Target Project
                   </div>
                   {projects.length === 0 ? (
                     <button
                       type="button"
                       onClick={() => handleAddPageAction('default-active-proj')}
-                      className="w-full text-left px-2 py-1.5 rounded-lg text-xs hover:bg-[#EFECE4] text-[#1E201C]"
+                      className="w-full text-left px-2 py-1.5 rounded-lg text-xs hover:bg-sthira-surface-muted text-sthira-text"
                     >
                       Default Active Workspace
                     </button>
@@ -616,7 +631,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
                           setSelectedProjectId(p.id);
                           handleAddPageAction(p.id);
                         }}
-                        className="w-full text-left px-2 py-1.5 rounded-lg text-xs hover:bg-[#EFECE4] text-[#1E201C] flex items-center justify-between"
+                        className="w-full text-left px-2 py-1.5 rounded-lg text-xs hover:bg-sthira-surface-muted text-sthira-text flex items-center justify-between"
                       >
                         <span className="truncate">{p.name}</span>
                         {selectedProjectId === p.id && <Check className="w-3 h-3 shrink-0" />}
@@ -632,7 +647,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
               type="button"
               onClick={handleSaveStandaloneAction}
               disabled={isLoading}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#EFECE4] hover:bg-[#E5E1D6] text-[#3A3B36] text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-sthira-surface-muted hover:bg-sthira-surface-muted text-sthira-text text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
             >
               <Bookmark className="w-3.5 h-3.5" />
               <span>Save Standalone Note</span>
@@ -643,18 +658,18 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
 
       {/* Legacy/Act Standard Plan Display */}
       {activePlan && (
-        <div className="sthira-motion-popover mt-4 pt-4 border-t border-[#ECE9E0] bg-[#FAF8F3] -mx-6 -mb-6 p-6 rounded-b-2xl">
+        <div className="sthira-motion-popover mt-4 pt-4 border-t border-sthira-border bg-sthira-canvas p-6 rounded-b-2xl">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#6E6D66] flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#282C25]" />
+            <span className="text-xs font-semibold uppercase tracking-wider text-sthira-text-muted flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-sthira-text" />
               Intent: {activePlan.intent_type.replace('_', ' ')}
             </span>
-            <span className="text-xs text-[#6E6D66]">
+            <span className="text-xs text-sthira-text-muted">
               Confidence: {Math.round(activePlan.confidence * 100)}%
             </span>
           </div>
 
-          <div className="text-sm text-[#1E201C] mb-3 leading-relaxed">
+          <div className="text-sm text-sthira-text mb-3 leading-relaxed">
             {activePlan.payload?.answer || 'Synthesized plan ready.'}
           </div>
 
@@ -663,9 +678,9 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
               type="button"
               onClick={() => {
                 setActivePlan(null);
-                setInputVal('');
+                clearSubmittedDraft();
               }}
-              className="px-3 py-1.5 rounded-lg bg-[#282C25] text-white text-xs font-medium hover:opacity-90 transition-opacity"
+              className="px-3 py-1.5 rounded-lg bg-sthira-primary text-sthira-on-primary text-xs font-medium hover:opacity-90 transition-opacity"
             >
               Done
             </button>
@@ -675,20 +690,20 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
 
       {/* Live Live response Preview */}
       {hasStreamOutput && (
-        <div className="sthira-motion-popover mt-4 pt-4 border-t border-[#ECE9E0] bg-[#FAF8F3] -mx-6 -mb-6 p-6 rounded-b-2xl space-y-4">
+        <div className="sthira-motion-popover mt-4 pt-4 border-t border-sthira-border bg-sthira-canvas p-6 rounded-b-2xl space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded bg-[#282C25] text-white text-[10px] font-bold uppercase tracking-wider">
+              <span className="px-2 py-0.5 rounded bg-sthira-primary text-sthira-on-primary text-[10px] font-bold uppercase tracking-wider">
                 Live response
               </span>
-              <span className="text-xs font-semibold text-[#1E201C]">
+              <span className="text-xs font-semibold text-sthira-text">
                 {currentMode.toUpperCase()} STREAM
               </span>
             </div>
             <button
               type="button"
               onClick={resetStream}
-              className="text-[#6E6D66] hover:text-[#1E201C] p-1 rounded-lg hover:bg-[#EFECE4] transition-colors cursor-pointer"
+              className="text-sthira-text-muted hover:text-sthira-text p-1 rounded-lg hover:bg-sthira-surface-muted transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>

@@ -1,6 +1,9 @@
 mod account_sign_in;
 pub mod agent_connections;
+pub mod agent_presets;
+pub mod agent_skills;
 pub mod ai_setup;
+pub mod capability_readiness;
 pub mod close_requests;
 pub mod commands;
 pub mod connections;
@@ -10,12 +13,14 @@ pub mod external_tools;
 pub mod first_use;
 pub mod home_layout;
 mod live_collab;
+pub mod local_search;
 #[cfg(target_os = "macos")]
 mod macos_dialogs;
 pub mod migration;
 pub mod naming;
 pub mod page_media;
 pub mod personal_backups;
+pub mod plan_tasks;
 pub mod project_outcomes;
 pub mod projects;
 pub mod release_profile;
@@ -23,6 +28,7 @@ pub mod resume;
 pub mod resume_pack;
 pub mod scheduler;
 pub mod seed;
+pub mod semantic_retrieval;
 mod shared_agents;
 pub mod shared_drafts;
 pub mod shared_memory;
@@ -247,6 +253,14 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
             migration::cmd_get_migration,
             migration::cmd_cancel_migration,
             migration::cmd_rollback_migration,
+            agent_presets::cmd_list_agent_presets,
+            agent_presets::cmd_create_agent_preset,
+            agent_presets::cmd_update_agent_preset,
+            agent_presets::cmd_duplicate_agent_preset,
+            agent_presets::cmd_set_agent_preset_archived,
+            agent_presets::cmd_get_agent_run_preset_receipt,
+            agent_skills::cmd_list_agent_skills,
+            agent_skills::cmd_get_agent_run_skill_receipt,
             workspace_agent::cmd_create_agent_run,
             workspace_agent::cmd_list_handoff_connections,
             workspace_agent::cmd_list_agent_handoffs,
@@ -308,6 +322,14 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
             commands::cmd_clear_vault_data,
             commands::cmd_seed_demo_workspace,
             commands::cmd_search_all,
+            capability_readiness::cmd_check_model_capability,
+            capability_readiness::cmd_check_embedding_capability,
+            semantic_retrieval::cmd_semantic_index_status,
+            semantic_retrieval::cmd_rebuild_semantic_index,
+            semantic_retrieval::cmd_stop_semantic_index,
+            semantic_retrieval::cmd_find_semantic,
+            local_search::cmd_local_search_status,
+            local_search::cmd_rebuild_local_search_index,
             commands::cmd_synthesize_and_create_research,
             commands::cmd_answer_question,
             workspace_answers::cmd_ask_workspace,
@@ -355,12 +377,16 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
             commands::cmd_get_search_providers,
             commands::cmd_get_credential_storage_status,
             commands::cmd_save_search_provider,
+            commands::cmd_add_search_provider_preset,
             commands::cmd_test_search_provider,
             commands::cmd_import_web_source_to_vault,
             commands::cmd_execute_web_research,
             commands::cmd_create_research_page,
             commands::cmd_run_research_into_page,
             commands::cmd_stream_adaptive_run,
+            plan_tasks::cmd_start_plan_task,
+            plan_tasks::cmd_stop_plan_task,
+            plan_tasks::cmd_retry_plan_task,
             commands::cmd_get_sidebar_items,
             commands::cmd_toggle_pin,
             commands::cmd_get_workspace_index,

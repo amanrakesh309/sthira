@@ -606,7 +606,7 @@ export async function searchAll(query: string): Promise<SearchResultItem[]> {
   const reference=parseReferenceQuery(query);
   const directId=/^[0-9a-f-]{36}$/i.test(query.trim());
   return getBrowserConnectionItems().filter(item=>reference?sameEntity(item.entity,reference):directId?item.entity.id===query.trim():`${item.entity.title} ${item.content_md}`.toLowerCase().includes(query.trim().toLowerCase()))
-    .slice(0,25).map(item=>({id:item.entity.id,title:item.entity.title,kind:item.entity.kind==='project'?'project':'document',project_id:item.entity.project_id,excerpt:item.content_md.slice(0,120)}));
+    .slice(0,25).map(item=>({id:item.entity.id,title:item.entity.title,kind:item.entity.kind==='project'?'project':'document',project_id:item.entity.project_id,excerpt:item.content_md.slice(Math.max(0,item.content_md.toLowerCase().indexOf(query.trim().toLowerCase())-60),Math.max(0,item.content_md.toLowerCase().indexOf(query.trim().toLowerCase())-60)+220)}));
 }
 
 export async function synthesizeAndCreateResearch(
@@ -1642,6 +1642,22 @@ export async function getSearchProviders(): Promise<SearchProviderEntry[]> {
   return mockSearchProviders.map(({api_key,...provider})=>({...provider,has_api_key:!!api_key}));
 }
 
+export type SearchProviderPresetId = 'keenable' | 'ollama-search';
+
+export async function addSearchProviderPreset(presetId: SearchProviderPresetId): Promise<SearchProviderEntry> {
+  if (isTauri) return await invoke<SearchProviderEntry>('cmd_add_search_provider_preset', { presetId });
+  const existing = mockSearchProviders.find(provider => provider.id === presetId);
+  if (existing) {
+    const { api_key, ...safe } = existing;
+    return { ...safe, has_api_key: !!api_key };
+  }
+  const preset: SearchProviderEntry = presetId === 'keenable'
+    ? { id: 'keenable', display_name: 'Keenable', provider_type: 'keenable_public', endpoint_url: 'https://api.keenable.ai/v1/search/public', is_enabled: false, is_default: false }
+    : { id: 'ollama-search', display_name: 'Ollama Search', provider_type: 'ollama_search', endpoint_url: 'https://ollama.com/api/web_search', is_enabled: false, is_default: false };
+  mockSearchProviders.push(preset);
+  return { ...preset, has_api_key: false };
+}
+
 export async function saveSearchProvider(
   entry: SearchProviderEntry
 ): Promise<void> {
@@ -1793,7 +1809,7 @@ export async function executeWebResearch(
       { stage: 'searching', message: `Searching web for "${query}" via DuckDuckGo...` },
       { stage: 'scraped', message: 'Scraped 1 source...' },
       { stage: 'synthesizing', message: 'Synthesizing research...' },
-      { stage: 'done', message: 'Research complete.' },
+      { stage: 'done', message: 'Research draft ready for review.' },
     ],
     sources: [
       { index: 1, url, domain: 'docs.rs', title: `${query} Architecture & Safety Specifications`, favicon_url: favicon },
@@ -1980,7 +1996,8 @@ export async function runResearchIntoPage(
   webSearchMode: WebSearchMode,
   onStage?: (stage: ResearchStage) => void,
   templateId?: string | null,
-  modelId?: string | null
+  modelId?: string | null,
+  scopeProjectId?: string | null
 ): Promise<WebResearchResult> {
   if (isTauri) {
     const channel = new Channel<ResearchStage>();
@@ -1988,6 +2005,7 @@ export async function runResearchIntoPage(
       onStage?.(message);
     };
     return await invoke<WebResearchResult>('cmd_run_research_into_page', {
+      scopeProjectId: scopeProjectId ?? null,
       artifactId,
       artifact_id: artifactId,
       query,

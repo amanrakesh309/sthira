@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
 import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -12,7 +13,17 @@ const offlineDocuments = ['../../../docs/user-guide.md', '../../../CHANGELOG.md'
 // https://vitejs.dev/config/
 // restarted for tailwind config: 1
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    {
+      name: 'sthira-appearance-prepaint',
+      transformIndexHtml: {
+        order: 'pre',
+        handler: (html) => html.replace('<!-- sthira-appearance-prepaint -->',
+          `<script id="sthira-appearance-init">${readFileSync(new URL('./src/context/appearance-preferences.js', import.meta.url), 'utf8')}</script>`),
+      },
+    },
+    react(),
+  ],
   clearScreen: false,
   server: {
     port: 1420,

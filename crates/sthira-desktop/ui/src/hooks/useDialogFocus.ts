@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
 export interface DialogFocusOptions {
+  /** Release containment for an explicit focus handoff before unmount. */
+  shouldContainFocus?: () => boolean;
   /** Keep fixed header/footer controls from scrolling their enclosing dialog during Tab wrapping. */
   preventScrollOnWrap?: boolean;
   /** Extra containers (such as portaled popovers owned by this dialog) included in focus & Tab wrapping. */
@@ -16,6 +18,9 @@ export interface DialogFocusOptions {
 
 const FOCUSABLE_SELECTOR =
   'button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
+
+// Only the most recently opened dialog owns keyboard/focus containment.
+const activeDialogs: object[] = [];
 
 function collectFocusable(containers: (HTMLElement | null)[]): HTMLElement[] {
   const seen = new Set<HTMLElement>();
@@ -56,18 +61,34 @@ export function useDialogFocus(
   useEffect(() => {
     if (!open) return;
     const previous = returnFocus.current;
+    const owner = {};
+    activeDialogs.push(owner);
+    const isTop = () => activeDialogs[activeDialogs.length - 1] === owner;
     const allContainers = () => [panel.current, ...(optsRef.current?.extraContainers?.() || [])];
     const elements = () => collectFocusable(allContainers());
     const insideContainers = (target: Element | null) =>
       Boolean(target && allContainers().some((c) => c && c.contains(target)));
 
+    let lastInside: HTMLElement | null = null;
+    const containFocus = () => {
+      if (!isTop() || optsRef.current?.shouldContainFocus?.() === false) return;
+      if (insideContainers(document.activeElement)) {
+        lastInside = document.activeElement as HTMLElement;
+        return;
+      }
+      // Editors may schedule focus in an animation frame after a dialog opens.
+      const target = lastInside?.isConnected && !lastInside.hasAttribute('disabled')
+        ? lastInside : optsRef.current?.initialFocus?.current || elements()[0] || panel.current;
+      target?.focus({ preventScroll: true });
+    };
     if (!insideContainers(document.activeElement)) {
       const target = optsRef.current?.initialFocus?.current || elements()[0];
       target?.focus();
     }
     const focusWrapped = (target: HTMLElement | undefined) => target?.focus(optsRef.current?.preventScrollOnWrap ? { preventScroll: true } : undefined);
+    containFocus();
     const keys = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || !isTop()) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -97,8 +118,12 @@ export function useDialogFocus(
       }
     };
     document.addEventListener('keydown', keys);
+    document.addEventListener('focusin', containFocus);
     return () => {
+      const index = activeDialogs.indexOf(owner);
+      if (index !== -1) activeDialogs.splice(index, 1);
       document.removeEventListener('keydown', keys);
+      document.removeEventListener('focusin', containFocus);
       if (optsRef.current?.shouldRestoreFocus && !optsRef.current.shouldRestoreFocus()) return;
       const explicit = optsRef.current?.restoreFocusTarget?.current;
       const target = explicit && explicit.isConnected ? explicit : previous;

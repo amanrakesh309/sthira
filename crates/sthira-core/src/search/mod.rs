@@ -1,4 +1,10 @@
+mod hosted;
+use hosted::parse_retry_after_headers;
 pub mod scraper;
+pub use hosted::{
+    parse_hosted_search_json, parse_retry_after, HostedSearchKind, HostedSearchProvider,
+    KEENABLE_SEARCH_ENDPOINT, OLLAMA_SEARCH_ENDPOINT,
+};
 
 use async_trait::async_trait;
 use regex::Regex;
@@ -69,6 +75,8 @@ pub struct SearchError {
     pub provider: String,
     pub kind: SearchErrorKind,
     pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_after_seconds: Option<u64>,
 }
 
 impl std::fmt::Display for SearchError {
@@ -82,7 +90,11 @@ impl std::fmt::Display for SearchError {
                 )
             }
             SearchErrorKind::RateLimited => {
-                write!(f, "Rate limited by '{}': {}", self.provider, self.message)
+                write!(f, "Rate limited by '{}': {}", self.provider, self.message)?;
+                if let Some(seconds) = self.retry_after_seconds {
+                    write!(f, "; retry after {seconds} seconds")?;
+                }
+                Ok(())
             }
             SearchErrorKind::AuthenticationOrConfig => {
                 write!(
@@ -133,11 +145,26 @@ impl std::fmt::Display for SearchError {
 impl std::error::Error for SearchError {}
 
 impl SearchError {
+    pub fn with_retry_after(mut self, seconds: Option<u64>) -> Self {
+        self.retry_after_seconds = seconds.filter(|value| *value > 0);
+        self
+    }
+    pub fn stops_query_run(&self) -> bool {
+        matches!(
+            self.kind,
+            SearchErrorKind::RateLimited
+                | SearchErrorKind::ChallengeDetected
+                | SearchErrorKind::AuthenticationOrConfig
+                | SearchErrorKind::ProviderDisabledOrUnknown
+        )
+    }
+
     pub fn challenge(provider: impl Into<String>, message: impl Into<String>) -> Self {
         Self {
             provider: provider.into(),
             kind: SearchErrorKind::ChallengeDetected,
             message: message.into(),
+            retry_after_seconds: None,
         }
     }
 
@@ -146,6 +173,7 @@ impl SearchError {
             provider: provider.into(),
             kind: SearchErrorKind::RateLimited,
             message: message.into(),
+            retry_after_seconds: None,
         }
     }
 
@@ -154,6 +182,7 @@ impl SearchError {
             provider: provider.into(),
             kind: SearchErrorKind::AuthenticationOrConfig,
             message: message.into(),
+            retry_after_seconds: None,
         }
     }
 
@@ -162,6 +191,7 @@ impl SearchError {
             provider: provider.into(),
             kind: SearchErrorKind::ConnectionFailed,
             message: message.into(),
+            retry_after_seconds: None,
         }
     }
 
@@ -170,6 +200,7 @@ impl SearchError {
             provider: provider.into(),
             kind: SearchErrorKind::Timeout,
             message: message.into(),
+            retry_after_seconds: None,
         }
     }
 
@@ -182,6 +213,7 @@ impl SearchError {
             provider: provider.into(),
             kind: SearchErrorKind::ProviderHttp(status),
             message: message.into(),
+            retry_after_seconds: None,
         }
     }
 
@@ -193,6 +225,7 @@ impl SearchError {
             provider: provider.into(),
             kind: SearchErrorKind::MalformedOrUnrecognizedResponse,
             message: message.into(),
+            retry_after_seconds: None,
         }
     }
 
@@ -204,6 +237,7 @@ impl SearchError {
             provider: provider.into(),
             kind: SearchErrorKind::ProviderDisabledOrUnknown,
             message: message.into(),
+            retry_after_seconds: None,
         }
     }
 }
@@ -651,10 +685,10 @@ impl SearchProvider for SearxngProvider {
 
         let status = resp.status();
         if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-            return Err(SearchError::rate_limited(
-                "searxng",
-                "HTTP 429 Too Many Requests",
-            ));
+            return Err(
+                SearchError::rate_limited("searxng", "HTTP 429 Too Many Requests")
+                    .with_retry_after(parse_retry_after_headers(resp.headers())),
+            );
         }
         if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
             return Err(SearchError::auth_or_config(
@@ -847,10 +881,10 @@ impl SearchProvider for BraveSearchProvider {
 
         let status = resp.status();
         if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-            return Err(SearchError::rate_limited(
-                "brave",
-                "HTTP 429 Too Many Requests",
-            ));
+            return Err(
+                SearchError::rate_limited("brave", "HTTP 429 Too Many Requests")
+                    .with_retry_after(parse_retry_after_headers(resp.headers())),
+            );
         }
         if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
             return Err(SearchError::auth_or_config(
@@ -1017,10 +1051,10 @@ impl SearchProvider for TavilyProvider {
 
         let status = resp.status();
         if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-            return Err(SearchError::rate_limited(
-                "tavily",
-                "HTTP 429 Too Many Requests",
-            ));
+            return Err(
+                SearchError::rate_limited("tavily", "HTTP 429 Too Many Requests")
+                    .with_retry_after(parse_retry_after_headers(resp.headers())),
+            );
         }
         if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
             return Err(SearchError::auth_or_config(
@@ -1244,10 +1278,10 @@ impl SearchProvider for DuckDuckGoProvider {
 
         let status = resp.status();
         if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-            return Err(SearchError::rate_limited(
-                "duckduckgo",
-                "HTTP 429 Too Many Requests",
-            ));
+            return Err(
+                SearchError::rate_limited("duckduckgo", "HTTP 429 Too Many Requests")
+                    .with_retry_after(parse_retry_after_headers(resp.headers())),
+            );
         }
         if status == reqwest::StatusCode::UNAUTHORIZED {
             return Err(SearchError::auth_or_config(
@@ -1312,7 +1346,18 @@ pub fn build_search_provider(
             format!("Search provider '{}' is disabled", entry.display_name),
         ));
     }
+    validate_search_provider_configuration(entry)?;
     match entry.provider_type.as_str() {
+        "keenable_public" => Ok(Box::new(HostedSearchProvider::new(
+            HostedSearchKind::Keenable,
+            entry.endpoint_url.clone(),
+            None,
+        ))),
+        "ollama_search" => Ok(Box::new(HostedSearchProvider::new(
+            HostedSearchKind::Ollama,
+            entry.endpoint_url.clone(),
+            entry.api_key.clone(),
+        ))),
         "searxng" => Ok(Box::new(SearxngProvider::new(entry.endpoint_url.clone()))),
         "brave" => Ok(Box::new(BraveSearchProvider::new(
             entry.endpoint_url.clone(),
@@ -1336,6 +1381,13 @@ pub fn build_search_provider_with_credentials(
     entry: &SearchProviderEntry,
     credentials: &crate::credentials::Credentials,
 ) -> Result<Box<dyn SearchProvider>, SearchError> {
+    if !entry.is_enabled {
+        return Err(SearchError::provider_disabled_or_unknown(
+            &entry.id,
+            "Search provider is disabled",
+        ));
+    }
+    validate_search_provider_configuration(entry)?;
     let mut resolved = entry.clone();
     resolved.api_key = credentials
         .resolve(
@@ -1344,4 +1396,30 @@ pub fn build_search_provider_with_credentials(
         )
         .map_err(|error| SearchError::auth_or_config(&entry.id, error.to_string()))?;
     build_search_provider(&resolved)
+}
+
+/// Reviewed hosted presets use fixed endpoints; credentials cannot be redirected.
+pub fn validate_search_provider_configuration(
+    entry: &SearchProviderEntry,
+) -> Result<(), SearchError> {
+    let expected = match entry.provider_type.as_str() {
+        "keenable_public" => Some(KEENABLE_SEARCH_ENDPOINT),
+        "ollama_search" => Some(OLLAMA_SEARCH_ENDPOINT),
+        _ => None,
+    };
+    if expected.is_some_and(|endpoint| entry.endpoint_url != endpoint) {
+        return Err(SearchError::auth_or_config(
+            &entry.id,
+            "This hosted search provider requires its official HTTPS endpoint",
+        ));
+    }
+    if entry.provider_type == "keenable_public"
+        && entry.api_key.as_deref().is_some_and(|key| !key.is_empty())
+    {
+        return Err(SearchError::auth_or_config(
+            &entry.id,
+            "Keenable public search does not accept an API key",
+        ));
+    }
+    Ok(())
 }

@@ -291,49 +291,94 @@ pub fn validate_wav(bytes: &[u8]) -> Result<(), String> {
     }
     Ok(())
 }
-/// Reject digital silence or near-silent floor so Whisper does not hallucinate words on empty captures.
-pub fn has_audible_pcm(bytes: &[u8]) -> bool {
-    let pcm = bytes.get(44..).unwrap_or(&[]);
-    if pcm.len() < 2 {
-        return false;
+// Bounded signal preparation, not a claim that arbitrary audible sound is speech.
+// A single click or a constant device offset must not admit an empty recording.
+const PCM_WINDOW_SAMPLES: usize = 480; // 30ms at the required 16kHz.
+const PCM_HOP_SAMPLES: usize = 240; // Overlap avoids an arbitrary 30ms alignment cutoff.
+const MIN_ACTIVE_WINDOWS: usize = 5; // Five overlapping windows span 90ms.
+const OUTER_PADDING_SAMPLES: usize = 4800; // 300ms protects word boundaries.
+fn centered_pcm_rms(window: &[u8]) -> f64 {
+    let samples = window.as_chunks::<2>().0;
+    if samples.is_empty() {
+        return 0.0;
     }
-    let mut peak: i32 = 0;
-    let mut sum_sq: f64 = 0.0;
-    let mut count = 0usize;
-    for chunk in pcm.as_chunks::<2>().0 {
-        let sample = i16::from_le_bytes(*chunk) as i32;
-        let abs = sample.saturating_abs();
-        if abs > peak {
-            peak = abs;
+    let mut sum = 0.0;
+    let mut sum_sq = 0.0;
+    for sample in samples {
+        let value = i16::from_le_bytes(*sample) as f64;
+        sum += value;
+        sum_sq += value * value;
+    }
+    let mean = sum / samples.len() as f64;
+    (sum_sq / samples.len() as f64 - mean * mean)
+        .max(0.0)
+        .sqrt()
+}
+fn sustained_pcm_bounds(bytes: &[u8]) -> Option<(usize, usize)> {
+    let pcm = bytes.get(44..)?;
+    let mut consecutive = 0;
+    let admitted = pcm
+        .windows(PCM_WINDOW_SAMPLES * 2)
+        .step_by(PCM_HOP_SAMPLES * 2)
+        .any(|window| {
+            if centered_pcm_rms(window) >= 48.0 {
+                consecutive += 1;
+            } else {
+                consecutive = 0;
+            }
+            consecutive >= MIN_ACTIVE_WINDOWS
+        });
+    if !admitted {
+        return None;
+    }
+    // Admission rejects unusable captures. It must not also decide where quiet
+    // words begin or end: trim only constant or near-zero variation at the edges.
+    let mut first = None;
+    let mut last = 0;
+    for (index, window) in pcm.chunks(PCM_WINDOW_SAMPLES * 2).enumerate() {
+        if centered_pcm_rms(window) > 1.0 {
+            first.get_or_insert(index * PCM_WINDOW_SAMPLES);
+            last = index * PCM_WINDOW_SAMPLES + window.len() / 2;
         }
-        sum_sq += (sample as f64) * (sample as f64);
-        count += 1;
     }
-    if count == 0 {
-        return false;
-    }
-    let rms = (sum_sq / count as f64).sqrt();
-    peak >= 32 || rms >= 8.0
+    first.map(|start| {
+        (
+            start.saturating_sub(OUTER_PADDING_SAMPLES),
+            (last + OUTER_PADDING_SAMPLES).min(pcm.len() / 2),
+        )
+    })
+}
+/// Require sustained varying audio; digital silence, DC and isolated clicks are unusable.
+pub fn has_audible_pcm(bytes: &[u8]) -> bool {
+    sustained_pcm_bounds(bytes).is_some()
 }
 fn is_non_speech_placeholder(trimmed: &str) -> bool {
     let normalized = trimmed.trim().to_ascii_lowercase();
-    if normalized.is_empty() {
-        return true;
+    let mut remaining = normalized.as_str();
+    while !remaining.is_empty() {
+        let (inner, close) = if let Some(inner) = remaining.strip_prefix('[') {
+            (inner, ']')
+        } else if let Some(inner) = remaining.strip_prefix('(') {
+            (inner, ')')
+        } else {
+            return false;
+        };
+        let Some(end) = inner.find(close) else {
+            return false;
+        };
+        let annotation: String = inner[..end]
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        if !matches!(
+            annotation.as_str(),
+            "blank_audio" | "blankaudio" | "silence" | "no_speech" | "nospeech"
+        ) {
+            return false;
+        }
+        remaining = inner[end + 1..].trim_start();
     }
-    normalized.split_whitespace().all(|token| {
-        matches!(
-            token,
-            "[blank_audio]"
-                | "[silence]"
-                | "[no_speech]"
-                | "(blank_audio)"
-                | "(silence)"
-                | "[blank"
-                | "audio]"
-                | "(blank"
-                | "audio)"
-        )
-    })
+    true
 }
 #[tauri::command]
 pub async fn cmd_transcribe<R: Runtime>(
@@ -501,7 +546,11 @@ mod tests {
         silence[8..12].copy_from_slice(b"WAVE");
         assert!(!has_audible_pcm(&silence));
         let mut speech = silence.clone();
-        speech[44..46].copy_from_slice(&1200i16.to_le_bytes());
+        for (index, sample) in speech[44..].as_chunks_mut::<2>().0.iter_mut().enumerate() {
+            let value =
+                (1200.0 * (index as f64 * std::f64::consts::TAU / 160.0).sin()).round() as i16;
+            sample.copy_from_slice(&value.to_le_bytes());
+        }
         assert!(has_audible_pcm(&speech));
     }
 }
@@ -518,6 +567,21 @@ mod bundled_runtime_tests {
     }
 }
 
+// Audio preparation is kept separate from model loading for source-free checks.
+fn prepare_audio(bytes: &[u8]) -> Result<Vec<f32>, String> {
+    let (start, end) = sustained_pcm_bounds(bytes).ok_or("No speech detected in the recording.")?;
+    let samples = bytes[44 + start * 2..44 + end * 2].as_chunks::<2>().0;
+    let mean = samples
+        .iter()
+        .map(|b| i16::from_le_bytes(*b) as f64)
+        .sum::<f64>()
+        / samples.len() as f64;
+    Ok(samples
+        .iter()
+        .map(|b| ((i16::from_le_bytes(*b) as f64 - mean) / 32768.0).clamp(-1.0, 1.0) as f32)
+        .collect())
+}
+
 /// CPU runtime is linked into the app: no external executable or shell is needed.
 pub fn transcribe_embedded(
     model: &Path,
@@ -529,9 +593,7 @@ pub fn transcribe_embedded(
         return Err("Speech stopped. Your document was kept.".into());
     }
     validate_wav(bytes)?;
-    if !has_audible_pcm(bytes) {
-        return Err("No speech detected in the recording.".into());
-    }
+    let audio = prepare_audio(bytes)?;
     whisper_rs::install_logging_hooks();
     let path = model
         .to_str()
@@ -572,12 +634,6 @@ pub fn transcribe_embedded(
         params.set_abort_callback(Some(should_abort));
         params.set_abort_callback_user_data((&mut *abort as *mut AbortControl).cast());
     }
-    let audio: Vec<f32> = bytes[44..]
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0)
-        .collect();
     let result = state.full(params, &audio);
     if token.load(Ordering::SeqCst) || started.elapsed() > Duration::from_secs(180) {
         return Err("Speech stopped. Your document was kept.".into());
@@ -599,4 +655,147 @@ pub fn transcribe_embedded(
         return Err("No speech detected in the recording. Your document was kept.".into());
     }
     Ok(text.into())
+}
+
+#[cfg(test)]
+mod quality_tests {
+    use super::*;
+    fn wav(samples: &[i16]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + samples.len() as u32 * 2).to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        bytes.extend_from_slice(&16u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&16000u32.to_le_bytes());
+        bytes.extend_from_slice(&32000u32.to_le_bytes());
+        bytes.extend_from_slice(&2u16.to_le_bytes());
+        bytes.extend_from_slice(&16u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&(samples.len() as u32 * 2).to_le_bytes());
+        for sample in samples {
+            bytes.extend_from_slice(&sample.to_le_bytes());
+        }
+        bytes
+    }
+    fn tone(samples: &mut [i16], offset: i16) {
+        for (i, sample) in samples.iter_mut().enumerate() {
+            *sample =
+                offset + (80.0 * (i as f64 * std::f64::consts::TAU / 160.0).sin()).round() as i16;
+        }
+    }
+    #[test]
+    fn isolated_click_does_not_make_an_empty_capture_usable() {
+        let mut samples = vec![0i16; 60 * 16000];
+        samples[5 * 16000] = 1200;
+        assert!(!has_audible_pcm(&wav(&samples)));
+    }
+    #[test]
+    fn low_floor_variation_does_not_count_as_sustained_signal() {
+        let samples: Vec<i16> = (0..16000)
+            .map(|i| if i % 2 == 0 { 32 } else { -32 })
+            .collect();
+        assert!(!has_audible_pcm(&wav(&samples)));
+    }
+    #[test]
+    fn constant_dc_offset_does_not_count_as_speech() {
+        assert!(!has_audible_pcm(&wav(&vec![16i16; 16000])));
+    }
+    #[test]
+    fn quiet_varying_signal_requires_a_sustained_run() {
+        let mut short = vec![0i16; 960];
+        tone(&mut short, 0);
+        assert!(!has_audible_pcm(&wav(&short)));
+        let mut sustained = vec![0i16; 1440];
+        tone(&mut sustained, 800);
+        assert!(has_audible_pcm(&wav(&sustained)));
+    }
+    #[test]
+    fn sustained_quiet_signal_is_not_lost_at_window_boundaries() {
+        for shift in (0..480).step_by(80) {
+            let mut samples = vec![0i16; 2400];
+            tone(&mut samples[shift..shift + 1440], 0);
+            assert!(
+                has_audible_pcm(&wav(&samples)),
+                "90ms signal shifted by {shift} samples"
+            );
+        }
+    }
+    #[test]
+    fn quiet_edge_words_are_preserved_after_louder_audio_admits_the_capture() {
+        let mut samples = vec![800i16; 96000];
+        for (start, end) in [(14400, 19200), (72000, 76800)] {
+            for (i, sample) in samples[start..end].iter_mut().enumerate() {
+                *sample =
+                    800 + (8.0 * (i as f64 * std::f64::consts::TAU / 160.0).sin()).round() as i16;
+            }
+        }
+        tone(&mut samples[43200..45120], 800);
+        let prepared = prepare_audio(&wav(&samples)).unwrap();
+        assert_eq!(prepared.len(), 72000); // Retain both quiet waveforms and all space between them.
+        assert!((prepared[4840] - 8.0 / 32768.0).abs() < 0.000001);
+        assert!((prepared[62440] - 8.0 / 32768.0).abs() < 0.000001);
+    }
+    #[test]
+    fn preparation_bounds_quiet_margins_removes_dc_and_retains_internal_pauses() {
+        let mut samples = vec![800i16; 48000];
+        tone(&mut samples[7200..9120], 800);
+        tone(&mut samples[24000..25920], 800);
+        let prepared = prepare_audio(&wav(&samples)).unwrap();
+        assert_eq!(prepared.len(), 28320); // Source samples2400..30720 retain300ms on each outer side.
+        assert!(prepared[..4800].iter().all(|x| x.abs() < 0.000001));
+        assert!(prepared[6720..21600].iter().all(|x| x.abs() < 0.000001)); // Preserve the full internal pause.
+        assert!((prepared[4840] - 80.0 / 32768.0).abs() < 0.000001);
+        assert!(prepared[23520..].iter().all(|x| x.abs() < 0.000001));
+    }
+    #[test]
+    fn nonconstant_edge_audio_is_preserved_after_the_capture_is_admitted() {
+        let mut samples = vec![0i16; 48000];
+        samples[0] = 2000;
+        samples[47999] = -2000;
+        tone(&mut samples[14400..15840], 0);
+        assert_eq!(prepare_audio(&wav(&samples)).unwrap().len(), samples.len());
+    }
+    #[test]
+    fn whole_spaced_annotations_are_empty_but_mixed_prose_is_retained() {
+        for text in [
+            "[ Silence ]",
+            " [ blank audio ] [NO_SPEECH] ",
+            "( blank_audio )",
+            "[silence][no_speech]",
+        ] {
+            assert!(is_non_speech_placeholder(text), "{text}");
+        }
+        for text in [
+            "silence",
+            "you",
+            "[ Silence ] words",
+            "Words [BLANK_AUDIO]",
+            "(speaking in foreign language)",
+            "[ Silence",
+        ] {
+            assert!(!is_non_speech_placeholder(text), "{text}");
+        }
+    }
+    #[test]
+    fn unusable_audio_is_rejected_before_loading_a_model() {
+        let mut click = vec![0i16; 16000];
+        click[100] = 1200;
+        for samples in [
+            click,
+            vec![16i16; 16000],
+            (0..16000)
+                .map(|i| if i % 2 == 0 { 32 } else { -32 })
+                .collect(),
+        ] {
+            let error = transcribe_embedded(
+                Path::new("nonexistent-quality-model.bin"),
+                &wav(&samples),
+                Arc::new(AtomicBool::new(false)),
+            )
+            .unwrap_err();
+            assert!(error.contains("No speech detected"), "{error}");
+        }
+    }
 }

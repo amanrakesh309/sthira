@@ -1,0 +1,5 @@
+.local-search-panel{padding-bottom:28px;border-bottom:1px solid var(--sthira-border);color:var(--sthira-text)}
+.local-search-index{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;border:1px solid var(--sthira-border);border-radius:12px;background:var(--sthira-surface-raised);padding:20px;margin-top:20px}
+.local-search-index h4{font-size:14px;font-weight:600;margin:0 0 8px}.local-search-panel p,.local-search-panel dd{font-size:13px;line-height:1.7;color:var(--sthira-text-muted);overflow-wrap:anywhere}
+.local-search-actions{display:flex;flex-wrap:wrap;gap:8px}.local-search-panel button{min-height:40px;cursor:pointer}.local-search-panel button:disabled{opacity:.5;cursor:default}
+.local-search-panel details{margin-top:20px}.local-search-panel summary{font-size:13px;cursor:pointer;min-height:32px}.local-search-panel dt{font-size:13px;font-weight:600;margin:16px 0 4px}.local-search-panel dd{margin:0}.local-search-panel :is(button,summary):focus-visible{outline:2px solid var(--sthira-primary);outline-offset:3px}

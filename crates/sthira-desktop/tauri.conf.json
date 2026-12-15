@@ -70,7 +70,9 @@
       "entitlements": "Entitlements.plist"
     },
     "resources": [
-      "resources/licenses/*"
+      "resources/licenses/*",
+      "../../LICENSE",
+      "icons/LICENSE-lucide.txt"
     ]
   }
 }

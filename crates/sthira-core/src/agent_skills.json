@@ -1,0 +1,26 @@
+[
+  {
+    "id": "evidence-map",
+    "revision": 1,
+    "name": "Evidence map",
+    "purpose": "Compare claims with saved evidence",
+    "procedureText": "Identify up to five claims relevant to the goal. Use at most three relevant pages permitted by the existing scope and read them completely before relying on their bodies. Reuse complete current-run reads. Link each supported claim to the saved page actually read. Distinguish support, contradiction and missing evidence. Do not infer agreement from a title/member list or invent a source. Stop within the existing budget and disclose unread coverage.",
+    "expectedOutput": "A compact claim/evidence/gap map with inspectable saved-page citations."
+  },
+  {
+    "id": "facts-vs-suggestions",
+    "revision": 1,
+    "name": "Facts vs suggestions",
+    "purpose": "Separate facts, questions and advice",
+    "procedureText": "Use evidence actually read. Separate recorded facts and decisions from inferences, open questions and at most three suggestions. Cite saved sources for facts. A proposal, hedge or question is not an adopted decision. Do not invent progress, agreement, owners, measurements or dates. Reuse existing evidence; state uncertainty and coverage gaps.",
+    "expectedOutput": "Clearly separated facts, open questions and labelled suggestions."
+  },
+  {
+    "id": "next-step-check",
+    "revision": 1,
+    "name": "Next-step check",
+    "purpose": "Check prerequisites for useful steps",
+    "procedureText": "Suggest at most three small actions grounded in the goal and evidence available. For each, name its reason and a dependency or unresolved question when relevant. Mark an unknown owner/date as unknown. Distinguish a suggested action from completed work or a commitment. Return advice; creating tasks, changing status and scheduling require their own existing explicit actions.",
+    "expectedOutput": "Up to three advisory steps with prerequisites and uncertainty."
+  }
+]

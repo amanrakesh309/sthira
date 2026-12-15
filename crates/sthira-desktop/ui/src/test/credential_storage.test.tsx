@@ -13,13 +13,14 @@ const props = { isOpen: true, onClose: vi.fn(), onVaultMutated: vi.fn() };
 const success = { message: null, migrationRequired: false, cleanupPending: false };
 async function searchSettings() {
   const view = render(<ModelSettingsModal {...props} />);
-  fireEvent.click(screen.getByRole('button', { name: /^Web Search$/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Search$/ }));
   await screen.findByPlaceholderText('Saved key — enter a replacement');
   return view;
 }
 beforeEach(() => {
   invoke.mockReset();
   invoke.mockImplementation(async (cmd: string) => {
+    if (cmd === 'cmd_local_search_status') return {saved_items:0,indexed_items:0,stale_entries:0};
     if (cmd === 'cmd_get_search_providers') return [provider];
     if (cmd === 'cmd_get_provider_catalog') return [];
     if (cmd === 'cmd_get_credential_storage_status') return success;
@@ -75,7 +76,7 @@ describe('secure credential Settings boundaries (mocked IPC)', () => {
     expect(input).toHaveValue('newer-key');
     view.rerender(<ModelSettingsModal {...props} isOpen={false} />);
     view.rerender(<ModelSettingsModal {...props} />);
-    fireEvent.click(screen.getByRole('button', { name: /^Web Search$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Search$/ }));
     await waitFor(() => expect(screen.getByPlaceholderText('Saved key — enter a replacement')).toHaveValue(''));
   });
 

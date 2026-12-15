@@ -2,9 +2,11 @@
 
 ## 0.1.0 — Unreleased personal beta
 
-This describes the current development candidate. A public release has not been approved.
+This describes the current development candidate. The owner authorized a public GitHub prerelease; package acceptance and publication remain pending.
 
 ### Added
+
+- MIT licence and a beta guide covering feedback, data flows, recovery and manual updates.
 
 - Shared interaction animations and a quiet background agent completion notice in development builds, with reduced-motion support and preserved keyboard focus.
 - Optional personal Home customization: optional title and subtitle, inline single or two-column row layout, built-in section placement, compact saved item links, and object-type lists (hidden in public beta).

@@ -62,3 +62,20 @@ it('retains the question through workflow setup and resumes Ask on reopening Sea
   await user.click(screen.getByRole('button',{name:'Open Search'}));
   expect(await screen.findByRole('textbox',{name:'Question about saved pages'})).toHaveValue('Keep my launch question');
 });
+
+
+it('preserves the question and selected model after a source-change failure and retries explicitly', async () => {
+  mocks.ask.mockRejectedValueOnce(new Error('Source evidence changed while answering. Ask again to use the current saved pages.'));
+  const user=userEvent.setup();render(<WorkspaceAnswersPanel onOpenArtifact={vi.fn()}/>);
+  await screen.findByRole('option',{name:/Local QA model/});
+  await user.type(screen.getByRole('textbox',{name:'Question about saved pages'}),'When is the launch?');
+  await user.click(screen.getByRole('button',{name:'Ask saved pages'}));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Source evidence changed while answering');
+  expect(screen.getByRole('textbox',{name:'Question about saved pages'})).toHaveValue('When is the launch?');
+  expect(screen.getByRole('combobox',{name:'Answer model'})).toHaveValue('local');
+  expect(screen.queryByText('Launch is Friday.')).not.toBeInTheDocument();
+  expect(mocks.ask).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByRole('button',{name:'Ask saved pages'}));
+  expect(await screen.findByText('Launch is Friday.')).toBeVisible();
+  expect(mocks.ask).toHaveBeenCalledTimes(2);
+});

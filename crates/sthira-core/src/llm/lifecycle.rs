@@ -143,15 +143,15 @@ impl RequestPolicy {
     /// Standard policy for document synthesis, transformation, derivation, and refinement.
     ///
     /// - Connect timeout: 10s (fast failure on down hosts while allowing for loaded systems).
-    /// - Generation budget: 180s (accommodates slow local CPU models like llama3.2 @ ~3.73 tps generating 600+ tokens).
-    /// - Workflow deadline: 185s (ensures caller bounds total execution with a slight buffer for serialization/persistence).
+    /// - Generation budget: 300s (allows five minutes for slower local model generation).
+    /// - Workflow deadline: 305s (bounds the caller with a five-second completion buffer).
     /// - Stream inactivity timeout: 30s (detects hung or stalled streams).
     /// - Stream initial timeout: 60s (allows for prompt evaluation and model warmup).
     pub const fn standard() -> Self {
         Self {
             connect_timeout: Duration::from_secs(10),
-            generation_budget: Duration::from_secs(180),
-            workflow_deadline: Duration::from_secs(185),
+            generation_budget: Duration::from_secs(300),
+            workflow_deadline: Duration::from_secs(305),
             stream_inactivity_timeout: Duration::from_secs(30),
             stream_initial_timeout: Duration::from_secs(60),
         }

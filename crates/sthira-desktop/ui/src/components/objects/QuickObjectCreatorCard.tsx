@@ -94,10 +94,10 @@ export const QuickObjectCreatorCard: React.FC<QuickObjectCreatorCardProps> = ({
             }
           : undefined
       }
-      className="sthira-motion-popover absolute z-50 w-88 bg-white dark:bg-[#1C1D19] border border-[#E8E5DC] dark:border-[#2C2E27] rounded-xl shadow-2xl p-4 text-xs font-sans text-[#1E201C] dark:text-[#EDEAE2]"
+      className="sthira-motion-popover absolute z-50 w-88 bg-sthira-surface border border-sthira-border rounded-xl shadow-2xl p-4 text-xs font-sans text-sthira-text"
     >
       {/* Header */}
-      <div className="flex items-center justify-between pb-3 border-b border-[#ECE9E0] dark:border-[#2C2E27]">
+      <div className="flex items-center justify-between pb-3 border-b border-sthira-border">
         <div className="flex items-center gap-2">
           <div
             className="w-6 h-6 rounded-md flex items-center justify-center text-sm shadow-2xs"
@@ -107,7 +107,7 @@ export const QuickObjectCreatorCard: React.FC<QuickObjectCreatorCardProps> = ({
           </div>
           <div>
             <span className="font-bold text-xs">New {objectType.display_name}</span>
-            <span className="ml-1.5 text-[10px] text-[#8C8A82] dark:text-[#6E6D66] font-mono">
+            <span className="ml-1.5 text-[10px] text-sthira-text-muted font-mono">
               typed object
             </span>
           </div>
@@ -115,7 +115,7 @@ export const QuickObjectCreatorCard: React.FC<QuickObjectCreatorCardProps> = ({
         <button
           type="button"
           onClick={onClose}
-          className="p-1 rounded-md text-[#8C8A82] dark:text-[#6E6D66] hover:bg-[#EFECE4] dark:hover:bg-[#252820] transition-colors cursor-pointer"
+          className="p-1 rounded-md text-sthira-text-muted hover:bg-sthira-surface-muted transition-colors cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
         </button>
@@ -125,7 +125,7 @@ export const QuickObjectCreatorCard: React.FC<QuickObjectCreatorCardProps> = ({
       <form onSubmit={handleSubmit} className="mt-3 space-y-3">
         {/* Title Input */}
         <div>
-          <label className="block text-[11px] font-semibold text-[#5A5852] dark:text-[#9E9C93] mb-1">
+          <label className="block text-[11px] font-semibold text-sthira-text-muted mb-1">
             Title <span className="text-red-500">*</span>
           </label>
           <input
@@ -135,7 +135,7 @@ export const QuickObjectCreatorCard: React.FC<QuickObjectCreatorCardProps> = ({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={`Enter ${objectType.display_name} title...`}
-            className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF8F3] dark:bg-[#161714] border border-[#E0DCD3] dark:border-[#2C2E27] text-xs text-[#1E201C] dark:text-[#EDEAE2] outline-none focus:border-[#282C25] dark:focus:border-[#EDEAE2] transition-colors"
+            className="w-full px-2.5 py-1.5 rounded-lg bg-sthira-canvas border border-sthira-border-strong text-xs text-sthira-text outline-none focus:border-sthira-focus dark:focus:border-sthira-focus transition-colors"
           />
         </div>
 
@@ -144,7 +144,7 @@ export const QuickObjectCreatorCard: React.FC<QuickObjectCreatorCardProps> = ({
           <div className="space-y-2.5 pt-1">
             {schema.map((prop) => (
               <div key={prop.key} className="flex flex-col gap-1">
-                <span className="text-[11px] font-medium text-[#5A5852] dark:text-[#9E9C93]">
+                <span className="text-[11px] font-medium text-sthira-text-muted">
                   {prop.label || prop.key}
                   {prop.required && <span className="text-red-500 ml-0.5">*</span>}
                 </span>
@@ -166,22 +166,22 @@ export const QuickObjectCreatorCard: React.FC<QuickObjectCreatorCardProps> = ({
         )}
 
         {/* Actions */}
-        <div className="flex items-center justify-between pt-2 border-t border-[#ECE9E0] dark:border-[#2C2E27]">
-          <span className="text-[10px] text-[#A09D94] dark:text-[#6E6D66]">
-            Press <kbd className="px-1 py-0.5 rounded bg-[#EFECE4] dark:bg-[#252820] font-mono">⌘↵</kbd> to insert
+        <div className="flex items-center justify-between pt-2 border-t border-sthira-border">
+          <span className="text-[10px] text-sthira-text-muted">
+            Press <kbd className="px-1 py-0.5 rounded bg-sthira-surface-muted font-mono">⌘↵</kbd> to insert
           </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-2.5 py-1 rounded-lg text-xs text-[#6E6D66] dark:text-[#9E9C93] hover:bg-[#EFECE4] dark:hover:bg-[#252820] transition-colors cursor-pointer"
+              className="px-2.5 py-1 rounded-lg text-xs text-sthira-text-muted hover:bg-sthira-surface-muted transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               data-testid="btn-create-insert-object"
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#282C25] dark:bg-[#EDEAE2] text-white dark:text-[#121310] font-semibold text-xs hover:bg-[#3D4238] dark:hover:bg-[#D4D1C7] transition-colors shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-sthira-primary text-sthira-on-primary font-semibold text-xs hover:bg-sthira-primary-hover transition-colors shadow-2xs cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" />
               <span>Create & Insert</span>

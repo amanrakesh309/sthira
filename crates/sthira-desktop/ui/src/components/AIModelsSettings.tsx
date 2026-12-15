@@ -1,3 +1,4 @@
+import {CapabilityReadiness} from './CapabilityReadiness';
 import { isPublicBeta } from '../releaseProfile';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Info, Plus, RefreshCw, Server, Sprout } from 'lucide-react';
@@ -134,6 +135,7 @@ export function AIModelsSettings({ providers, loading, reload, onCatalogChanged 
       {adding && <GuidedConnectionSetup providers={providers} onCancel={() => setAdding(false)} onSaved={async () => { await changed(); setAdding(false); setMessage('Connection saved.'); }} />}
       <fieldset disabled={busy} className="ai-connections" aria-label="Saved AI connections">{providers.map(provider => <ConnectionCard key={provider.id} provider={provider} run={run} />)}</fieldset>
       {providers.length > 0 && <p className="ai-helper ai-page-note">Use the information button to see model details and guidance on working with its context limit.</p>}
+      <CapabilityReadiness providers={providers}/>
     </>}
   </div>;
 }

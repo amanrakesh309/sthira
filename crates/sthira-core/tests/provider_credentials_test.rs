@@ -819,3 +819,60 @@ async fn provider_error_diagnostics_redact_echoed_credentials() {
         );
     }
 }
+
+#[test]
+fn ollama_search_keys_remain_bound_to_search_endpoint_and_disabled_dispatch_reads_no_secret() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::default());
+    let engine = open(temp.path(), &store);
+    let config = SearchProviderEntry {
+        id: "ollama-search".into(),
+        display_name: "Ollama Search".into(),
+        provider_type: "ollama_search".into(),
+        endpoint_url: sthira_core::search::OLLAMA_SEARCH_ENDPOINT.into(),
+        api_key: Some("fixture-ollama-search-key".into()),
+        is_enabled: false,
+        is_default: false,
+    };
+    engine
+        .save_search_provider_with_credentials(&config)
+        .unwrap();
+    let saved = search_repo::list_search_providers(&engine.db().reader().unwrap())
+        .unwrap()
+        .into_iter()
+        .find(|row| row.id == config.id)
+        .unwrap();
+    assert!(saved
+        .api_key
+        .as_deref()
+        .unwrap()
+        .starts_with(REFERENCE_PREFIX));
+    assert_eq!(
+        engine
+            .credentials()
+            .resolve(&CredentialBinding::search(&saved), saved.api_key.as_deref())
+            .unwrap()
+            .as_deref(),
+        Some("fixture-ollama-search-key")
+    );
+    let gets = store.0.lock().unwrap().gets;
+    store.0.lock().unwrap().fail_get = true;
+    let error =
+        sthira_core::search::build_search_provider_with_credentials(&saved, engine.credentials())
+            .err()
+            .unwrap();
+    assert_eq!(
+        error.kind,
+        sthira_core::search::SearchErrorKind::ProviderDisabledOrUnknown
+    );
+    assert_eq!(store.0.lock().unwrap().gets, gets);
+    let mut changed = saved.clone();
+    changed.is_enabled = true;
+    changed.endpoint_url = "https://unrelated.example/search".into();
+    assert!(sthira_core::search::build_search_provider_with_credentials(
+        &changed,
+        engine.credentials()
+    )
+    .is_err());
+    assert_eq!(store.0.lock().unwrap().gets, gets);
+}

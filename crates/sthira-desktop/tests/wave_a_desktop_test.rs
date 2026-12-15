@@ -7,8 +7,8 @@ use sthira_desktop::{
     handle_get_home_state, handle_get_knowledge_graph, handle_get_project_overview,
     handle_get_sidebar_items, handle_get_workspace_connections, handle_get_workspace_index,
     handle_get_workspace_session_key, handle_get_workspace_tree, handle_inspect_project_deletion,
-    handle_link_artifact_to_project, handle_rename_project, handle_run_research_into_page,
-    handle_save_artifact, handle_search_all, seed_demo_workspace_if_empty, EntityKind, EntityRef,
+    handle_link_artifact_to_project, handle_rename_project, handle_save_artifact,
+    handle_search_all, seed_demo_workspace_if_empty, EntityKind, EntityRef,
 };
 use sthira_testkit::{DeterministicFakeModel, FakeClock};
 use tempfile::tempdir;
@@ -354,6 +354,15 @@ fn a3_unambiguous_single_parent_vs_shared_and_standalone_attribution() {
 
 #[tokio::test]
 async fn a4_run_research_into_page_excludes_target_draft_and_escalates() {
+    run_research_scope_fixture(false).await;
+}
+
+#[tokio::test]
+async fn a4_home_research_and_ask_apply_project_source_scope_before_model_dispatch() {
+    run_research_scope_fixture(true).await;
+}
+
+async fn run_research_scope_fixture(scoped: bool) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let leaked_draft = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -385,11 +394,16 @@ async fn a4_run_research_into_page_excludes_target_draft_and_escalates() {
                     }
                 }
                 let body_str = String::from_utf8_lossy(&req);
-                if body_str.contains("DRAFT_ONLY_SELF_TOKEN") {
+                if body_str.contains("DRAFT_ONLY_SELF_TOKEN")
+                    || (scoped && body_str.contains("OUTSIDE_SCOPE_TOKEN"))
+                {
                     leaked_inner.store(true, std::sync::atomic::Ordering::SeqCst);
                 }
-                let content = if body_str.contains("search queries") || body_str.contains("queries")
+                let content = if body_str
+                    .contains("Answer only from the supplied saved-page excerpts")
                 {
+                    serde_json::json!({"claims":[{"text":"The baseline covers quorum consensus.","source_index":1,"quote":"Quorum intersection consensus baseline note."}],"insufficient_evidence":false}).to_string()
+                } else if body_str.contains("search queries") || body_str.contains("queries") {
                     serde_json::json!({"queries": ["quorum intersection consensus"]}).to_string()
                 } else {
                     serde_json::json!({
@@ -505,7 +519,7 @@ async fn a4_run_research_into_page_excludes_target_draft_and_escalates() {
             None,
         )
         .unwrap();
-    engine
+    let local_note = engine
         .create_artifact(
             ArtifactType::Note,
             Authorship::User,
@@ -525,15 +539,39 @@ async fn a4_run_research_into_page_excludes_target_draft_and_escalates() {
     )
     .unwrap();
 
+    let source_project = if scoped {
+        let project = engine
+            .create_project("Selected source project", None)
+            .unwrap();
+        engine
+            .attach_artifact(&project.id, &local_note.id, "user_explicit", None)
+            .unwrap();
+        engine
+            .create_artifact(
+                ArtifactType::Note,
+                Authorship::User,
+                Some("Unselected consensus note"),
+                "Quorum intersection consensus OUTSIDE_SCOPE_TOKEN",
+                None,
+            )
+            .unwrap();
+        Some(project.id)
+    } else {
+        None
+    };
+
     let stages: Arc<std::sync::Mutex<Vec<String>>> = Arc::new(std::sync::Mutex::new(Vec::new()));
     let stages_clone = stages.clone();
-    let res = handle_run_research_into_page(
+    let res = sthira_desktop::handle_run_research_into_page_scoped(
         &engine,
         draft.id.clone(),
         "Quorum intersection consensus".into(),
-        Some("auto".into()),
-        None,
-        Some("m1".into()),
+        sthira_desktop::ResearchIntoPageOptions {
+            web_search_mode: Some("auto".into()),
+            template_id: None,
+            model_id: Some("m1".into()),
+            scope_project_id: source_project.clone(),
+        },
         tauri::ipc::Channel::new(move |msg| {
             if let tauri::ipc::InvokeResponseBody::Json(raw) = msg {
                 stages_clone.lock().unwrap().push(raw);
@@ -545,6 +583,42 @@ async fn a4_run_research_into_page_excludes_target_draft_and_escalates() {
     .expect("Research into page succeeds");
     assert!(!stages.lock().unwrap().is_empty());
 
+    if let Some(project) = source_project {
+        sthira_desktop::workflow_settings::save_workflow_setting(
+            &engine,
+            "chat",
+            sthira_desktop::workflow_settings::WorkflowSetting {
+                enabled: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let answer = sthira_desktop::workspace_answers::handle_ask_workspace_scoped(
+            &engine,
+            "Quorum intersection consensus",
+            "m1".into(),
+            Some(&project),
+        )
+        .await
+        .unwrap();
+        assert_eq!(answer.answer.sources.len(), 1);
+        assert_eq!(answer.answer.sources[0].artifact_id, local_note.id);
+        let local_result = sthira_desktop::handle_run_research_into_page_scoped(
+            &engine,
+            draft.id.clone(),
+            "Quorum intersection consensus".into(),
+            sthira_desktop::ResearchIntoPageOptions {
+                web_search_mode: Some("local_vault_only".into()),
+                model_id: Some("m1".into()),
+                scope_project_id: Some(project),
+                ..Default::default()
+            },
+            tauri::ipc::Channel::new(|_| Ok(())),
+        )
+        .await
+        .unwrap();
+        assert_eq!(local_result.matching_vault_artifacts, vec![local_note.id]);
+    }
     server.abort();
     search_srv.abort();
     assert!(

@@ -17,7 +17,158 @@ pub use streaming::*;
 
 use crate::{CoreError, Locality, ModelProvider};
 use async_trait::async_trait;
+use serde::{
+    ser::{SerializeMap, SerializeSeq},
+    Serialize,
+};
 use serde_json::Value;
+
+// serde_json::Value sorts property names. Local structured grammars can choose
+// an optional-field action before seeing the discriminator. Keep the complete
+// schema and emit each validated AgentAction tag first on the selected local wire.
+#[derive(Clone, Copy)]
+enum SchemaPosition {
+    Unchanged,
+    OpenAiRequest,
+    ResponseFormat,
+    JsonSchema,
+    ActionRoot,
+    Variants,
+    Variant,
+    Properties,
+}
+struct DiscriminatorFirstJson<'a> {
+    value: &'a Value,
+    position: SchemaPosition,
+}
+impl<'a> DiscriminatorFirstJson<'a> {
+    fn new(value: &'a Value) -> Self {
+        Self {
+            value,
+            position: if is_tagged_agent_action_schema(value) {
+                SchemaPosition::ActionRoot
+            } else {
+                SchemaPosition::Unchanged
+            },
+        }
+    }
+    fn openai_request(value: &'a Value, local: bool) -> Self {
+        let structured_action = local
+            && value
+                .pointer("/response_format/type")
+                .and_then(Value::as_str)
+                == Some("json_schema")
+            && value
+                .pointer("/response_format/json_schema/schema")
+                .is_some_and(is_tagged_agent_action_schema);
+        Self {
+            value,
+            position: if structured_action {
+                SchemaPosition::OpenAiRequest
+            } else {
+                SchemaPosition::Unchanged
+            },
+        }
+    }
+}
+fn is_tagged_agent_action_schema(schema: &Value) -> bool {
+    if schema.get("title").and_then(Value::as_str) != Some("AgentAction") {
+        return false;
+    }
+    let Some(variants) = schema.get("oneOf").and_then(Value::as_array) else {
+        return false;
+    };
+    if variants.is_empty() {
+        return false;
+    }
+    let mut tags = std::collections::HashSet::new();
+    variants.iter().all(|variant| {
+        if variant.get("type").and_then(Value::as_str) != Some("object")
+            || variant.get("additionalProperties") != Some(&Value::Bool(false))
+            || !variant
+                .get("required")
+                .and_then(Value::as_array)
+                .is_some_and(|required| required.iter().any(|field| field.as_str() == Some("type")))
+        {
+            return false;
+        }
+        let Some(tag) = variant.pointer("/properties/type") else {
+            return false;
+        };
+        if tag.get("type").and_then(Value::as_str) != Some("string") {
+            return false;
+        }
+        let name = match (tag.get("const"), tag.get("enum")) {
+            (Some(Value::String(name)), None) => Some(name.as_str()),
+            (None, Some(Value::Array(values))) if values.len() == 1 => values[0].as_str(),
+            (Some(Value::String(name)), Some(Value::Array(values)))
+                if values.len() == 1 && values[0].as_str() == Some(name.as_str()) =>
+            {
+                Some(name.as_str())
+            }
+            _ => None,
+        };
+        name.is_some_and(|name| !name.is_empty() && tags.insert(name))
+    })
+}
+impl Serialize for DiscriminatorFirstJson<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use SchemaPosition::*;
+        if matches!(self.position, Unchanged) {
+            return self.value.serialize(serializer);
+        }
+        if matches!(self.position, Variants) {
+            let variants = self
+                .value
+                .as_array()
+                .ok_or_else(|| serde::ser::Error::custom("Invalid action variants"))?;
+            let mut sequence = serializer.serialize_seq(Some(variants.len()))?;
+            for value in variants {
+                sequence.serialize_element(&Self {
+                    value,
+                    position: Variant,
+                })?;
+            }
+            return sequence.end();
+        }
+        let fields = self
+            .value
+            .as_object()
+            .ok_or_else(|| serde::ser::Error::custom("Invalid action schema object"))?;
+        let mut map = serializer.serialize_map(Some(fields.len()))?;
+        if matches!(self.position, Properties) {
+            if let Some(discriminator) = fields.get("type") {
+                map.serialize_entry("type", discriminator)?;
+            }
+        }
+        for (key, value) in fields {
+            if matches!(self.position, Properties) && key == "type" {
+                continue;
+            }
+            let position = match (self.position, key.as_str()) {
+                (OpenAiRequest, "response_format") => ResponseFormat,
+                (ResponseFormat, "json_schema") => JsonSchema,
+                (JsonSchema, "schema") => ActionRoot,
+                (ActionRoot, "oneOf") => Variants,
+                (Variant, "properties") => Properties,
+                _ => Unchanged,
+            };
+            map.serialize_entry(key, &Self { value, position })?;
+        }
+        map.end()
+    }
+}
+#[derive(Serialize)]
+struct OllamaStructuredRequest<'a> {
+    // Keep the request's prior key order; only the format properties order changes.
+    format: DiscriminatorFirstJson<'a>,
+    model: &'a str,
+    options: Value,
+    prompt: &'a str,
+    stream: bool,
+    system: &'a str,
+    think: bool,
+}
 
 pub struct OllamaProvider {
     model_name: String,
@@ -118,9 +269,16 @@ impl ModelProvider for OllamaProvider {
     ) -> Result<String, CoreError> {
         let url = endpoints::ollama_api_url(&self.host, "generate");
         let schema_str = serde_json::to_string(schema).unwrap_or_else(|_| "{}".to_string());
-        let concise_example = if schema_str.contains("RawExtractedNode")
-            || schema_str.contains("ExtractionOutput")
-        {
+        // Only the epistemic root envelope uses this example. Research schema
+        // titles and nested definitions can contain the same extraction names.
+        let concise_example = if schema.get("title").and_then(Value::as_str)
+            == Some("ExtractionOutput")
+            && matches!(
+                schema
+                    .pointer("/properties/nodes/items/$ref")
+                    .and_then(Value::as_str),
+                Some("#/definitions/RawExtractedNode" | "#/$defs/RawExtractedNode")
+            ) {
             "\nExpected format example: {\"nodes\": [{\"node_type\": \"decision\", \"statement\": \"...\", \"quote\": \"...\"}]}"
         } else {
             ""
@@ -129,17 +287,16 @@ impl ModelProvider for OllamaProvider {
             "{system_prompt}\n\nRespond strictly with valid JSON conforming to the following JSON schema:\n{schema_str}{concise_example}"
         );
 
-        let req_body = serde_json::json!({
-            "model": self.model_name,
-            "system": augmented_system,
-            "prompt": user_prompt,
-            // These calls return a validated structure, rather than a reasoning stream.
-            // Ollama maps false to the lowest level for models that cannot disable thinking.
-            "format": schema,
-            "think": false,
-            "options": { "temperature": 0 },
-            "stream": false
-        });
+        let req_body = OllamaStructuredRequest {
+            format: DiscriminatorFirstJson::new(schema),
+            model: &self.model_name,
+            options: serde_json::json!({ "temperature": 0 }),
+            prompt: user_prompt,
+            stream: false,
+            system: &augmented_system,
+            // Structured calls need the lowest thinking level, not a reasoning stream.
+            think: false,
+        };
 
         let mut request = self
             .client
@@ -334,7 +491,22 @@ fn is_loopback_model_endpoint(endpoint: &str) -> bool {
 
 #[cfg(test)]
 mod local_endpoint_tests {
-    use super::is_loopback_model_endpoint;
+    use super::{is_loopback_model_endpoint, DiscriminatorFirstJson};
+    #[test]
+    fn remote_response_format_serialization_stays_byte_identical() {
+        let schema = serde_json::json!({"title":"AgentAction","oneOf":[{"type":"object","additionalProperties":false,"properties":{"summary":{"type":"string"},"type":{"type":"string","enum":["finish"]}},"required":["type","summary"]}]});
+        for response_format in [
+            serde_json::json!({"type":"json_object"}),
+            serde_json::json!({"type":"json_schema","json_schema":{"name":"unchanged","schema":schema}}),
+        ] {
+            let body = serde_json::json!({"model":"remote-selected-model","messages":[{"role":"user","content":"Unchanged message"}],"response_format":response_format});
+            assert_eq!(
+                serde_json::to_string(&DiscriminatorFirstJson::openai_request(&body, false))
+                    .unwrap(),
+                serde_json::to_string(&body).unwrap()
+            );
+        }
+    }
     #[test]
     fn local_generation_options_are_limited_to_actual_loopback_hosts() {
         for endpoint in [
@@ -395,7 +567,10 @@ impl ModelProvider for OpenAiCompatibleProvider {
             local_body["max_tokens"] = serde_json::json!(8192);
         }
         let request = |body: &Value| {
-            let mut req = self.client.post(&url).json(body);
+            let mut req = self
+                .client
+                .post(&url)
+                .json(&DiscriminatorFirstJson::openai_request(body, local_schema));
             if !self.api_key.is_empty() {
                 req = req.header("Authorization", format!("Bearer {}", self.api_key));
             }

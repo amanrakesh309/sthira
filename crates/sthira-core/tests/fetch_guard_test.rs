@@ -289,3 +289,103 @@ async fn timeout_during_fetch_drops_the_request() {
     );
     task.abort();
 }
+
+async fn serve_responses(responses: Vec<String>) -> (String, tokio::task::JoinHandle<()>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        for response in responses {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buffer = [0; 2048];
+            let _ = socket.read(&mut buffer).await;
+            let _ = socket.write_all(response.as_bytes()).await;
+        }
+    });
+    (origin, server)
+}
+
+#[tokio::test]
+async fn plain_text_preserves_source_bytes_and_neutral_identity_through_guarded_redirect_and_cache()
+{
+    let body="Primary publication — λ\r\n\r\n  field = <token> / 1*DIGIT\r\n\r\n<title>This is a literal example, not the document title</title>\r\n<p>Keep &amp; and <token> literally.</p>\r\n";
+    let redirect="HTTP/1.1 302 Found\r\nLocation: /published/primary731.txt\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into();
+    let text=format!("HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len());
+    let (origin, server) = serve_responses(vec![redirect, text]).await;
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    let port = reqwest::Url::parse(&origin).unwrap().port().unwrap();
+    let named_origin = format!("http://text-source.test:{port}");
+    configure_local_origin(&engine, &named_origin);
+    let socket = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let resolver = ScriptedResolver::new(vec![vec![socket], vec![socket]]);
+    let document = scrape_and_clean_url_with_resolver(
+        &format!("{named_origin}/lookup"),
+        Some(engine.db()),
+        123,
+        &resolver,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        document.content_md.as_bytes(),
+        body.as_bytes(),
+        "Plain-text prose and syntax must not be interpreted as HTML"
+    );
+    assert_eq!(
+        document.title, "primary731.txt",
+        "Literal title elements are source content, not metadata"
+    );
+    assert_eq!(
+        document.url,
+        format!("{named_origin}/published/primary731.txt")
+    );
+    assert_eq!(resolver.calls.load(Ordering::SeqCst), 2);
+    assert_eq!(document.fetched_at, Some(123));
+    assert!(!document.from_cache);
+    server.await.unwrap();
+    // A closed transport proves the cache preserves the same representation rather
+    // than refetching or normalizing it through the HTML path on reopen.
+    let final_url = document.url.clone();
+    drop(engine);
+    let engine = open(temp.path());
+    let cached = scrape_and_clean_url(&final_url, Some(engine.db()), 456)
+        .await
+        .unwrap();
+    assert!(cached.from_cache);
+    assert_eq!(cached.fetched_at, Some(123));
+    assert_eq!(cached.content_md.as_bytes(), body.as_bytes());
+    assert_eq!(cached.title, "primary731.txt");
+}
+
+#[tokio::test]
+async fn plain_text_keeps_body_limit_and_challenge_rejection() {
+    for declared_length in [true, false] {
+        let body = "x".repeat(2 * 1024 * 1024 + 1);
+        let length = if declared_length {
+            format!("Content-Length: {}\r\n", body.len())
+        } else {
+            String::new()
+        };
+        let response=format!("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n{length}Connection: close\r\n\r\n{body}");
+        let (origin, server) = serve_responses(vec![response]).await;
+        let temp = tempfile::tempdir().unwrap();
+        let engine = open(temp.path());
+        configure_local_origin(&engine, &origin);
+        let error = scrape_and_clean_url(&format!("{origin}/too-large.txt"), Some(engine.db()), 1)
+            .await
+            .unwrap_err();
+        assert!(error.contains("2 MB"), "{error}");
+        server.await.unwrap();
+    }
+    let body="<html><head><title>Just a moment...</title></head><body><div id=\"cf-challenge-running\">Checking your browser before accessing this site. Enable JavaScript and cookies to continue.</div></body></html>";
+    let response=format!("HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len());
+    let (origin, server) = serve_responses(vec![response]).await;
+    let temp = tempfile::tempdir().unwrap();
+    let engine = open(temp.path());
+    configure_local_origin(&engine, &origin);
+    let error = scrape_and_clean_url(&format!("{origin}/challenge.txt"), Some(engine.db()), 1)
+        .await
+        .unwrap_err();
+    assert!(error.contains("anti-bot challenge"), "{error}");
+    server.await.unwrap();
+}

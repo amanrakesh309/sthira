@@ -86,10 +86,10 @@ export const MilestonePlanDagWidget: React.FC<MilestonePlanDagWidgetProps> = ({
   return (
     <div className="w-full space-y-4 my-4 font-sans">
       {/* Header Badge */}
-      <div className="flex items-center justify-between pb-1 border-b border-[#E8E5DC]">
+      <div className="flex items-center justify-between pb-1 border-b border-sthira-border">
         <div className="flex items-center gap-2">
-          <GitBranch className="w-4 h-4 text-[#7A7870]" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-[#7A7870]">
+          <GitBranch className="w-4 h-4 text-sthira-text-muted" />
+          <span className="text-xs font-semibold uppercase tracking-wider text-sthira-text-muted">
             Progressive Plan DAG ({phases.length} Phases)
           </span>
         </div>
@@ -126,25 +126,25 @@ export const MilestonePlanDagWidget: React.FC<MilestonePlanDagWidgetProps> = ({
           return (
             <div
               key={phase.phase_number}
-              className="group relative rounded-xl border border-[#E8E5DC] bg-white p-4.5 shadow-xs hover:border-[#D5D0C3] transition-[border-color,box-shadow] duration-150"
+              className="group relative rounded-xl border border-sthira-border bg-sthira-surface p-4.5 shadow-xs hover:border-sthira-border-strong transition-[border-color,box-shadow] duration-150"
             >
               {/* Card Top: Phase Badge, Title & Prerequisites */}
               <div className="flex items-start justify-between gap-3 mb-3">
                 <div className="flex items-start gap-2.5">
-                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-[#F2EFEB] text-[#363A31] font-mono text-xs font-bold border border-[#E0DCD3] shrink-0 mt-0.5">
+                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-sthira-surface-muted text-sthira-text font-mono text-xs font-bold border border-sthira-border-strong shrink-0 mt-0.5">
                     {phase.phase_number}
                   </span>
                   <div>
-                    <h4 className="text-sm font-semibold text-[#1E201C] tracking-tight">
+                    <h4 className="text-sm font-semibold text-sthira-text tracking-tight">
                       {phase.title}
                     </h4>
                     {phase.prerequisites && phase.prerequisites.length > 0 && (
                       <div className="flex items-center gap-1.5 mt-1">
-                        <span className="text-[11px] text-[#8C8A81]">Requires:</span>
+                        <span className="text-[11px] text-sthira-text-muted">Requires:</span>
                         {phase.prerequisites.map((req) => (
                           <span
                             key={req}
-                            className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#F5F3EC] text-[#5C5B54] border border-[#E8E5DC]"
+                            className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-sthira-app text-sthira-text-muted border border-sthira-border"
                           >
                             {req}
                           </span>
@@ -160,10 +160,10 @@ export const MilestonePlanDagWidget: React.FC<MilestonePlanDagWidgetProps> = ({
                     type="button"
                     onClick={() => handleCreateAsProject(phase)}
                     disabled={isPhaseLoading}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#282C25] bg-[#F5F3EC] hover:bg-[#EAE6DC] active:bg-[#DFDBD0] border border-[#E0DCD3] transition-colors disabled:opacity-50 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-sthira-text bg-sthira-app hover:bg-sthira-surface-muted active:bg-sthira-surface-muted border border-sthira-border-strong transition-colors disabled:opacity-50 cursor-pointer"
                     title="Promote phase to standalone project with full provenance"
                   >
-                    <FolderPlus className="w-3.5 h-3.5 text-[#5C5B54]" />
+                    <FolderPlus className="w-3.5 h-3.5 text-sthira-text-muted" />
                     <span>Create as Project</span>
                   </button>
                   <button
@@ -181,7 +181,7 @@ export const MilestonePlanDagWidget: React.FC<MilestonePlanDagWidgetProps> = ({
 
               {/* Milestones Checklist */}
               {phase.milestones && phase.milestones.length > 0 && (
-                <div className="space-y-1.5 pt-2 border-t border-[#F5F3EC]">
+                <div className="space-y-1.5 pt-2 border-t border-sthira-border">
                   {phase.milestones.map((milestone, mIdx) => {
                     const key = `${phase.phase_number}-${mIdx}`;
                     const isChecked = !!checkedMilestones[key];
@@ -190,20 +190,20 @@ export const MilestonePlanDagWidget: React.FC<MilestonePlanDagWidgetProps> = ({
                       <div
                         key={mIdx}
                         onClick={() => toggleMilestone(phase.phase_number, mIdx)}
-                        className="flex items-start gap-2.5 p-1.5 rounded-md hover:bg-[#F9F8F5] cursor-pointer transition-colors select-none"
+                        className="flex items-start gap-2.5 p-1.5 rounded-md hover:bg-sthira-surface-raised cursor-pointer transition-colors select-none"
                       >
-                        <span className="mt-0.5 shrink-0 text-[#7A7870]">
+                        <span className="mt-0.5 shrink-0 text-sthira-text-muted">
                           {isChecked ? (
                             <CheckCircle2 className="w-4 h-4 text-[#3E7444]" />
                           ) : (
-                            <Circle className="w-4 h-4 text-[#BCBAAF]" />
+                            <Circle className="w-4 h-4 text-sthira-text-muted" />
                           )}
                         </span>
                         <span
                           className={`text-xs leading-relaxed ${
                             isChecked
-                              ? 'line-through text-[#9E9C94]'
-                              : 'text-[#363A31]'
+                              ? 'line-through text-sthira-text-muted'
+                              : 'text-sthira-text'
                           }`}
                         >
                           {milestone}
@@ -216,7 +216,7 @@ export const MilestonePlanDagWidget: React.FC<MilestonePlanDagWidgetProps> = ({
 
               {/* Connecting DAG stem line */}
               {!isLast && (
-                <div className="absolute -bottom-3.5 left-7 w-0.5 h-3.5 bg-[#E8E5DC] pointer-events-none" />
+                <div className="absolute -bottom-3.5 left-7 w-0.5 h-3.5 bg-sthira-surface-muted pointer-events-none" />
               )}
             </div>
           );

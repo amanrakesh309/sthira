@@ -65,6 +65,7 @@ describe('Workflow settings and readiness', () => {
     await user.type(screen.getByRole('textbox'), 'Save offline');
     await user.keyboard('{Enter}');
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('cmd_create_page', expect.anything()));
+    await user.click(screen.getByRole('button', { name: /^Workflow:/ }));
     await user.click(screen.getByTestId('mode-btn-research'));
     expect(screen.getByText('Workflow settings are unavailable.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Submit input' })).toBeDisabled();
@@ -72,6 +73,7 @@ describe('Workflow settings and readiness', () => {
     settings.research = { enabled: true, model_id: 'removed', templates_enabled: false };
     invoke.mockImplementation(original);
     render(<UniversalInputBar onStartResearch={research} />);
+    await user.click(screen.getByRole('button', { name: /^Workflow:/ }));
     await user.click(screen.getByTestId('mode-btn-research'));
     await waitFor(() => expect(screen.getByText('Choose an available model in Settings to continue.')).toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Submit input' })).toBeDisabled();
@@ -85,6 +87,7 @@ describe('Workflow settings and readiness', () => {
     await user.type(screen.getByRole('textbox'), 'Keep my words');
     await user.keyboard('{Enter}');
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('cmd_save_artifact', expect.objectContaining({ contentMd: '# Keep my words\n\nKeep my words' })));
+    await user.click(screen.getByRole('button', { name: /^Workflow:/ }));
     await user.click(screen.getByTestId('mode-btn-research'));
     await user.type(screen.getByRole('textbox'), 'Investigate this');
     await user.keyboard('{Enter}');
@@ -92,7 +95,9 @@ describe('Workflow settings and readiness', () => {
     expect(screen.getByRole('textbox')).toHaveValue('Investigate this');
     expect(screen.getByRole('button', { name: 'Submit input' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Open Settings' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Workflow:/ }));
     expect(screen.getByTestId('mode-btn-act')).toHaveTextContent('Draft');
+    await user.keyboard('{Escape}');
   });
 
   it('saves enabling and model choices, updates mounted controls, and retains settings on reopen', async () => {
@@ -108,11 +113,12 @@ describe('Workflow settings and readiness', () => {
     await waitFor(() => expect(settings.research.model_id).toBe('secondary'));
     await user.click(screen.getByRole('checkbox', { name: 'Enable Research templates' }));
     await waitFor(() => expect(settings.research.templates_enabled).toBe(true));
+    await user.click(screen.getByRole('button', { name: /^Workflow:/ }));
     await user.click(screen.getByTestId('mode-btn-research'));
     await waitFor(() => expect(screen.getByTestId('home-model-selector')).toHaveTextContent('Secondary model'));
     await user.type(screen.getByRole('textbox'), 'Compare the options');
     await user.keyboard('{Enter}');
-    expect(research).toHaveBeenCalledWith('Compare the options', expect.anything(), null, null, 'secondary');
+    expect(research).toHaveBeenCalledWith('Compare the options', expect.anything(), null, null, 'secondary', null);
     view.unmount();
     render(<WorkflowSettingsPanel providers={providers} />);
     await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Enable Research' })).toBeChecked());

@@ -324,7 +324,27 @@ export const GraphView: React.FC<GraphViewProps> = ({
     };
 
     const render = () => {
-      const isDark = document.documentElement.classList.contains('dark');
+      const root = document.documentElement;
+      const isDark = root.classList.contains('dark');
+      const style = getComputedStyle(root);
+      const color = (name: string, light: string, dark = light) =>
+        style.getPropertyValue(`--sthira-${name}`).trim() || (isDark ? dark : light);
+      const colors = {
+        canvas: color('canvas', '#FAF8F3', '#161714'),
+        surface: color('surface', '#FFFFFF', '#1C1D19'),
+        raised: color('surface-raised', '#FDFBF7', '#23251F'),
+        muted: color('surface-muted', '#F1EEE6', '#292B25'),
+        text: color('text', '#1E201C', '#EDEAE2'),
+        textMuted: color('text-muted', '#62665D', '#B1B5AB'),
+        border: color('border', '#E8E5DC', '#2C2E27'),
+        borderStrong: color('border-strong', '#D8D4C8', '#3B4037'),
+        primary: color('primary', '#49583D', '#879E78'),
+        focus: color('focus', '#6E835C', '#A1BE8B'),
+        primaryTint: color('primary-tint', '#EEF1E8', '#283427'),
+        paneWash: color('pane-wash', '#D8C6A3', '#566047'),
+        hub: color('graph-hub', '#384232', '#2E3829'),
+        hubBorder: color('graph-hub-border', '#2A3325', '#4A5B40'),
+      };
       const dpr = window.devicePixelRatio || 1;
       const rect = canvas.getBoundingClientRect();
       const rectWidth = rect.width || 900;
@@ -341,8 +361,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, rectWidth, rectHeight);
 
-      // Draw subtle warm canvas background
-      ctx.fillStyle = isDark ? '#161714' : '#FAF8F3';
+      // Repaint from current palette tokens without recomputing graph geometry.
+      ctx.fillStyle = colors.canvas;
       ctx.fillRect(0, 0, rectWidth, rectHeight);
 
       const transform = transformRef.current;
@@ -390,8 +410,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
         if (edge.relationship === 'belongs_to') {
           ctx.strokeStyle = isHighlighted
-            ? (isDark ? '#879E78' : '#384232')
-            : (isDark ? 'rgba(100, 105, 95, 0.45)' : 'rgba(200, 194, 179, 0.7)');
+            ? colors.primary
+            : colors.borderStrong;
           ctx.lineWidth = isHighlighted ? 2.5 : 1.4;
           setDash([]);
         } else if (edge.relationship === 'supports') {
@@ -424,14 +444,14 @@ export const GraphView: React.FC<GraphViewProps> = ({
           const relationshipLabel = edge.relationship.replace(/_/g, ' ');
           const textWidth = ctx.measureText(relationshipLabel).width;
 
-          ctx.fillStyle = isDark ? '#1C1D19' : '#FAF8F3';
+          ctx.fillStyle = colors.surface;
           drawRoundRect(ctx, edgeMidX - textWidth / 2 - 5, edgeMidY - 8, textWidth + 10, 16, 4);
           ctx.fill();
-          ctx.strokeStyle = isDark ? '#2C2E27' : '#E8E5DC';
+          ctx.strokeStyle = colors.border;
           ctx.lineWidth = 1;
           ctx.stroke();
 
-          ctx.fillStyle = isDark ? '#EDEAE2' : '#3A3B36';
+          ctx.fillStyle = colors.text;
           ctx.fillText(relationshipLabel, edgeMidX, edgeMidY);
         }
 
@@ -467,28 +487,34 @@ export const GraphView: React.FC<GraphViewProps> = ({
               node.y,
               outerHaloRadius
             );
-            grad.addColorStop(0, isDark ? 'rgba(75, 95, 65, 0.4)' : 'rgba(215, 207, 190, 0.55)');
-            grad.addColorStop(0.5, isDark ? 'rgba(50, 65, 45, 0.2)' : 'rgba(230, 224, 210, 0.35)');
-            grad.addColorStop(1, isDark ? 'rgba(22, 23, 20, 0)' : 'rgba(250, 248, 243, 0)');
+            grad.addColorStop(0, colors.paneWash);
+            grad.addColorStop(0.5, colors.primaryTint);
+            grad.addColorStop(1, 'transparent');
+            ctx.save();
+            ctx.globalAlpha *= 0.4;
             ctx.beginPath();
             ctx.arc(node.x, node.y, outerHaloRadius, 0, 2 * Math.PI);
             ctx.fillStyle = grad;
             ctx.fill();
+            ctx.restore();
           }
 
           // Middle concentric ring
           ctx.beginPath();
           ctx.arc(node.x, node.y, node.radius * 1.75, 0, 2 * Math.PI);
-          ctx.fillStyle = isDark ? 'rgba(75, 95, 65, 0.25)' : 'rgba(220, 212, 196, 0.45)';
+          ctx.save();
+          ctx.globalAlpha *= 0.45;
+          ctx.fillStyle = colors.paneWash;
           ctx.fill();
+          ctx.restore();
 
           // Selection / Hover highlight ring
           if (isSelected || isHovered) {
             ctx.beginPath();
             ctx.arc(node.x, node.y, node.radius + 6, 0, 2 * Math.PI);
             ctx.strokeStyle = isSelected
-              ? (isDark ? '#879E78' : '#282C25')
-              : (isDark ? '#6E7F60' : '#49583D');
+              ? colors.primary
+              : colors.focus;
             ctx.lineWidth = 2;
             ctx.stroke();
           }
@@ -496,9 +522,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
           // Core Hub Circle (Forest Sage)
           ctx.beginPath();
           ctx.arc(node.x, node.y, node.radius, 0, 2 * Math.PI);
-          ctx.fillStyle = isDark ? '#2E3829' : '#384232';
+          ctx.fillStyle = colors.hub;
           ctx.fill();
-          ctx.strokeStyle = isDark ? '#4A5B40' : '#2A3325';
+          ctx.strokeStyle = colors.hubBorder;
           ctx.lineWidth = 2;
           ctx.stroke();
 
@@ -512,7 +538,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           ctx.font = 'bold 13px Fraunces, "Source Serif 4", Georgia, serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'top';
-          ctx.fillStyle = isDark ? '#EDEAE2' : '#1E201C';
+          ctx.fillStyle = colors.text;
 
           const label = node.label.length > 28 ? node.label.slice(0, 26) + '…' : node.label;
           ctx.fillText(label, node.x, node.y + node.radius + 10);
@@ -520,7 +546,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           // Subtitle / item count
           if (node.item_count !== undefined) {
             ctx.font = '11px Inter, system-ui, sans-serif';
-            ctx.fillStyle = isDark ? '#9E9C93' : '#73766D';
+            ctx.fillStyle = colors.textMuted;
             ctx.fillText(
               `${node.item_count} ${node.item_count === 1 ? 'item' : 'items'}`,
               node.x,
@@ -544,9 +570,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
           // Card Background
           drawRoundRect(ctx, cardX, cardY, cardW, cardH, cardR);
-          ctx.fillStyle = isDark
-            ? (node.kind === 'object' ? '#20221E' : '#1C1D19')
-            : (node.kind === 'object' ? '#FAF9FE' : '#FFFFFF');
+          ctx.fillStyle = node.kind === 'object' ? colors.raised : colors.surface;
           ctx.fill();
 
           // Reset shadow
@@ -554,12 +578,12 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
           // Card Border
           ctx.strokeStyle = isSelected
-            ? (isDark ? '#879E78' : '#49583D')
+            ? colors.primary
             : isHovered
-            ? (isDark ? '#4F5247' : '#B8B4A7')
+            ? colors.borderStrong
             : node.kind === 'object'
-            ? (node.color || '#D8D2EB')
-            : (isDark ? '#2C2E27' : '#E6E2D8');
+            ? (node.color || colors.borderStrong)
+            : colors.border;
           ctx.lineWidth = isSelected ? 2 : 1;
           ctx.stroke();
 
@@ -568,11 +592,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           const iconBoxX = cardX + 8;
           const iconBoxY = cardY + (cardH - iconBoxSize) / 2;
           drawRoundRect(ctx, iconBoxX, iconBoxY, iconBoxSize, iconBoxSize, 7);
-          ctx.fillStyle = isDark
-            ? '#262923'
-            : node.kind === 'object'
-            ? '#F0ECFA'
-            : '#F2F6FA';
+          ctx.fillStyle = colors.muted;
           ctx.fill();
 
           // Icon
@@ -589,7 +609,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           ctx.font = '12px Inter, system-ui, sans-serif';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          ctx.fillStyle = isDark ? '#EDEAE2' : '#1E201C';
+          ctx.fillStyle = colors.text;
 
           const maxTextW = cardW - iconBoxSize - 28;
           let displayLabel = node.label;
@@ -607,7 +627,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
             ctx.arc(cardX + cardW - 8, cardY + 8, 3.5, 0, 2 * Math.PI);
             ctx.fillStyle = '#E8982C';
             ctx.fill();
-            ctx.strokeStyle = isDark ? '#1C1D19' : '#FFFFFF';
+            ctx.strokeStyle = colors.surface;
             ctx.lineWidth = 1.5;
             ctx.stroke();
           }
@@ -655,7 +675,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           const mScale = Math.min(scaleX, scaleY);
 
           // Minimap background
-          mctx.fillStyle = isDark ? '#1C1D19' : '#FAF8F3';
+          mctx.fillStyle = colors.canvas;
           mctx.fillRect(0, 0, mw, mh);
 
           // Draw node dots
@@ -666,8 +686,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
             mctx.beginPath();
             mctx.arc(mx, my, n.kind === 'project' ? 3.5 : 2, 0, 2 * Math.PI);
             mctx.fillStyle = n.kind === 'project'
-              ? (isDark ? '#879E78' : '#384232')
-              : (isDark ? '#B1B5AB' : '#8C8A82');
+              ? colors.primary
+              : colors.textMuted;
             mctx.fill();
           }
 
@@ -677,7 +697,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           const vpW = (rectWidth / transform.scale) * mScale;
           const vpH = (rectHeight / transform.scale) * mScale;
 
-          mctx.strokeStyle = isDark ? 'rgba(135, 158, 120, 0.6)' : 'rgba(73, 88, 61, 0.5)';
+          mctx.strokeStyle = colors.primary;
           mctx.lineWidth = 1.2;
           mctx.strokeRect(vpLeft, vpTop, vpW, vpH);
         }
@@ -696,7 +716,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
     const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(requestRedraw);
     resizeObserver?.observe(canvas);
     const themeObserver = new MutationObserver(requestRedraw);
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-palette'] });
     window.addEventListener('resize', requestRedraw);
     requestRedraw();
 

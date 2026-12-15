@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../App';
 import * as ipc from '../api/ipc';
@@ -114,4 +114,36 @@ describe('Project overview routing', () => {
     expect(screen.getByText(/Couldn’t load this project/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
+});
+
+
+it('keeps one global search entry on Home and other views with keyboard return to the opener', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole('button', {name:'Open project: Knowledge platform'});
+  expect(screen.getAllByRole('button', {name:'Search your knowledge'})).toHaveLength(1);
+  expect(screen.queryByRole('button', {name:/^Search workspace/})).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', {name:'Open project: Knowledge platform'}));
+  await screen.findByTestId('project-overview');
+  expect(screen.getAllByRole('button', {name:'Search your knowledge'})).toHaveLength(1);
+  await user.click(screen.getByRole('button', {name:'Open Architecture notes'}));
+  await screen.findByRole('textbox', {name:'Document content'});
+  expect(screen.queryByRole('button', {name:'Search workspace'})).not.toBeInTheDocument();
+  const trigger = screen.getByRole('button', {name:'Search your knowledge'});
+  trigger.focus();
+  await user.keyboard('{Enter}');
+  expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(trigger).toHaveFocus();
+  // WebKit does not necessarily focus buttons on pointer activation.
+  screen.getByRole('textbox', {name:'Document content'}).focus();
+  fireEvent.click(trigger);
+  await screen.findByRole('dialog');
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(trigger).toHaveFocus();
+  await user.click(screen.getByRole('button', {name:'Home'}));
+  expect(await screen.findByRole('button', {name:'Search your knowledge'})).toBeInTheDocument();
+  expect(screen.getAllByRole('button', {name:'Search your knowledge'})).toHaveLength(1);
 });

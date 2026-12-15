@@ -18,10 +18,10 @@ export const EvidenceComparisonMatrixWidget: React.FC<EvidenceComparisonMatrixWi
   return (
     <div className="w-full space-y-3.5 my-4 font-sans">
       {/* Header */}
-      <div className="flex items-center justify-between pb-1 border-b border-[#E8E5DC]">
+      <div className="flex items-center justify-between pb-1 border-b border-sthira-border">
         <div className="flex items-center gap-2">
-          <Columns3 className="w-4 h-4 text-[#7A7870]" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-[#7A7870]">
+          <Columns3 className="w-4 h-4 text-sthira-text-muted" />
+          <span className="text-xs font-semibold uppercase tracking-wider text-sthira-text-muted">
             Evidence Comparison Matrix ({rows.length} Criteria)
           </span>
         </div>
@@ -34,24 +34,24 @@ export const EvidenceComparisonMatrixWidget: React.FC<EvidenceComparisonMatrixWi
       </div>
 
       {/* Comparison Table */}
-      <div className="overflow-x-auto rounded-xl border border-[#E8E5DC] bg-white shadow-xs">
+      <div className="overflow-x-auto rounded-xl border border-sthira-border bg-sthira-surface shadow-xs">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="bg-[#FAF9F6] border-b border-[#E8E5DC] text-[11px] font-semibold text-[#66645D] uppercase tracking-wider">
+            <tr className="bg-sthira-surface-raised border-b border-sthira-border text-[11px] font-semibold text-sthira-text-muted uppercase tracking-wider">
               <th className="py-2.5 px-3.5 w-1/4">Evaluation Criteria</th>
               <th className="py-2.5 px-3.5 w-1/4">Aspect / Option A</th>
               <th className="py-2.5 px-3.5 w-1/4">Aspect / Option B</th>
               <th className="py-2.5 px-3.5 w-1/4">Verdict & Epistemic Basis</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E8E5DC] text-xs">
+          <tbody className="divide-y divide-sthira-border text-xs">
             {rows.map((row, idx) => (
               <tr
                 key={idx}
-                className="hover:bg-[#FCFBF9] transition-colors duration-150 group"
+                className="hover:bg-sthira-surface-raised transition-colors duration-150 group"
               >
                 {/* Criteria Column */}
-                <td className="py-3 px-3.5 align-top font-medium text-[#1E201C]">
+                <td className="py-3 px-3.5 align-top font-medium text-sthira-text">
                   <div className="flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#8C8A81]" />
                     <span>{row.criteria}</span>
@@ -59,10 +59,10 @@ export const EvidenceComparisonMatrixWidget: React.FC<EvidenceComparisonMatrixWi
                 </td>
 
                 {/* Aspect A Column */}
-                <td className="py-3 px-3.5 align-top text-[#363A31] leading-relaxed">
-                  <div className="p-2 rounded-lg bg-[#FAF9F6] border border-[#EFECE4]">
+                <td className="py-3 px-3.5 align-top text-sthira-text leading-relaxed">
+                  <div className="p-2 rounded-lg bg-sthira-surface-raised border border-sthira-border">
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-[10px] font-semibold uppercase text-[#7A7870]">
+                      <span className="text-[10px] font-semibold uppercase text-sthira-text-muted">
                         Approach A
                       </span>
                       <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-[#EBF2EA] text-[#2F5933] border border-[#D1E2D0] flex items-center gap-1">
@@ -75,10 +75,10 @@ export const EvidenceComparisonMatrixWidget: React.FC<EvidenceComparisonMatrixWi
                 </td>
 
                 {/* Aspect B Column */}
-                <td className="py-3 px-3.5 align-top text-[#363A31] leading-relaxed">
-                  <div className="p-2 rounded-lg bg-[#FAF9F6] border border-[#EFECE4]">
+                <td className="py-3 px-3.5 align-top text-sthira-text leading-relaxed">
+                  <div className="p-2 rounded-lg bg-sthira-surface-raised border border-sthira-border">
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-[10px] font-semibold uppercase text-[#7A7870]">
+                      <span className="text-[10px] font-semibold uppercase text-sthira-text-muted">
                         Approach B
                       </span>
                       <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-[#F1F4F9] text-[#2F456B] border border-[#D5E1F0] flex items-center gap-1">
@@ -91,7 +91,7 @@ export const EvidenceComparisonMatrixWidget: React.FC<EvidenceComparisonMatrixWi
                 </td>
 
                 {/* Verdict Column */}
-                <td className="py-3 px-3.5 align-top text-[#282C25]">
+                <td className="py-3 px-3.5 align-top text-sthira-text">
                   {row.verdict ? (
                     <div className="p-2 rounded-lg bg-[#F5F8F5] border border-[#DCE8DC]">
                       <div className="flex items-center gap-1 text-[10px] font-semibold text-[#2F5933] mb-1">
@@ -103,8 +103,8 @@ export const EvidenceComparisonMatrixWidget: React.FC<EvidenceComparisonMatrixWi
                       </p>
                     </div>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-[11px] text-[#8C8A81] italic">
-                      <Sparkles className="w-3 h-3 text-[#B0AD9E]" />
+                    <span className="inline-flex items-center gap-1 text-[11px] text-sthira-text-muted italic">
+                      <Sparkles className="w-3 h-3 text-sthira-text-muted" />
                       Synthesizing trade-off...
                     </span>
                   )}

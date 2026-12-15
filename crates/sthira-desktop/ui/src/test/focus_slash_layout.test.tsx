@@ -149,8 +149,8 @@ describe('FocusView Layout & Notion-Style Slash Command Experience', () => {
     expect(pageActionBtn).toBeTruthy();
     expect(pageActionBtn.className).toContain('w-8');
     expect(pageActionBtn.className).toContain('h-8');
-    expect(pageActionBtn.className).toContain('hover:bg-[#EFECE4]');
-    expect(pageActionBtn.className).toContain('text-[#5C5F58]');
+    expect(pageActionBtn.className).toContain('hover:bg-sthira-surface-muted');
+    expect(pageActionBtn.className).toContain('text-sthira-text-muted');
     // No extra dot text nodes (e.g. "•••" or "'''")
     expect(pageActionBtn.querySelector('span')).toBeNull();
     // Exactly one svg icon (MoreHorizontal)

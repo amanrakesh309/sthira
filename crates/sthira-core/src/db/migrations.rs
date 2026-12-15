@@ -570,5 +570,54 @@ pub fn run_migrations(conn: &mut Connection) -> Result<()> {
         tx.execute_batch("PRAGMA user_version=32;")?;
         tx.commit()?;
     }
+    if user_version < 33 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(include_str!("plan_tasks.sql"))?;
+        tx.execute_batch("PRAGMA user_version=33;")?;
+        tx.commit()?;
+    }
+    if user_version < 34 {
+        let tx = conn.transaction()?;
+        // Derived, rebuildable personal data. Deliberately excluded from logical backups.
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS retrieval_index_state(singleton INTEGER PRIMARY KEY CHECK(singleton=1), space TEXT, state TEXT NOT NULL, message TEXT NOT NULL, run_id TEXT, updated_at INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS retrieval_cache(id TEXT PRIMARY KEY, artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE, payload TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS retrieval_cache_source ON retrieval_cache(artifact_id);
+            PRAGMA user_version=34;")?;
+        tx.commit()?;
+    }
+    if user_version < 35 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(include_str!("agent_presets.sql"))?;
+        tx.execute_batch("PRAGMA user_version=35;")?;
+        tx.commit()?;
+    }
+    if user_version < 36 {
+        let tx = conn.transaction()?;
+        let has_marker:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('agent_runs') WHERE name='skill_snapshot_count')",[],|r|r.get(0))?;
+        if !has_marker {
+            tx.execute_batch("ALTER TABLE agent_runs ADD COLUMN skill_snapshot_count INTEGER NOT NULL DEFAULT 0 CHECK(skill_snapshot_count BETWEEN 0 AND 3);")?;
+        }
+        tx.execute_batch(include_str!("agent_skills.sql"))?;
+        tx.execute_batch("PRAGMA user_version=36;")?;
+        tx.commit()?;
+    }
+    if user_version < 37 {
+        let tx = conn.transaction()?;
+        tx.execute_batch("CREATE TABLE search_providers_extended (
+            id TEXT PRIMARY KEY,
+            display_name TEXT NOT NULL,
+            provider_type TEXT NOT NULL CHECK(provider_type IN ('searxng','brave','tavily','duckduckgo_scraper','keenable_public','ollama_search')),
+            endpoint_url TEXT NOT NULL,
+            api_key TEXT,
+            is_enabled INTEGER NOT NULL DEFAULT 1,
+            is_default INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL
+        );
+        INSERT INTO search_providers_extended SELECT id,display_name,provider_type,endpoint_url,api_key,is_enabled,is_default,created_at FROM search_providers;
+        DROP TABLE search_providers;
+        ALTER TABLE search_providers_extended RENAME TO search_providers;
+        PRAGMA user_version=37;")?;
+        tx.commit()?;
+    }
     Ok(())
 }

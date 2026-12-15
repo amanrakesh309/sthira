@@ -5,6 +5,7 @@ edition = "2021"
 
 [dependencies]
 base64 = "0.22"
+httpdate = "1.0"
 rusqlite = { workspace = true }
 sqlite-vec = { workspace = true }
 serde = { workspace = true }
@@ -35,6 +36,7 @@ keyring = { version = "3.6.3", features = ["windows-native"] }
 
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 sthira-testkit = { workspace = true }
 tempfile = { workspace = true }
 proptest = { workspace = true }

@@ -44,7 +44,7 @@
 .template-preview-description, .template-preview-note { font-size: 12px; color: var(--sthira-text-muted); line-height: 1.5; }
 .template-preview-guidance { display: flex; flex-direction: column; gap: 3px; font-size: 12px; background: var(--sthira-surface-muted); border-radius: 9px; padding: 8px 10px; color: var(--sthira-text); }
 .template-preview-body { max-height: 320px; overflow: auto; border-top: 1px solid var(--sthira-border); border-bottom: 1px solid var(--sthira-border); padding: 10px 0; font-size: 13px; }
-.template-editor { position: fixed; inset: 0; z-index: 80; background: rgb(0 0 0 / .32); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.template-editor { position: fixed; inset: 0; z-index: 1000; background: rgb(0 0 0 / .32); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .template-editor-card { width: min(720px, 100%); max-height: 88vh; overflow: auto; background: var(--sthira-surface); border: 1px solid var(--sthira-border); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
 .template-editor-head { display: flex; align-items: center; justify-content: space-between; }
 .template-editor-head h4 { font-size: 15px; font-weight: 700; }
@@ -92,3 +92,5 @@
 .template-starter-cards p, .template-starter-cards ul { font-size: 12px; line-height: 1.6; color: var(--sthira-text-muted); margin: 0 0 12px; }
 .template-starter-cards ul { list-style: none; padding: 10px 0 10px 10px; border-left: 2px solid var(--sthira-border-strong); }
 .template-starter-cards button { margin-top: auto; }
+
+.template-structure-tools { display:flex; flex-wrap:wrap; gap:8px; }

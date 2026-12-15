@@ -4,8 +4,8 @@ use sthira_core::{
     db::search_repo,
     engines::research_engine::{
         clean_smart_title, execute_multi_query_research_with_snapshot, execute_research,
-        fallback_title_from_query, generate_smart_title, inquiry_keywords, search_local_vault,
-        ResearchStage, WebSearchMode,
+        execute_research_with_options, fallback_title_from_query, generate_smart_title,
+        inquiry_keywords, search_local_vault, ResearchRunOptions, ResearchStage, WebSearchMode,
     },
     llm::models::WebSearchCapability,
     search::{ScrapedWebDocument, SearchError, SearchProvider, SearchResultItem},
@@ -335,7 +335,14 @@ async fn test_query_without_url_drives_autonomous_search_and_grounded_citations(
     let stage_names: Vec<&str> = stages.iter().map(|s| s.stage.as_str()).collect();
     assert_eq!(
         stage_names,
-        vec!["searching", "fetching", "scraped", "synthesizing"],
+        vec![
+            "searching",
+            "fetching",
+            "partial_extraction",
+            "scraped",
+            "partial_evidence",
+            "synthesizing",
+        ],
         "stages must be emitted at their true moments"
     );
     assert!(
@@ -344,11 +351,31 @@ async fn test_query_without_url_drives_autonomous_search_and_grounded_citations(
         stages[0].message
     );
     assert!(
-        stages[2].message.contains("Scraped 2 sources"),
+        stages[3].message.contains("Scraped 2 sources"),
         "scrape banner must report the count: {}",
-        stages[2].message
+        stages[3].message
     );
-    assert!(stages[3].message.contains("Synthesizing"));
+    assert!(stages[5].message.contains("Synthesizing"));
+    assert!(result
+        .findings
+        .iter()
+        .all(|finding| finding.source_url != CUDA_URL));
+    assert!(
+        result
+            .evidence_gaps
+            .iter()
+            .any(|gap| gap.contains(CUDA_URL)),
+        "Unrelated CUDA source must remain an explicit evidence limit"
+    );
+    let nvme = result
+        .findings
+        .iter()
+        .find(|finding| finding.source_url == NVME_URL)
+        .expect("Focused NVMe evidence must remain verified");
+    assert_eq!(
+        &NVME_BODY[nvme.quote_start.unwrap()..nvme.quote_end.unwrap()],
+        nvme.quote
+    );
 
     // 3. Grounded evidence with numbered [Source N] citations + favicons.
     let md = &result.synthesized_markdown;
@@ -1390,6 +1417,18 @@ async fn test_research_engine_partial_query_failure_preserves_usable_results() {
     assert_eq!(result.external_sources_count, 1);
     assert_eq!(result.documents.len(), 1);
     assert_eq!(result.documents[0].url, NVME_URL);
+    assert_eq!(
+        *provider.calls.lock().unwrap(),
+        2,
+        "stop querying after the second call is rate limited"
+    );
+    let diagnostics = result.search_diagnostics.as_ref().unwrap();
+    assert_eq!(diagnostics.attempted_queries.len(), 2);
+    assert_eq!(
+        diagnostics.terminal_error,
+        Some(sthira_core::search::SearchErrorKind::RateLimited)
+    );
+    assert_eq!(diagnostics.skipped_query_count, 1);
 
     let lower_md = result.synthesized_markdown.to_lowercase();
     assert!(
@@ -2109,6 +2148,211 @@ async fn slow_extraction_reserves_deadline_time_for_synthesis() {
     assert_eq!(result.documents.len(), 2);
 }
 
+struct SharedDeadlineModel {
+    synthesis_started: Mutex<Vec<tokio::time::Instant>>,
+    synthesis_delay: Option<std::time::Duration>,
+}
+
+#[async_trait]
+impl sthira_core::ModelProvider for SharedDeadlineModel {
+    fn id(&self) -> &str {
+        "shared-deadline-fixture"
+    }
+    fn locality(&self) -> sthira_core::Locality {
+        sthira_core::Locality::Local
+    }
+    async fn generate_json(
+        &self,
+        schema: &serde_json::Value,
+        _system: &str,
+        _user: &str,
+    ) -> Result<String, CoreError> {
+        let schema = schema.to_string();
+        if schema.contains("queries") {
+            tokio::time::sleep(std::time::Duration::from_secs(200)).await;
+            return Ok(serde_json::json!({"queries":["garden waiting interval"]}).to_string());
+        }
+        if schema.contains("exact_quote") {
+            return std::future::pending().await;
+        }
+        if schema.contains("contradictions_and_evolution") {
+            self.synthesis_started
+                .lock()
+                .unwrap()
+                .push(tokio::time::Instant::now());
+            match self.synthesis_delay {
+                Some(delay) => tokio::time::sleep(delay).await,
+                None => return std::future::pending().await,
+            }
+            return Ok(serde_json::json!({
+                "synthesis":"The retained garden evidence specifies when the waiting interval begins [Source 1].",
+                "contradictions_and_evolution":[],
+                "open_questions":[]
+            }).to_string());
+        }
+        if schema.contains("title") {
+            return Ok(serde_json::json!({"title":"Garden waiting interval"}).to_string());
+        }
+        panic!("Unexpected generation schema: {schema}");
+    }
+    async fn embed(&self, _texts: &[String]) -> Result<Vec<Vec<f32>>, CoreError> {
+        panic!("Web-only budget regression must not request embeddings")
+    }
+}
+
+struct SharedDeadlineSearch {
+    return_sources: bool,
+}
+
+#[async_trait]
+impl SearchProvider for SharedDeadlineSearch {
+    async fn search(
+        &self,
+        _query: &str,
+        _limit: usize,
+    ) -> Result<Vec<SearchResultItem>, SearchError> {
+        if !self.return_sources {
+            return Ok(Vec::new());
+        }
+        Ok(vec![SearchResultItem {
+            title: "Garden waiting interval".into(),
+            url: "https://garden.example.test/budget-source".into(),
+            snippet: "A recorded garden waiting interval.".into(),
+            score: 1.0,
+        }])
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn planning_time_cannot_consume_the_synthesis_reserve() {
+    let tmp = tempdir().unwrap();
+    let model = Arc::new(SharedDeadlineModel {
+        synthesis_started: Mutex::new(Vec::new()),
+        synthesis_delay: Some(std::time::Duration::from_secs(60)),
+    });
+    let engine = Engine::open(
+        tmp.path().join("shared-deadline.db"),
+        tmp.path().join("vault"),
+        Arc::new(FakeClock::new(1_700_000_000_000)),
+        Arc::clone(&model) as _,
+    )
+    .unwrap();
+    seed_doc(
+        &engine,
+        "https://garden.example.test/budget-source",
+        "Garden waiting interval",
+        "A garden waiting interval begins at receipt of the recorded response.",
+    );
+    let started = tokio::time::Instant::now();
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(300),
+        execute_multi_query_research_with_snapshot(
+            &engine,
+            "Explain the garden waiting interval",
+            &SharedDeadlineSearch {
+                return_sources: true,
+            },
+            4,
+            WebSearchCapability::EngineAugmentedOnly,
+            None,
+            None,
+            None,
+            Some(std::time::Duration::from_secs(300)),
+        ),
+    )
+    .await
+    .expect("Planning and extraction must leave time to finish synthesis within 300 seconds")
+    .expect("The retained source must produce a research draft");
+
+    assert!(started.elapsed() <= std::time::Duration::from_secs(300));
+    assert!(
+        model.synthesis_started.lock().unwrap()[0] - started <= std::time::Duration::from_secs(230),
+        "Synthesis must retain its 70-second reserve after planning"
+    );
+    assert_eq!(result.documents.len(), 1);
+    assert!(result
+        .stages
+        .iter()
+        .any(|stage| stage.stage == "partial_extraction"));
+    assert!(result
+        .synthesized_markdown
+        .contains("retained garden evidence"));
+}
+
+async fn pending_synthesis_deadline_case(web_sources: bool) {
+    let tmp = tempdir().unwrap();
+    let model = Arc::new(SharedDeadlineModel {
+        synthesis_started: Mutex::new(Vec::new()),
+        synthesis_delay: None,
+    });
+    let engine = Engine::open(
+        tmp.path().join("pending-synthesis.db"),
+        tmp.path().join("vault"),
+        Arc::new(FakeClock::new(1_700_000_000_000)),
+        Arc::clone(&model) as _,
+    )
+    .unwrap();
+    if web_sources {
+        seed_doc(
+            &engine,
+            "https://garden.example.test/budget-source",
+            "Garden waiting interval",
+            "A garden waiting interval begins at receipt of the recorded response.",
+        );
+    } else {
+        engine
+            .create_artifact(
+                ArtifactType::Note,
+                Authorship::User,
+                Some("Garden waiting interval"),
+                "A garden waiting interval begins at receipt of the recorded response.",
+                None,
+            )
+            .unwrap();
+    }
+    let search = SharedDeadlineSearch {
+        return_sources: web_sources,
+    };
+    let started = tokio::time::Instant::now();
+    let result = execute_research_with_options(
+        &engine,
+        "Explain the garden waiting interval",
+        ResearchRunOptions {
+            mode: WebSearchMode::AlwaysSearch,
+            search_provider: Some(&search),
+            provider_label: "Budget fixture",
+            limit_docs: 4,
+            capability: Some(WebSearchCapability::EngineAugmentedOnly),
+            template_id: None,
+            template_snapshot: None,
+            exclude_artifact_id: None,
+            scope_project_id: None,
+            on_stage: None,
+            cancellation: None,
+            budget: Some(std::time::Duration::from_secs(300)),
+        },
+    )
+    .await;
+
+    assert!(matches!(result, Err(CoreError::Model(_))), "{result:?}");
+    assert!(
+        started.elapsed() <= std::time::Duration::from_secs(300),
+        "A pending synthesis must not restart the original budget: {:?}",
+        started.elapsed()
+    );
+    assert_eq!(model.synthesis_started.lock().unwrap().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn pending_web_synthesis_uses_only_the_remaining_workflow_time() {
+    pending_synthesis_deadline_case(true).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn web_to_local_fallback_cannot_restart_the_workflow_budget() {
+    pending_synthesis_deadline_case(false).await;
+}
+
 #[tokio::test]
 async fn one_failed_fetch_is_reported_while_cached_source_and_provenance_survive() {
     let tmp = tempdir().unwrap();
@@ -2157,4 +2401,435 @@ async fn one_failed_fetch_is_reported_while_cached_source_and_provenance_survive
     assert!(result
         .synthesized_markdown
         .contains("0 fetched this run, 1 from cache"));
+}
+
+struct RankedQueryModel;
+#[async_trait]
+impl sthira_core::ModelProvider for RankedQueryModel {
+    fn id(&self) -> &str {
+        "ranked-query-fixture"
+    }
+    fn locality(&self) -> sthira_core::Locality {
+        sthira_core::Locality::Local
+    }
+    async fn generate_json(
+        &self,
+        schema: &serde_json::Value,
+        _system: &str,
+        _user: &str,
+    ) -> Result<String, CoreError> {
+        let schema = schema.to_string();
+        let response = if schema.contains("contradictions_and_evolution") {
+            serde_json::json!({"synthesis":"The selected sources cover distinct query contexts [Source 1] [Source 2] [Source 3] [Source 4].","contradictions_and_evolution":[],"open_questions":[]})
+        } else if schema.contains("queries") {
+            serde_json::json!({"queries":["first context","second context","third context"]})
+        } else if schema.contains("findings") {
+            serde_json::json!({"findings":[]})
+        } else {
+            serde_json::json!({"title":"Distinct query coverage"})
+        };
+        Ok(response.to_string())
+    }
+    async fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, CoreError> {
+        sthira_core::ModelProvider::embed(
+            &DeterministicFakeModel::new("ranked-query-embedding"),
+            texts,
+        )
+        .await
+    }
+}
+
+struct RankedQuerySearch {
+    groups: Vec<Vec<&'static str>>,
+    calls: Mutex<Vec<(String, usize)>>,
+}
+#[async_trait]
+impl SearchProvider for RankedQuerySearch {
+    async fn search(
+        &self,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<SearchResultItem>, SearchError> {
+        let mut calls = self.calls.lock().unwrap();
+        let index = calls.len();
+        assert!(
+            index < 3,
+            "No fourth query or fallback is allowed after usable results"
+        );
+        assert_eq!(
+            query,
+            ["first context", "second context", "third context"][index]
+        );
+        calls.push((query.to_string(), limit));
+        Ok(self.groups[index]
+            .iter()
+            .enumerate()
+            .map(|(rank, id)| SearchResultItem {
+                title: format!("Cached source {id}"),
+                url: format!("https://search-rank.example.test/{id}"),
+                snippet: String::new(),
+                score: 1.0 / (rank + 1) as f32,
+            })
+            .collect())
+    }
+}
+
+#[tokio::test]
+async fn multi_query_source_selection_interleaves_ranks_and_deduplicates_before_document_cap() {
+    for (case, groups, expected) in [
+        (
+            "distinct queries",
+            vec![
+                vec!["a1", "a2", "a3"],
+                vec!["b1", "b2", "b3"],
+                vec!["c1", "c2", "c3"],
+            ],
+            vec!["a1", "b1", "c1", "a2"],
+        ),
+        // a2 is the second query's top result; an earlier query's lower-ranked
+        // occurrence must not remove it before rank-interleaved deduplication.
+        (
+            "overlapping URLs",
+            vec![
+                vec!["a1", "a2", "a3"],
+                vec!["a2", "b2", "b3"],
+                vec!["c1", "c2", "c3"],
+            ],
+            vec!["a1", "a2", "c1", "b2"],
+        ),
+        (
+            "empty middle query",
+            vec![vec!["a1", "a2", "a3"], vec![], vec!["c1", "c2", "c3"]],
+            vec!["a1", "c1", "a2", "c2"],
+        ),
+    ] {
+        let temp = tempdir().unwrap();
+        let engine = Engine::open_with_credential_store(
+            temp.path().join("sthira.db"),
+            temp.path().join("vault"),
+            Arc::new(FakeClock::new(1_700_000_000_000)),
+            Arc::new(RankedQueryModel),
+            sthira_testkit::test_credential_store(),
+        )
+        .unwrap();
+        for id in groups.iter().flatten() {
+            seed_doc(&engine,&format!("https://search-rank.example.test/{id}"),&format!("Cached source {id}"),&format!("Cached source {id} records distinct evidence from the planned research contexts."));
+        }
+        let provider = RankedQuerySearch {
+            groups,
+            calls: Mutex::new(Vec::new()),
+        };
+        let result = execute_multi_query_research_with_snapshot(
+            &engine,
+            "Compare distinct research contexts",
+            &provider,
+            4,
+            WebSearchCapability::EngineAugmentedOnly,
+            None,
+            None,
+            None,
+            None,
+        )
+        .await
+        .expect("Cached multi-query research must succeed");
+        let expected_urls = expected
+            .iter()
+            .map(|id| format!("https://search-rank.example.test/{id}"))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            result
+                .documents
+                .iter()
+                .map(|doc| doc.url.as_str())
+                .collect::<Vec<_>>(),
+            expected_urls.iter().map(String::as_str).collect::<Vec<_>>(),
+            "{case}"
+        );
+        assert_eq!(result.documents.len(), 4, "{case}");
+        assert!(
+            result.documents.iter().all(|doc| doc.from_cache),
+            "Every selected source must use the offline fixture cache"
+        );
+        assert_eq!(result.external_sources_count, 4, "{case}");
+        assert_eq!(
+            result
+                .sources
+                .iter()
+                .map(|source| (source.index, source.url.as_str()))
+                .collect::<Vec<_>>(),
+            expected_urls
+                .iter()
+                .enumerate()
+                .map(|(index, url)| (index + 1, url.as_str()))
+                .collect::<Vec<_>>(),
+            "{case}"
+        );
+        assert_eq!(
+            *provider.calls.lock().unwrap(),
+            vec![
+                ("first context".into(), 3),
+                ("second context".into(), 3),
+                ("third context".into(), 3)
+            ],
+            "{case}"
+        );
+        assert_eq!(
+            result.search_queries_used,
+            vec!["first context", "second context", "third context"],
+            "{case}"
+        );
+        sthira_core::engines::research_engine::validate_research_sources(&result).unwrap();
+    }
+}
+
+struct RedirectArticleFixture {
+    origin: String,
+    requests: Arc<Mutex<Vec<String>>>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    server: Option<std::thread::JoinHandle<()>>,
+}
+impl RedirectArticleFixture {
+    fn start() -> Self {
+        use std::io::{Read, Write};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::time::{Duration, Instant};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let requests = Arc::new(Mutex::new(vec![]));
+        let observed = requests.clone();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopping = stop.clone();
+        let server = std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(8);
+            let mut actual_reads = 0;
+            while !stopping.load(Ordering::Relaxed) && Instant::now() < deadline {
+                let (mut socket, _) = match listener.accept() {
+                    Ok(connection) => connection,
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(2));
+                        continue;
+                    }
+                    Err(error) => panic!("isolated article accept failed: {error}"),
+                };
+                // Accepted sockets can inherit the listener's nonblocking mode
+                // on macOS. Read complete requests with the explicit timeout.
+                socket.set_nonblocking(false).unwrap();
+                socket
+                    .set_read_timeout(Some(Duration::from_secs(2)))
+                    .unwrap();
+                socket
+                    .set_write_timeout(Some(Duration::from_secs(2)))
+                    .unwrap();
+                let mut request = vec![];
+                let mut buffer = [0; 2048];
+                while request.len() < 8192 && !request.windows(4).any(|bytes| bytes == b"\r\n\r\n")
+                {
+                    let read = socket.read(&mut buffer).unwrap();
+                    if read == 0 {
+                        break;
+                    }
+                    request.extend_from_slice(&buffer[..read]);
+                }
+                let request = String::from_utf8(request).unwrap();
+                let path = request.split_whitespace().nth(1).unwrap().to_string();
+                observed.lock().unwrap().push(path.clone());
+                let response = if matches!(path.as_str(), "/a" | "/b") {
+                    "HTTP/1.1 302 Found\r\nLocation: /actual\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
+                } else {
+                    let (status, title, paragraph) = match path.as_str() {
+                        "/actual" => {
+                            actual_reads += 1;
+                            ("200 OK", "Garden evidence", if actual_reads == 1 {
+                                "The first garden record requires watering only on Monday mornings."
+                            } else {
+                                "The later garden revision instead requires watering every evening."
+                            })
+                        }
+                        "/other" => ("200 OK", "Distinct garden evidence", "The other garden record recommends watering every third morning after planting."),
+                        _ => ("404 Not Found", "Unexpected target", "No additional selected target should be fetched for this fixture."),
+                    };
+                    let body = format!("<html><head><title>{title}</title></head><body><article><p>{paragraph}</p></article></body></html>");
+                    format!("HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+                };
+                socket.write_all(response.as_bytes()).unwrap();
+            }
+        });
+        Self {
+            origin,
+            requests,
+            stop,
+            server: Some(server),
+        }
+    }
+    fn finish(&mut self) -> Vec<String> {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.server.take().unwrap().join().unwrap();
+        self.requests.lock().unwrap().clone()
+    }
+}
+impl Drop for RedirectArticleFixture {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(server) = self.server.take() {
+            let _ = server.join();
+        }
+    }
+}
+struct RedirectSourceModel {
+    extraction_prompts: Mutex<Vec<String>>,
+}
+#[async_trait]
+impl sthira_core::ModelProvider for RedirectSourceModel {
+    fn id(&self) -> &str {
+        "redirect-source-fixture"
+    }
+    fn locality(&self) -> sthira_core::Locality {
+        sthira_core::Locality::Local
+    }
+    async fn generate_json(
+        &self,
+        schema: &serde_json::Value,
+        _system: &str,
+        user: &str,
+    ) -> Result<String, CoreError> {
+        let schema = schema.to_string();
+        let response = if schema.contains("contradictions_and_evolution") {
+            serde_json::json!({"synthesis":"Distinct garden records retain their scoped watering conditions [Source 1] [Source 2].","contradictions_and_evolution":[],"open_questions":[]})
+        } else if schema.contains("queries") {
+            serde_json::json!({"queries":["first garden record","second garden record","distinct garden record"]})
+        } else if schema.contains("findings") {
+            self.extraction_prompts
+                .lock()
+                .unwrap()
+                .push(user.to_owned());
+            serde_json::json!({"findings":[]})
+        } else {
+            serde_json::json!({"title":"Distinct garden watering evidence"})
+        };
+        Ok(response.to_string())
+    }
+    async fn embed(&self, _texts: &[String]) -> Result<Vec<Vec<f32>>, CoreError> {
+        panic!("No embeddings are needed for this web-only fixture")
+    }
+}
+struct RedirectSourceSearch {
+    origin: String,
+    calls: Mutex<Vec<(String, usize)>>,
+}
+#[async_trait]
+impl SearchProvider for RedirectSourceSearch {
+    async fn search(
+        &self,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<SearchResultItem>, SearchError> {
+        self.calls.lock().unwrap().push((query.to_owned(), limit));
+        let paths: &[&str] = match query {
+            "first garden record" => &["/a", "/extra"],
+            "second garden record" => &["/b"],
+            "distinct garden record" => &["/other"],
+            _ => panic!("Unexpected extra search query"),
+        };
+        Ok(paths
+            .iter()
+            .map(|path| SearchResultItem {
+                title: "Garden search result".into(),
+                url: format!("{}{path}", self.origin),
+                snippet: String::new(),
+                score: 1.0,
+            })
+            .collect())
+    }
+}
+#[tokio::test]
+async fn redirected_search_aliases_preserve_first_document_and_unique_source_numbers() {
+    let directory = tempdir().unwrap();
+    let mut fixture = RedirectArticleFixture::start();
+    let model = Arc::new(RedirectSourceModel {
+        extraction_prompts: Mutex::new(vec![]),
+    });
+    let engine = Engine::open_with_credential_store(
+        directory.path().join("sthira.db"),
+        directory.path().join("vault"),
+        Arc::new(FakeClock::new(1_700_000_000_000)),
+        model.clone(),
+        sthira_testkit::test_credential_store(),
+    )
+    .unwrap();
+    engine.db().writer().execute("INSERT INTO search_providers(id,display_name,provider_type,endpoint_url,is_enabled,is_default,created_at) VALUES('redirect-local','Redirect fixture','searxng',?1,1,1,0)", [&fixture.origin]).unwrap();
+    let provider = RedirectSourceSearch {
+        origin: fixture.origin.clone(),
+        calls: Mutex::new(vec![]),
+    };
+    let result = execute_multi_query_research_with_snapshot(
+        &engine,
+        "Compare garden watering records and their distinct conditions.",
+        &provider,
+        3,
+        WebSearchCapability::EngineAugmentedOnly,
+        None,
+        None,
+        None,
+        None,
+    )
+    .await
+    .expect("controlled redirect research should produce a draft");
+    let requests = fixture.finish();
+    assert_eq!(
+        requests,
+        ["/a", "/actual", "/b", "/actual", "/other"],
+        "Three selected targets are fetched; deduplication must not backfill another target"
+    );
+    assert_eq!(
+        result.documents.len(),
+        2,
+        "Redirect aliases are one final source, not two independent documents"
+    );
+    assert_eq!(result.external_sources_count, 2);
+    let actual = format!("{}/actual", fixture.origin);
+    let other = format!("{}/other", fixture.origin);
+    assert_eq!(
+        result
+            .documents
+            .iter()
+            .map(|doc| &doc.url)
+            .collect::<Vec<_>>(),
+        [&actual, &other]
+    );
+    assert!(result.documents[0]
+        .content_md
+        .contains("first garden record"));
+    assert!(
+        !result.documents[0]
+            .content_md
+            .contains("later garden revision"),
+        "The first ranked document's full bytes win"
+    );
+    assert_eq!(
+        result
+            .sources
+            .iter()
+            .map(|source| (source.index, source.url.as_str()))
+            .collect::<Vec<_>>(),
+        [(1, actual.as_str()), (2, other.as_str())]
+    );
+    let extraction = model.extraction_prompts.lock().unwrap();
+    assert_eq!(
+        extraction.len(),
+        2,
+        "Only unique final documents are extracted"
+    );
+    assert!(extraction[0].contains(&actual));
+    assert!(extraction[0].contains("first garden record"));
+    assert!(!extraction[0].contains("later garden revision"));
+    assert!(extraction[1].contains(&other));
+    assert_eq!(
+        *provider.calls.lock().unwrap(),
+        [
+            ("first garden record".into(), 3),
+            ("second garden record".into(), 3),
+            ("distinct garden record".into(), 3)
+        ]
+    );
 }

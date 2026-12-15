@@ -191,19 +191,19 @@ const SelectOptionsEditor: React.FC<SelectOptionsEditorProps> = ({
   };
 
   return (
-    <div className="mt-2 pt-2 border-t border-[#ECE9E0] dark:border-[#262822] space-y-2">
+    <div className="mt-2 pt-2 border-t border-sthira-border space-y-2">
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-bold text-[#6E6D66] dark:text-[#9E9C93] uppercase tracking-wider">
+        <span className="text-[10px] font-bold text-sthira-text-muted uppercase tracking-wider">
           Option Tags ({options.length})
         </span>
-        <span className="text-[10px] text-[#A09D94] dark:text-[#6E6D66]">
+        <span className="text-[10px] text-sthira-text-muted">
           Enter or comma to add
         </span>
       </div>
 
       <div className="space-y-1.5">
         {options.length === 0 ? (
-          <div className="text-[11px] text-[#8C8A82] italic py-1">
+          <div className="text-[11px] text-sthira-text-muted italic py-1">
             No options yet. Type below and press Enter.
           </div>
         ) : (
@@ -221,7 +221,7 @@ const SelectOptionsEditor: React.FC<SelectOptionsEditorProps> = ({
                   data-testid={`input-option-${propertyIndex}-${optIdx}`}
                   value={opt}
                   onChange={(e) => handleEditOption(optIdx, e.target.value)}
-                  className="flex-1 px-2 py-0.5 rounded-lg border border-[#E8E5DC] dark:border-[#2C2E27] bg-white dark:bg-[#1F201B] text-xs outline-none focus:border-[#282C25] dark:focus:border-[#EDEAE2]"
+                  className="flex-1 px-2 py-0.5 rounded-lg border border-sthira-border bg-sthira-surface text-xs outline-none focus:border-sthira-focus dark:focus:border-sthira-focus"
                 />
                 <span
                   className="text-[9px] font-mono px-1.5 py-0.5 rounded"
@@ -233,7 +233,7 @@ const SelectOptionsEditor: React.FC<SelectOptionsEditorProps> = ({
                   type="button"
                   onClick={() => handleMoveOption(optIdx, -1)}
                   disabled={optIdx === 0}
-                  className="p-0.5 text-[#8C8A82] hover:text-[#1E201C] disabled:opacity-30 cursor-pointer"
+                  className="p-0.5 text-sthira-text-muted hover:text-sthira-text disabled:opacity-30 cursor-pointer"
                   title="Move up"
                 >
                   ▲
@@ -242,7 +242,7 @@ const SelectOptionsEditor: React.FC<SelectOptionsEditorProps> = ({
                   type="button"
                   onClick={() => handleMoveOption(optIdx, 1)}
                   disabled={optIdx === options.length - 1}
-                  className="p-0.5 text-[#8C8A82] hover:text-[#1E201C] disabled:opacity-30 cursor-pointer"
+                  className="p-0.5 text-sthira-text-muted hover:text-sthira-text disabled:opacity-30 cursor-pointer"
                   title="Move down"
                 >
                   ▼
@@ -251,7 +251,7 @@ const SelectOptionsEditor: React.FC<SelectOptionsEditorProps> = ({
                   type="button"
                   data-testid={`btn-remove-option-${propertyIndex}-${optIdx}`}
                   onClick={() => handleRemoveOption(optIdx)}
-                  className="p-0.5 text-[#8C8A82] hover:text-red-600 cursor-pointer"
+                  className="p-0.5 text-sthira-text-muted hover:text-red-600 cursor-pointer"
                   title="Remove option"
                 >
                   <Trash2 className="w-3 h-3" />
@@ -275,13 +275,13 @@ const SelectOptionsEditor: React.FC<SelectOptionsEditorProps> = ({
             }
           }}
           placeholder="Add option tag..."
-          className="flex-1 px-2 py-1 rounded-lg border border-[#E8E5DC] dark:border-[#2C2E27] bg-[#FAF8F3] dark:bg-[#161714] text-xs outline-none focus:border-[#282C25] dark:focus:border-[#EDEAE2]"
+          className="flex-1 px-2 py-1 rounded-lg border border-sthira-border bg-sthira-canvas text-xs outline-none focus:border-sthira-focus dark:focus:border-sthira-focus"
         />
         <button
           type="button"
           data-testid={`btn-add-option-${propertyIndex}`}
           onClick={commitNewOption}
-          className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#EFECE4] dark:bg-[#252820] hover:bg-[#E5E1D6] dark:hover:bg-[#2C2E27] cursor-pointer"
+          className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-sthira-surface-muted hover:bg-sthira-surface-muted cursor-pointer"
         >
           Add
         </button>
@@ -538,14 +538,14 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
         {/* Header */}
         <div className="object-type-manager-header">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#EFECE4] dark:bg-[#252820] text-[#282C25] dark:text-[#EDEAE2] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-sthira-surface-muted text-sthira-text flex items-center justify-center">
               <Settings2 className="w-4 h-4" />
             </div>
             <div>
               <h2 id="object-type-manager-title">
                 Object Types &amp; Templates
               </h2>
-              <p className="text-[11px] text-[#6E6D66] dark:text-[#9E9C93]">
+              <p className="text-[11px] text-sthira-text-muted">
                 Define schemas, properties, and default Markdown bodies.
               </p>
             </div>
@@ -554,7 +554,7 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
             type="button"
             data-testid="btn-close-object-type-manager"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#6E6D66] dark:text-[#9E9C93] hover:bg-[#EFECE4] dark:hover:bg-[#252820] transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-sthira-text-muted hover:bg-sthira-surface-muted transition-colors cursor-pointer"
             title="Close"
           >
             <X className="w-4 h-4" />
@@ -564,16 +564,16 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
         {/* Body: Left Type List + Right Editor */}
         <div className="object-type-manager-body flex-1 flex overflow-hidden min-h-0">
           {/* Left Pane */}
-          <aside className="w-64 shrink-0 border-r border-[#ECE9E0] dark:border-[#2C2E27] bg-[#FAF8F3] dark:bg-[#161714] flex flex-col overflow-hidden">
+          <aside className="w-64 shrink-0 border-r border-sthira-border bg-sthira-canvas flex flex-col overflow-hidden">
             <div className="px-3 pt-3 pb-2 flex items-center justify-between">
-              <span className="text-[10px] font-bold text-[#8C8A82] dark:text-[#A8A59C] uppercase tracking-wider">
+              <span className="text-[10px] font-bold text-sthira-text-muted uppercase tracking-wider">
                 Object Types ({types.length})
               </span>
               <button
                 type="button"
                 data-testid="btn-new-object-type"
                 onClick={startNewType}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-[#282C25] dark:bg-[#EDEAE2] text-white dark:text-[#121310] hover:opacity-90 transition-opacity cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-sthira-primary text-sthira-on-primary hover:opacity-90 transition-opacity cursor-pointer"
               >
                 <Plus className="w-3 h-3" />
                 New
@@ -592,8 +592,8 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                     onClick={() => selectType(t)}
                     className={`w-full text-left px-2.5 py-2 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer ${
                       isActive
-                        ? 'bg-[#282C25] dark:bg-[#282B24] text-white shadow-xs'
-                        : 'text-[#2E2F2B] dark:text-[#EDEAE2] hover:bg-[#EFECE4] dark:hover:bg-[#22241F]'
+                        ? 'bg-sthira-primary text-sthira-on-primary shadow-xs'
+                        : 'text-sthira-text hover:bg-sthira-surface-muted'
                     }`}
                   >
                     <span
@@ -610,7 +610,7 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                       </span>
                       <span
                         className={`block truncate text-[10px] ${
-                          isActive ? 'text-zinc-300' : 'text-[#8C8A82] dark:text-[#9E9C93]'
+                          isActive ? 'text-sthira-on-primary' : 'text-sthira-text-muted'
                         }`}
                       >
                         {t.is_system ? 'Built-in' : 'Custom'} · {t.schema?.length || 0} props
@@ -621,8 +621,8 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
               })}
 
               {isNew && (
-                <div className="px-2.5 py-2 rounded-xl bg-[#EFECE4] dark:bg-[#22241F] text-xs font-semibold text-[#3A3B36] dark:text-[#EDEAE2] flex items-center gap-2.5">
-                  <span className="w-6 h-6 rounded-lg flex items-center justify-center text-sm shrink-0 bg-white/60 dark:bg-[#1C1D19]">
+                <div className="px-2.5 py-2 rounded-xl bg-sthira-surface-muted text-xs font-semibold text-sthira-text flex items-center gap-2.5">
+                  <span className="w-6 h-6 rounded-lg flex items-center justify-center text-sm shrink-0 bg-sthira-surface">
                     {draft?.icon || '📄'}
                   </span>
                   <span className="truncate">{draft?.display_name || 'Untitled type'}</span>
@@ -656,8 +656,8 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                         onClick={() => setActiveTab(tab.id)}
                         className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 -mb-px transition-colors cursor-pointer ${
                           activeTab === tab.id
-                            ? 'border-[#282C25] dark:border-[#EDEAE2] text-[#1E201C] dark:text-[#EDEAE2]'
-                            : 'border-transparent text-[#6E6D66] dark:text-[#9E9C93] hover:text-[#1E201C] dark:hover:text-[#EDEAE2]'
+                            ? 'border-sthira-primary text-sthira-text'
+                            : 'border-transparent text-sthira-text-muted hover:text-sthira-text'
                         }`}
                       >
                         {tab.icon}
@@ -666,7 +666,7 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                     ))}
                   </div>
 
-                  <span className="text-[10px] font-mono text-[#A09D94] dark:text-[#6E6D66]">
+                  <span className="text-[10px] font-mono text-sthira-text-muted">
                     {isNew ? 'new type' : draft.id}
                   </span>
                 </div>
@@ -676,7 +676,7 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                   {activeTab === 'general' && (
                     <div className="space-y-4 max-w-2xl">
                       <div>
-                        <label className="block text-[11px] font-semibold text-[#5A5852] dark:text-[#9E9C93] mb-1">
+                        <label className="block text-[11px] font-semibold text-sthira-text-muted mb-1">
                           Display Name <span className="text-red-500">*</span>
                         </label>
                         <input
@@ -692,15 +692,15 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                             });
                           }}
                           placeholder="e.g. Meeting Note"
-                          className="w-full px-3 py-2 rounded-xl border border-[#E8E5DC] dark:border-[#2C2E27] bg-[#FAF8F3] dark:bg-[#161714] text-sm text-[#1E201C] dark:text-[#EDEAE2] outline-none focus:border-[#282C25] dark:focus:border-[#EDEAE2]"
+                          className="w-full px-3 py-2 rounded-xl border border-sthira-border bg-sthira-canvas text-sm text-sthira-text outline-none focus:border-sthira-focus dark:focus:border-sthira-focus"
                         />
-                        <p className="mt-1 text-[10px] text-[#8C8A82] dark:text-[#6E6D66] font-mono">
+                        <p className="mt-1 text-[10px] text-sthira-text-muted font-mono">
                           id: {draft.id || '(auto-generated from name)'}
                         </p>
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-semibold text-[#5A5852] dark:text-[#9E9C93] mb-1">
+                        <label className="block text-[11px] font-semibold text-sthira-text-muted mb-1">
                           Description
                         </label>
                         <textarea
@@ -710,12 +710,12 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                           onChange={(e) => updateDraft({ description: e.target.value })}
                           rows={2}
                           placeholder="What does this object type represent?"
-                          className="w-full px-3 py-2 rounded-xl border border-[#E8E5DC] dark:border-[#2C2E27] bg-[#FAF8F3] dark:bg-[#161714] text-xs text-[#1E201C] dark:text-[#EDEAE2] outline-none resize-none focus:border-[#282C25] dark:focus:border-[#EDEAE2]"
+                          className="w-full px-3 py-2 rounded-xl border border-sthira-border bg-sthira-canvas text-xs text-sthira-text outline-none resize-none focus:border-sthira-focus dark:focus:border-sthira-focus"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-semibold text-[#5A5852] dark:text-[#9E9C93] mb-1.5">
+                        <label className="block text-[11px] font-semibold text-sthira-text-muted mb-1.5">
                           Icon
                         </label>
                         <div className="flex flex-wrap gap-1.5">
@@ -728,8 +728,8 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                               onClick={() => updateDraft({ icon: emoji })}
                               className={`w-8 h-8 rounded-lg flex items-center justify-center text-base border transition-colors cursor-pointer ${
                                 draft.icon === emoji
-                                  ? 'border-[#282C25] dark:border-[#EDEAE2] bg-[#EFECE4] dark:bg-[#252820]'
-                                  : 'border-[#E8E5DC] dark:border-[#2C2E27] hover:bg-[#FAF8F3] dark:hover:bg-[#22241F]'
+                                  ? 'border-sthira-primary bg-sthira-surface-muted'
+                                  : 'border-sthira-border hover:bg-sthira-canvas'
                               }`}
                             >
                               {emoji}
@@ -739,7 +739,7 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-semibold text-[#5A5852] dark:text-[#9E9C93] mb-1.5">
+                        <label className="block text-[11px] font-semibold text-sthira-text-muted mb-1.5">
                           Color
                         </label>
                         <div className="flex flex-wrap items-center gap-2">
@@ -752,13 +752,13 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                               title={hex}
                               className={`w-7 h-7 rounded-full border-2 transition-transform cursor-pointer ${
                                 draft.color === hex
-                                  ? 'border-[#282C25] dark:border-[#EDEAE2] scale-110'
+                                  ? 'border-sthira-primary scale-110'
                                   : 'border-transparent hover:scale-105'
                               }`}
                               style={{ backgroundColor: hex }}
                             />
                           ))}
-                          <span className="text-[10px] font-mono text-[#8C8A82] dark:text-[#6E6D66]">
+                          <span className="text-[10px] font-mono text-sthira-text-muted">
                             {draft.color}
                           </span>
                         </div>
@@ -770,14 +770,14 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                   {activeTab === 'properties' && (
                     <div className="space-y-3 max-w-3xl">
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold text-[#5A5852] dark:text-[#9E9C93]">
+                        <span className="text-[11px] font-semibold text-sthira-text-muted">
                           Property Schema ({draft.schema.length})
                         </span>
                         <button
                           type="button"
                           data-testid="btn-add-property"
                           onClick={addProperty}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[#EFECE4] dark:bg-[#252820] hover:bg-[#E5E1D6] dark:hover:bg-[#2C2E27] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-sthira-surface-muted hover:bg-sthira-surface-muted transition-colors cursor-pointer"
                         >
                           <Plus className="w-3 h-3" />
                           Add Property
@@ -785,7 +785,7 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                       </div>
 
                       {draft.schema.length === 0 && (
-                        <div className="text-[11px] text-[#8C8A82] dark:text-[#6E6D66] italic py-6 text-center border border-dashed border-[#E8E5DC] dark:border-[#2C2E27] rounded-xl">
+                        <div className="text-[11px] text-sthira-text-muted italic py-6 text-center border border-dashed border-sthira-border rounded-xl">
                           No properties yet. Add Text, Select, Date, Checkbox, Number, URL, or
                           Multi-Select fields to shape this type.
                         </div>
@@ -797,7 +797,7 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                         <div
                           key={idx}
                           data-testid={`property-row-${idx}`}
-                          className="p-3 rounded-xl border border-[#E8E5DC] dark:border-[#2C2E27] bg-[#FAF8F3] dark:bg-[#161714] space-y-2"
+                          className="p-3 rounded-xl border border-sthira-border bg-sthira-canvas space-y-2"
                         >
                           <div className="flex items-center gap-2">
                             <input
@@ -809,7 +809,7 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                                 updateProperty(idx, { label, key: slugifyTypeId(label) });
                               }}
                               placeholder="Property label"
-                              className="flex-1 px-2 py-1 rounded-lg border border-[#E8E5DC] dark:border-[#2C2E27] bg-white dark:bg-[#1F201B] text-xs font-medium outline-none focus:border-[#282C25] dark:focus:border-[#EDEAE2]"
+                              className="flex-1 px-2 py-1 rounded-lg border border-sthira-border bg-sthira-surface text-xs font-medium outline-none focus:border-sthira-focus dark:focus:border-sthira-focus"
                             />
                             <select
                               value={prop.property_type}
@@ -825,7 +825,7 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                                       : prop.options || [],
                                 });
                               }}
-                              className="w-32 px-2 py-1 rounded-lg border border-[#E8E5DC] dark:border-[#2C2E27] bg-white dark:bg-[#1F201B] text-xs font-medium outline-none cursor-pointer focus:border-[#282C25] dark:focus:border-[#EDEAE2]"
+                              className="w-32 px-2 py-1 rounded-lg border border-sthira-border bg-sthira-surface text-xs font-medium outline-none cursor-pointer focus:border-sthira-focus dark:focus:border-sthira-focus"
                             >
                               {PROPERTY_TYPE_OPTIONS.map((opt) => (
                                 <option key={opt.value} value={opt.value}>
@@ -833,7 +833,7 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                                 </option>
                               ))}
                             </select>
-                            <label className="inline-flex items-center gap-1 text-[10px] text-[#6E6D66] dark:text-[#9E9C93] cursor-pointer">
+                            <label className="inline-flex items-center gap-1 text-[10px] text-sthira-text-muted cursor-pointer">
                               <input
                                 type="checkbox"
                                 data-testid={`checkbox-property-required-${idx}`}
@@ -841,7 +841,7 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                                 onChange={(e) =>
                                   updateProperty(idx, { required: e.target.checked })
                                 }
-                                className="w-3 h-3 accent-[#282C25]"
+                                className="w-3 h-3 accent-sthira-primary"
                               />
                               Required
                             </label>
@@ -849,7 +849,7 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                               type="button"
                               data-testid={`btn-remove-property-${idx}`}
                               onClick={() => removeProperty(idx)}
-                              className="p-1 text-[#8C8A82] hover:text-red-600 rounded hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
+                              className="p-1 text-sthira-text-muted hover:text-red-600 rounded hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
                               title="Remove property"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -857,7 +857,7 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                           </div>
 
                           <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-mono text-[#8C8A82] dark:text-[#6E6D66]">
+                            <span className="text-[10px] font-mono text-sthira-text-muted">
                               key:
                             </span>
                             <input
@@ -866,7 +866,7 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                               value={prop.key}
                               onChange={(e) => updateProperty(idx, { key: e.target.value })}
                               placeholder="key"
-                              className="w-40 px-2 py-0.5 rounded-lg border border-[#E8E5DC] dark:border-[#2C2E27] bg-white dark:bg-[#1F201B] text-[11px] font-mono outline-none focus:border-[#282C25] dark:focus:border-[#EDEAE2]"
+                              className="w-40 px-2 py-0.5 rounded-lg border border-sthira-border bg-sthira-surface text-[11px] font-mono outline-none focus:border-sthira-focus dark:focus:border-sthira-focus"
                             />
                           </div>
 
@@ -888,10 +888,10 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                   {activeTab === 'template' && (
                     <div className="space-y-4">
                       <div>
-                        <label className="block text-[11px] font-semibold text-[#5A5852] dark:text-[#9E9C93] mb-1">
+                        <label className="block text-[11px] font-semibold text-sthira-text-muted mb-1">
                           Default Markdown Skeleton
                         </label>
-                        <p className="text-[10px] text-[#8C8A82] dark:text-[#6E6D66] mb-2">
+                        <p className="text-[10px] text-sthira-text-muted mb-2">
                           Every new <span className="font-semibold">{draft.display_name || 'object'}</span>{' '}
                           starts with this body. Heading structure, checklists, and callouts are
                           preserved verbatim.
@@ -902,31 +902,31 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                           onChange={(e) => updateDraft({ default_template_md: e.target.value })}
                           rows={10}
                           placeholder={'## Section\n\n- [ ] First step'}
-                          className="w-full px-3 py-2 rounded-xl border border-[#E8E5DC] dark:border-[#2C2E27] bg-[#FAF8F3] dark:bg-[#161714] text-xs font-mono leading-relaxed text-[#1E201C] dark:text-[#EDEAE2] outline-none resize-y focus:border-[#282C25] dark:focus:border-[#EDEAE2]"
+                          className="w-full px-3 py-2 rounded-xl border border-sthira-border bg-sthira-canvas text-xs font-mono leading-relaxed text-sthira-text outline-none resize-y focus:border-sthira-focus dark:focus:border-sthira-focus"
                         />
                       </div>
 
-                      <div className="rounded-xl border border-[#E8E5DC] dark:border-[#2C2E27] bg-[#FAF8F3] dark:bg-[#161714] p-3">
+                      <div className="rounded-xl border border-sthira-border bg-sthira-canvas p-3">
                         <div className="flex items-center gap-1.5 mb-2">
                           <Sparkles className="w-3.5 h-3.5 text-[#8C6D1F] dark:text-[#D4A738]" />
-                          <span className="text-[11px] font-bold text-[#6E6D66] dark:text-[#9E9C93] uppercase tracking-wider">
+                          <span className="text-[11px] font-bold text-sthira-text-muted uppercase tracking-wider">
                             Live Preview
                           </span>
                         </div>
                         <div
                           data-testid="template-live-preview"
-                          className="text-xs text-[#3A3B36] dark:text-[#D4D1C7] whitespace-pre-wrap font-sans"
+                          className="text-xs text-sthira-text whitespace-pre-wrap font-sans"
                         >
                           {draft.default_template_md || (
-                            <span className="italic text-[#A09D94]">
+                            <span className="italic text-sthira-text-muted">
                               Empty template — a bare title skeleton will be used.
                             </span>
                           )}
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-[#E8E5DC] dark:border-[#2C2E27] p-3 space-y-2">
-                        <span className="text-[11px] font-bold text-[#6E6D66] dark:text-[#9E9C93] uppercase tracking-wider">
+                      <div className="rounded-xl border border-sthira-border p-3 space-y-2">
+                        <span className="text-[11px] font-bold text-sthira-text-muted uppercase tracking-wider">
                           Named Templates ({templates.length})
                         </span>
                         {templates.length > 0 && (
@@ -935,12 +935,12 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                               <span
                                 key={t.id}
                                 data-testid={`template-chip-${t.id}`}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border border-[#E8E5DC] dark:border-[#2C2E27] bg-[#FAF8F3] dark:bg-[#161714]"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border border-sthira-border bg-sthira-canvas"
                               >
                                 <span>{t.icon || '📄'}</span>
                                 <span>{t.name}</span>
                                 {t.is_default && (
-                                  <span className="text-[9px] px-1 rounded bg-[#282C25] dark:bg-[#EDEAE2] text-white dark:text-[#121310]">
+                                  <span className="text-[9px] px-1 rounded bg-sthira-primary text-sthira-on-primary">
                                     default
                                   </span>
                                 )}
@@ -955,14 +955,14 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                             value={templateName}
                             onChange={(e) => setTemplateName(e.target.value)}
                             placeholder="Save current body as template..."
-                            className="flex-1 px-2 py-1 rounded-lg border border-[#E8E5DC] dark:border-[#2C2E27] bg-[#FAF8F3] dark:bg-[#161714] text-xs outline-none focus:border-[#282C25] dark:focus:border-[#EDEAE2]"
+                            className="flex-1 px-2 py-1 rounded-lg border border-sthira-border bg-sthira-canvas text-xs outline-none focus:border-sthira-focus dark:focus:border-sthira-focus"
                           />
                           <button
                             type="button"
                             data-testid="btn-save-as-template"
                             onClick={handleSaveAsTemplate}
                             disabled={!templateName.trim()}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#EFECE4] dark:bg-[#252820] hover:bg-[#E5E1D6] dark:hover:bg-[#2C2E27] disabled:opacity-40 transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-sthira-surface-muted hover:bg-sthira-surface-muted disabled:opacity-40 transition-colors cursor-pointer"
                           >
                             <Save className="w-3 h-3" />
                             Save
@@ -1007,7 +1007,7 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                     <button
                       type="button"
                       onClick={onClose}
-                      className="px-4 py-2 rounded-xl text-xs font-medium text-[#6E6D66] dark:text-[#9E9C93] hover:bg-[#EFECE4] dark:hover:bg-[#252820] transition-colors cursor-pointer"
+                      className="px-4 py-2 rounded-xl text-xs font-medium text-sthira-text-muted hover:bg-sthira-surface-muted transition-colors cursor-pointer"
                     >
                       Close
                     </button>
@@ -1016,7 +1016,7 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                       data-testid="btn-save-object-type"
                       onClick={handleSave}
                       disabled={isSaving}
-                      className="px-5 py-2 rounded-xl text-xs font-semibold bg-[#282C25] dark:bg-[#EDEAE2] text-white dark:text-[#121310] hover:opacity-90 transition-opacity cursor-pointer shadow-xs disabled:opacity-50"
+                      className="px-5 py-2 rounded-xl text-xs font-semibold bg-sthira-primary text-sthira-on-primary hover:opacity-90 transition-opacity cursor-pointer shadow-xs disabled:opacity-50"
                     >
                       {isSaving ? 'Saving...' : isNew ? 'Create Object Type' : 'Save Changes'}
                     </button>
@@ -1024,7 +1024,7 @@ export const ObjectTypeManagerModal: React.FC<ObjectTypeManagerModalProps> = ({
                 </div>
               </>
             ) : (
-              <div className="flex-1 flex items-center justify-center text-xs text-[#8C8A82] dark:text-[#6E6D66]">
+              <div className="flex-1 flex items-center justify-center text-xs text-sthira-text-muted">
                 Select an object type or create a new one.
               </div>
             )}
