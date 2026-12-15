@@ -14,6 +14,9 @@ It distinguishes implementation from native/provider acceptance and public relea
 Candidate installers use the [personal beta profile](docs/features/public-beta.md); the broader
 feature catalog below describes development capabilities, including deferred pilots.
 
+Sthira is [MIT licensed](LICENSE). See the [beta guide](docs/release/beta-guide.md) for
+release availability, privacy, recovery, updates and feedback at **amanrakesh309@gmail.com**.
+
 ![Sthira Home with its refreshed watercolor landscape, botanical accents, and warm paper surfaces](docs/images/home.jpg)
 
 *These are fresh screenshots of the current browser preview, using synthetic documentation notes or built-in preview fixtures. They illustrate the interface; browser fallback data does not establish native vault persistence or successful AI execution. [Screenshot details](#about-the-screenshots).*

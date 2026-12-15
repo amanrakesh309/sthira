@@ -16,6 +16,11 @@ import, personal recovery, model setup and the two guided source-backed outcomes
 features in the renderer and reject their native commands and desktop MCP entry modes. Keep
 all existing data and saved preferences; development builds retain the full pilot capabilities.
 Do not start deferred background trackers or reconnect team sessions in public-beta builds.
+The owner selected public GitHub prereleases/downloads, the MIT licence for Sthira, and
+amanrakesh309@gmail.com for feedback. Keep unfinished or insufficiently tested experiments
+out of the public profile. The current public prerelease targets Linux only; macOS stays
+pending signing and acceptance. Publication authorization does not certify package acceptance.
+
 These are release-readiness gates, not a pricing or entitlement system. Adding a command to the
 public allowlist requires review of its scope and relevant acceptance.
 

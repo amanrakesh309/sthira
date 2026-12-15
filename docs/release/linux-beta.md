@@ -45,6 +45,18 @@ Package checksums detect changed bytes; an unsigned checksum beside a download d
 publisher authenticity. Signing/authenticated distribution and safe upgrade delivery remain gates.
 The manifest deliberately records that public release approval is false.
 
+## CI release candidates
+
+The `Linux personal beta candidate` workflow builds the release profile on Ubuntu 24.04
+from a clean exact commit, runs source tests and native beta command-gate tests, and
+checks Debian identity, hashes, the extracted executable and selected bundled notices.
+Its `sthira-linux-x86_64-candidate` artifact contains the release package, provenance,
+checksums and a validation report for seven days. It does not install, publish or certify
+native GUI or real-provider acceptance. The separate Desktop validation debug artifact
+remains an internal smoke build. Complete the acceptance below against the exact release
+package before publishing; the owner selected Linux-only public-beta readiness while
+Mac signing and acceptance are pending.
+
 ## Local inspection without installation
 
 Use the exact path printed by the build script:

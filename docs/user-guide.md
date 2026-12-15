@@ -127,3 +127,9 @@ In Settings → Agent connections, **Tools Sthira can use** configures a local M
 Open **Agent tasks** or **Task controls** on the Plan page. **Stop Plan** keeps your draft. A failed, stopped or interrupted run offers **Retry Plan**, which uses the same page and the original model/template choices. Nothing resumes automatically after the app closes.
 
 If you edited the draft, Plan keeps those edits and leaves generated text under **Generated text · draft unchanged** in the task. Select and copy any useful parts into your page. A retry never treats your later edits as permission to replace them. Older Plan pages made before task tracking retain their saved content but have no reconstructed task history.
+
+## Licence, updates and feedback
+
+Sthira is [MIT licensed](../LICENSE). Email **amanrakesh309@gmail.com** for beta feedback.
+The [beta guide](release/beta-guide.md) explains release availability, data flows and the
+backup-first manual update/recovery procedure. Never send API keys or your vault as a bug report.

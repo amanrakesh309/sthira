@@ -415,6 +415,21 @@ Build the test target first, record the executable and source hashes, and execut
 
 References: [live acceptance harness](../crates/sthira-desktop/tests/live_search_research_test.rs), [verification policy](policies/verification.md#isolation-and-fixtures).
 
+## 34. Separate publication intent from release acceptance
+
+An owner can authorize a public beta while choosing to defer unreliable experiments.
+That does not make an ad-hoc Mac app notarized, an old package current, or engine tests
+native acceptance. Keep the advertised profile narrow, bind packages to exact source
+and hashes, and inspect remote CI before announcing completion. Record missing signing
+credentials and native-control failures explicitly; a deadline is not evidence.
+
+A local green suite also does not erase a hosted failure. Preserve the initial log,
+identify the failed assertion, and retest the same behavior. In this case a full-app
+welcome wait used Testing Library's one-second default while the test itself allowed
+longer startup; give that assertion bounded headroom without removing it or treating
+an increased timeout as proof of a product fix. Keep CI runtime, model readiness and
+completed-answer quality as separate observations.
+
 ## Design checks for our own agent
 
 Before adding a new agent operation, identify:

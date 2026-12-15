@@ -1,5 +1,7 @@
 # Verification limits and follow-ups
 
+- **Public download blockers:** The owner authorized a public GitHub prerelease with unfinished experiments gated off, selected MIT terms and a feedback email, and set a 06:00 IST target. This is not package acceptance. No Apple Developer ID credentials are available, so macOS signing/notarization and its remaining native acceptance block public Mac downloads. Current Linux release-package acceptance, final third-party notice inventory, authenticated distribution/update guidance and independent beta feedback remain open. See the [beta guide](release/beta-guide.md) and [launch gates](launch-readiness.md).
+
 - **Public beta release:** The [launch-readiness plan](launch-readiness.md) prioritizes desktop CSP,
   secure provider/search credential storage, installer/update delivery, personal backup/restore,
   guided source-backed outcomes, connected native/provider acceptance and independent beta feedback.

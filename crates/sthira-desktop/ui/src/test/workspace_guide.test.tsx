@@ -182,7 +182,8 @@ it('keeps the recorded welcome dismissal when new walkthroughs are available', a
 it('shows welcome once on a populated app, automatically offers each page tour once, and replays on request', async () => {
   const user = userEvent.setup();
   const firstLaunch = render(<App />);
-  const welcome = await screen.findByRole('dialog', { name: 'Welcome to Sthira' });
+  // Full-app startup can exceed Testing Library's 1s wait on hosted Intel runners.
+  const welcome = await screen.findByRole('dialog', { name: 'Welcome to Sthira' }, { timeout: 5000 });
   await user.click(within(welcome).getByRole('button', { name: 'Skip' }));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 

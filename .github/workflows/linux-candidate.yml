@@ -1,0 +1,117 @@
+name: Linux personal beta candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: [master, codex/master-integration]
+permissions:
+  contents: read
+concurrency:
+  group: linux-personal-candidate-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+      - name: Install native build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config cmake ninja-build clang libclang-dev libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev dbus-x11 xvfb fonts-dejavu-core
+          rustup toolchain install 1.99.0 --profile minimal --component rustfmt --component clippy
+          rustup default 1.99.0
+          npm install --prefix "$RUNNER_TEMP/sthira-tauri-cli" --no-audit --no-fund @tauri-apps/cli@2.12.3
+          echo "STHIRA_TAURI_CLI=$RUNNER_TEMP/sthira-tauri-cli/node_modules/.bin/tauri" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: native-cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: linux-release-v1-${{ runner.arch }}-rust1.99.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            desktop-validation-v1-Linux-${{ runner.arch }}-rust1.99.0-${{ hashFiles('Cargo.lock') }}
+      - name: Verify release tooling and both application profiles
+        run: |
+          python3 -m unittest discover -s tools/tests
+          npm ci --prefix crates/sthira-desktop/ui
+          npm test --prefix crates/sthira-desktop/ui 2>&1 | tee "$RUNNER_TEMP/sthira-ui.log"
+          xvfb-run -a dbus-run-session -- cargo test --workspace --locked 2>&1 | tee "$RUNNER_TEMP/sthira-rust.log"
+          cargo test -p sthira-desktop --locked --features public-beta release_profile::tests --lib
+          cargo fmt --all -- --check
+          git diff --check
+      - name: Build release-profile Debian candidate
+        run: bash tools/build-linux-beta.sh 2>&1 | tee "$RUNNER_TEMP/sthira-linux-release.log"
+      - name: Inspect exact-source package and bundled notices
+        run: |
+          python3 - <<'PYCODE'
+          import hashlib, json, os, pathlib, subprocess, tempfile
+          root = pathlib.Path.cwd()
+          manifests = list((root/'target/beta/linux').glob('*/release/candidate.json'))
+          if len(manifests) != 1: raise RuntimeError('Expected exactly one release manifest.')
+          path = manifests[0]
+          manifest = json.loads(path.read_text())
+          assert manifest['revision'] == os.environ['GITHUB_SHA'] and manifest['dirty'] is False
+          assert manifest['profile'] == 'release' and manifest['release_profile'] == 'personal-public-beta'
+          assert manifest['platform'] == 'linux-x86_64' and manifest['public_release_approved'] is False
+          name = manifest['package']
+          assert pathlib.Path(name).name == name and name.endswith('_amd64.deb')
+          package = path.parent/name
+          assert hashlib.sha256(package.read_bytes()).hexdigest() == manifest['sha256']
+          subprocess.run(['sha256sum', '--check', 'SHA256SUMS'], cwd=path.parent, check=True)
+          fields = subprocess.check_output(['dpkg-deb','--field',str(package),'Package','Version','Architecture'], text=True)
+          assert dict(line.split(': ',1) for line in fields.splitlines()) == {'Package':'sthira','Version':manifest['version'],'Architecture':'amd64'}
+          with tempfile.TemporaryDirectory(prefix='sthira-linux-inspect-') as directory:
+              extracted = pathlib.Path(directory)
+              subprocess.run(['dpkg-deb','--extract',str(package),str(extracted)], check=True)
+              assert (extracted/'usr/bin/sthira-desktop').is_file()
+              for source in [root/'LICENSE', root/'crates/sthira-desktop/icons/LICENSE-lucide.txt', *sorted((root/'crates/sthira-desktop/resources/licenses').glob('*'))]:
+                  digest = hashlib.sha256(source.read_bytes()).hexdigest()
+                  matches = [p for p in extracted.rglob(source.name) if p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest() == digest]
+                  assert len(matches) == 1, f'Missing/ambiguous bundled notice: {source.name}'
+          report = {'revision':manifest['revision'], 'platform':manifest['platform'],
+                    'layer':'CI source tests and extracted Debian package inspection; not native GUI acceptance',
+                    'checks':{'exact clean release source':'PASS','package identity and hashes':'PASS','extracted executable and selected bundled notices':'PASS'},
+                    'native_acceptance':'NOT RUN','real_provider_acceptance':'NOT RUN','public_release_approved':False}
+          (path.parent/'validation.json').write_text(json.dumps(report,indent=2)+'\n')
+          print(json.dumps(report,indent=2))
+          PYCODE
+      - name: Expose bounded synthetic failure diagnostics
+        if: failure()
+        run: |
+          python3 - <<'PYCODE'
+          import os, pathlib
+          for path in sorted(pathlib.Path(os.environ['RUNNER_TEMP']).glob('sthira-*.log')):
+              with path.open('rb') as stream:
+                  stream.seek(max(0,path.stat().st_size-10000))
+                  message = path.name + '\n' + stream.read().decode('utf-8','replace')
+              print('::error::'+message.replace('%','%25').replace('\r','%0D').replace('\n','%0A'))
+          PYCODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sthira-linux-x86_64-candidate
+          path: target/beta/linux/*/release/*
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: ${{ success() && steps.native-cache.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: linux-release-v1-${{ runner.arch }}-rust1.99.0-${{ hashFiles('Cargo.lock') }}
