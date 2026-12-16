@@ -1,8 +1,8 @@
 # Sthira changelog
 
-## 0.1.0 — Unreleased personal beta
+## 0.1.0 — Linux tester prerelease
 
-This describes the current development candidate. The owner authorized a public GitHub prerelease; package acceptance and publication remain pending.
+The [first Linux tester prerelease](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.0-beta.1-linux) is public. Its accepted installer source is `cc73623`; later documentation commits do not replace those bytes. Offline personal core is included; all AI generation and unfinished features remain deferred. See the release receipts and limitations. The original installer bundles the prepublication changelog; these release notes record current availability.
 
 ### Added
 

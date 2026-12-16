@@ -52,7 +52,8 @@ it('renders and searches offline device documentation in beta Help', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Accounts and devices' }));
   expect(screen.getByText(/Personal automatic sync is not available/)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Back to Help' })).toBeInTheDocument();
-  expect(helpArticles.changelog.markdown).toContain('Unreleased personal beta');
+  expect(helpArticles.changelog.markdown).toContain('Linux tester prerelease');
+  expect(helpArticles.changelog.markdown).toContain('https://github.com/amanrakesh309/sthira/releases/tag/v0.1.0-beta.1-linux');
 });
 
 it('keeps beta Help free of unverified AI generation entry points', () => {

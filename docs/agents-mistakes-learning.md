@@ -481,3 +481,27 @@ quality. When the owner permits a smaller tester release, gate the failing workf
 Help, direct dialogs and native IPC. Preserve saved defaults, drafts, receipts and pages. Rebuild
 and accept the exact narrowed package; an earlier package's successful core checks cannot certify
 new bytes. Record the missed launch target honestly rather than substituting a draft for publication.
+
+## 39. Check serialization and normalization contracts before asserting identity
+
+A backup inventory uses a list of typed table records, not a table-name map. Inspect the format
+and validate the actual record counts without dumping entire records into logs. A computed digest
+is only a check when compared to the recorded digest; a truthy digest or unconditional assertion
+proves nothing. Keep helper failures separate from product failures and rerun the corrected check.
+
+Markdown import leaves the original file unchanged while the existing vault normalization removes
+a final newline. Assert the expected normalized document and its mirror separately from the raw
+source-file hash. Do not label normalized imported bytes as identical to the source. A native
+console can also drop Unicode or modifier keys: verify the field actually received the intended
+input before classifying a workflow failure. Existing Unicode rendering and fresh Unicode typing
+are separate checks.
+
+## 40. Publish and verify the exact accepted bytes
+
+A passing candidate, a private draft and a public download are separate states. Bind the installer
+to its clean source, artifact digest and executable hash. Keep build-stage receipts unchanged;
+record later native acceptance and its exclusions separately. Include licences, notices and
+corresponding sources without QA databases, prompts, keys or host paths. After publication, fetch
+metadata and both assets anonymously, compare their hashes, resolve the release tag to the accepted
+master commit, and confirm deferred platform drafts remain private. A documentation follow-up must
+not silently replace installer bytes or retarget the release. Record a missed launch target honestly.
