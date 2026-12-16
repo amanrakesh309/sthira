@@ -80,10 +80,31 @@ disable Gatekeeper or strip quarantine to turn that into an acceptance pass.
 
 ## Prepare signing and notarization
 
-Public distribution requires [Apple Developer Program enrollment](https://developer.apple.com/programs/enroll/).
-The account holder completes enrollment, payment and two-factor authentication. Then create a
-[Developer ID Application certificate](https://developer.apple.com/help/account/certificates/create-developer-id-certificates)
-and retain its private key in the Mac's Keychain. Install/select Xcode tools and check
+For the planned GitHub app/DMG download, enroll in the
+[Apple Developer Program](https://developer.apple.com/programs/enroll/) using an Apple Account
+with two-factor authentication and your legal identity. An existing personal Apple Account can
+be used. Individual/sole-proprietor enrollment requires legal name, contact email, phone and
+address; organization enrollment additionally requires a legal entity, binding authority,
+D-U-N-S number, domain email and public website. Membership is USD 99 per year, with regional
+pricing shown at checkout. The account holder completes identity verification, legal agreements
+and payment.
+
+Keep these identifiers distinct:
+
+- **Apple Account:** the login used for enrollment and account access.
+- **Team ID:** Apple's assigned 10-character membership identifier. After enrollment, open the
+  developer account's Membership details to [find the Team ID](https://developer.apple.com/help/glossary/team-id/).
+  Do not invent a Team ID or register a second account to obtain one.
+- **Bundle identifier:** Sthira already uses `app.sthira.desktop` in its Tauri configuration.
+  Keep it stable; it is separate from the Team ID and signing certificate.
+- **Developer ID Application:** the certificate for signing the Mac app for distribution outside
+  the Mac App Store. The Account Holder creates it under Certificates, Identifiers & Profiles →
+  Certificates → + → Developer ID Application, using a certificate signing request generated on
+  the signing Mac. Download/install the certificate into Keychain with the matching private key.
+  A Developer ID Installer certificate is for a `.pkg` installer, not the current app/DMG format.
+  Follow [Apple's certificate instructions](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/).
+
+Install/select Xcode tools and check
 `xcode-select -p` and `xcrun --find notarytool` on that Mac.
 
 Only the nonsecret Team ID, certificate identity name and chosen Keychain profile name are needed

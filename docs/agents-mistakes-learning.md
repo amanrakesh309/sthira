@@ -505,3 +505,33 @@ corresponding sources without QA databases, prompts, keys or host paths. After p
 metadata and both assets anonymously, compare their hashes, resolve the release tag to the accepted
 master commit, and confirm deferred platform drafts remain private. A documentation follow-up must
 not silently replace installer bytes or retarget the release. Record a missed launch target honestly.
+
+## 41. Measure native scaling and test the actual screen reader
+
+Remote-console image scaling changes the preview, not the native app's layout. Record compositor
+output scale, physical mode and measured client bounds. GTK integer scale or font DPI alone does
+not establish fractional desktop scaling. Inspect scroll access, wrapped toolbars and overlay
+controls in the actual constrained native window.
+
+Key echo is not a named-control announcement. Use real reader focus events and speech output,
+then verify complete text delivery, dialog wrapping, Escape return and persistence. Orca 46's
+WebKitGTK structural navigation intercepted entry letters; its modifier + Z disabled those
+shortcuts for the session. Preserve this workaround and version rather than misclassifying the
+truncated entry as a model or storage defect. Linux Orca, an accessibility-tree inspection,
+speech-log output, audible listening and Mac VoiceOver establish different things.
+
+## 42. Preserve SQLite journals when comparing a retained baseline
+
+An immutable read of only the main SQLite file can omit committed rows still in its WAL. Copy
+the database and its journals into a separate QA baseline before opening the copy, then require
+its logical rows to match the recorded starting snapshot. Never checkpoint or repair the retained
+original to make a comparison convenient. Verify the original database/journal hashes remain
+unchanged. Hash mirrors using each artifact's recorded file path; an artifact-ID-keyed hash map
+does not mean its keys are filenames. Keep failed helper attempts separate from product findings.
+
+## 43. Classify runner allocation failures separately from code failures
+
+A hosted CI job can be cancelled after repeated runner-allocation attempts without executing any
+build or test step. Retain its annotations and attempt identity; a failed workflow badge alone
+does not diagnose a compiler failure. Retry a bounded infrastructure failure without weakening
+the check, changing the supported platform or claiming unexecuted tests passed.

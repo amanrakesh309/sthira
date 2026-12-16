@@ -139,6 +139,37 @@ actual model output quality, authenticated distribution or automatic updates. Th
 release-candidate journeys and launch gates still apply. Preserve raw failures and successful retests
 in temporary verification output, with the exact package hashes and predecessor provenance.
 
+## Native layout and screen-reader scope
+
+A separate clean final-master candidate has native checks in an isolated Ubuntu 24.04 x86_64 VM.
+The virtual Wayland output is 1366×768 at scale 1.25 using labwc 0.7.1, with an approximately
+1092×591 native app client area including its menu. A second output configuration is 900×768 at
+scale 1, with a 900×745 client area. These are compositor scaling and measured native window
+sizes; scaling the remote-console image is only a viewing aid. Software rendering does not
+establish physical display/GPU compatibility.
+
+The bounded checks exercise Home capture, All Files, project overview and scrollable contents,
+the rich editor, search results, Settings/recovery controls and onboarding/Help overlays. Light
+and dark were exercised, without changing the Default palette or artwork. Dialog keyboard
+containment, visible forward/reverse focus wrapping and Escape return to the search/Help opener
+were checked. A captured page and subsequent rich-editor edit survive normal quit and reopen.
+Original QA pages, mirrors, outcome drafts/receipts, import records, lineage and workflow settings
+remain unchanged. This is follow-up candidate evidence; it does not replace the published
+installer or retroactively alter its original acceptance receipt.
+
+Real Orca 46.1 and Speech Dispatcher exercise the native accessibility bridge. Its speech log
+contains dialog names/instructions, named navigation controls, the rich-editor body, search-result
+count/selection and focus-return announcements. This is instrumented native screen-reader
+interaction, not a listening/usability study or Mac VoiceOver acceptance. In this Orca/WebKitGTK
+combination, structural navigation intercepted letters while an entry was focused. Use the Orca
+modifier (normally Insert) + Z to toggle those shortcuts off before typing; the native entry then
+receives the complete text. This workaround is local to the reader session, not a Sthira default.
+See [Orca keyboard commands](https://gnome.pages.gitlab.gnome.org/orca/help/keyboard_commands.html).
+
+Full palette/view/overlay coverage, existing Default small-text contrast limitations, every
+assistive control and other desktop/screen-reader versions remain open. These checks do not
+certify deferred Research/Agent workflows, native media interactions or any Mac package.
+
 ## Other platforms
 
 macOS personal support is now being implemented with its own native dialog adapter, stable vault
