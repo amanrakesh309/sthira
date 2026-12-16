@@ -678,7 +678,10 @@ fn concurrent_ordinary_saves_keep_both_revisions_and_the_latest_mirror() {
         assert_eq!(current.version, 3);
         assert_eq!(&current.content_md, expected);
         assert_eq!(&mirror_body(&engine, &page.id), expected);
-        assert_eq!(current.last_synced_hash.as_ref(), Some(&current.content_hash));
+        assert_eq!(
+            current.last_synced_hash.as_ref(),
+            Some(&current.content_hash)
+        );
         let revisions: i64 = engine
             .db()
             .reader()
