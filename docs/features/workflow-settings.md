@@ -1,5 +1,9 @@
 # Workflow configuration
 
+The first Linux public tester profile defers AI generation and first-use AI onboarding. These
+controls describe development builds; beta preserves existing settings, pages, drafts and receipts
+without enabling workflow changes. See [public-beta scope](public-beta.md).
+
 ## Product decisions
 
 Capture preserves the user's words and works without a model. Research investigates questions, Plan produces steps, and Draft produces a deliverable. The existing `act` protocol value remains compatible; its visible label is Draft. Resume belongs to existing work, not the composer.

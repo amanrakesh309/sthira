@@ -8,6 +8,7 @@ import { FocusView } from '../components/FocusView';
 import { WorkspaceGuide } from '../components/WorkspaceGuide';
 import { pageTours } from '../components/workspaceGuideContent';
 import { HomeView } from '../components/HomeView';
+import { ProjectOverviewView } from '../views/ProjectOverviewView';
 import { AgentTasksProvider, useAgentTasks } from '../context/AgentTasksContext';
 import { defaultWorkflowSettings } from '../api/workflowSettings';
 const invoke = vi.hoisted(() => vi.fn());
@@ -18,6 +19,7 @@ beforeEach(()=>{
  vi.stubEnv('VITE_STHIRA_PUBLIC_BETA','1');invoke.mockReset();
  invoke.mockImplementation(async(command,args)=>{
   if(command==='cmd_get_workflow_settings')return defaultWorkflowSettings();
+  if(command==='cmd_get_project_overview')return {project:{id:'beta-project',name:'Saved project',purpose:'Keep this project brief.',status:'active',created_at:0,last_substantive_at:0},items:[]};
   if(command==='cmd_get_workspace_tree')return {projects:[],unassociated_pages:[]};
   if(command==='cmd_get_sidebar_items')return {projects:[],notes:[],objects:[]};
   if(command==='cmd_get_object_type_counts')return {};
@@ -32,12 +34,12 @@ beforeEach(()=>{
 });
 afterEach(()=>vi.unstubAllEnvs());
 describe('personal public-beta presentation with mocked native API',()=>{
- it('keeps Home focused on supported personal work and opens the connected project guide',async()=>{
+ it('keeps beta Home focused on offline work without an AI onboarding entry',async()=>{
   const guide=vi.fn();
   render(<HomeView homeState={{projects:[],loose_captures:[],recent_items:[{id:'old-canvas',title:'Stored canvas',subtitle:'',item_type:'Canvas',canvas_id:'canvas',timestamp:0}]}} onOpenProject={vi.fn()} onOpenArtifact={vi.fn()} onOpenCanvas={vi.fn()} onRefresh={vi.fn()} onOpenFlow={vi.fn()} onStartFirstUse={guide}/>);
   expect(screen.queryByText('Stored canvas')).not.toBeInTheDocument();
   expect(screen.queryByText(/research or planning workspace/)).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button',{name:'Start a project'}));expect(guide).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('button',{name:'Start a project'})).not.toBeInTheDocument();expect(guide).not.toHaveBeenCalled();
  });
  for(const collapsed of [false,true])it(`hides pilot navigation and account switching (${collapsed?'collapsed':'expanded'})`,async()=>{
   render(<LeftSidebar {...sidebar} isCollapsed={collapsed}/>);
@@ -59,8 +61,8 @@ describe('personal public-beta presentation with mocked native API',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Submit input'}));await waitFor(()=>expect(open).toHaveBeenCalledWith('beta-page',null));
   expect(invoke).toHaveBeenCalledWith('cmd_create_page',expect.anything());expect(invoke).toHaveBeenCalledWith('cmd_save_artifact',expect.objectContaining({contentMd:expect.stringContaining('My beta capture')}));
  });
- it('offers only explicit Draft workflow controls and does not load the local Resume pack',async()=>{
-  render(<WorkflowSettingsPanel providers={[]}/>);expect(await screen.findByRole('checkbox',{name:'Enable Draft'})).toBeInTheDocument();
+ it('does not offer AI workflow activation or load the local Resume pack',async()=>{
+  render(<WorkflowSettingsPanel providers={[]}/>);expect(screen.queryByRole('checkbox',{name:'Enable Draft'})).not.toBeInTheDocument();
   for(const name of ['Enable Research','Enable Plan','Enable Workspace agent','Enable Document chat'])expect(screen.queryByRole('checkbox',{name})).not.toBeInTheDocument();
   expect(invoke.mock.calls.some(([name])=>name==='cmd_get_resume_settings'||name==='cmd_get_resume_pack_status')).toBe(false);
  });
@@ -78,19 +80,26 @@ describe('personal public-beta presentation with mocked native API',()=>{
   for(const name of ['Conversation','Suggest a title','Refine','Derive','Structure','Resume'])expect(screen.queryByRole('button',{name})).not.toBeInTheDocument();
   expect(invoke.mock.calls.some(([name])=>name==='cmd_get_document_conversation')).toBe(false);
  });
+ it('keeps project page creation available without an outcome-generation entry',async()=>{
+  render(<ProjectOverviewView projectId="beta-project" onBack={vi.fn()} onOpenArtifact={vi.fn()} onOpenCanvas={vi.fn()} onOpenProject={vi.fn()}/>);
+  await screen.findByRole('heading',{name:'Saved project'});
+  expect(screen.getByRole('button',{name:'New page'})).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Create an outcome'})).not.toBeInTheDocument();
+  expect(invoke.mock.calls.some(([name])=>String(name).includes('outcome'))).toBe(false);
+ });
  it('does not poll saved agent tasks',async()=>{
   function Tasks(){const value=useAgentTasks();return <p>{value.loading?'loading':`tasks:${value.tasks.length}`}</p>;}
   render(<AgentTasksProvider><Tasks/></AgentTasksProvider>);await screen.findByText('tasks:0');expect(invoke.mock.calls.some(([name])=>name==='cmd_list_agent_tasks')).toBe(false);
  });
- it('keeps the model tour focused on included outcomes rather than deferred web research',()=>{
+ it('keeps beta model tours honest about deferred AI work',()=>{
   render(<WorkspaceGuide entry="tour" initialTour={pageTours.settings} onClose={vi.fn()}/>);
   expect(screen.getByRole('dialog',{name:'Connect a model'})).toBeInTheDocument();
-  expect(screen.getByText(/guided project outcomes/)).toBeInTheDocument();
+  expect(screen.queryByText(/guided project outcomes/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Web research also needs/)).not.toBeInTheDocument();
  });
  it('rejects direct Help links to deferred features in this profile',async()=>{
   vi.resetModules();const help=await import('../components/workspaceHelpArticles');
-  expect(help.isHelpArticleId('agent')).toBe(false);expect(help.isHelpArticleId('teamRecovery')).toBe(false);expect(help.helpArticleIds).not.toContain('workspaces');expect(help.isHelpArticleId('first_outcome')).toBe(true);
+  expect(help.isHelpArticleId('agent')).toBe(false);expect(help.isHelpArticleId('teamRecovery')).toBe(false);expect(help.helpArticleIds).not.toContain('workspaces');expect(help.isHelpArticleId('first_outcome')).toBe(false);
   expect(help.getLinkedHelpArticle('synthesis-templates.md')).toBeUndefined();expect(help.getLinkedHelpArticle('cli-and-mcp.md')).toBeUndefined();expect(help.getLinkedHelpArticle('document-tabs.md')).toBe('pages');
  });
 });

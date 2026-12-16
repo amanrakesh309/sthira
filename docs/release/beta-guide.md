@@ -1,7 +1,7 @@
 # Personal beta guide
 
 Sthira's personal beta focuses on offline pages and projects, reviewed local imports,
-backup/restore, and optional source-backed case studies and self-reviews. See the
+and backup/restore. All AI generation, including guided case studies and self-reviews, is deferred. See the
 [included and deferred scope](../features/public-beta.md). Research/Agent, skills,
 workflow packs, dictation and schedules are outside this beta. Existing saved data
 and preferences remain preserved behind the release gates.
@@ -28,9 +28,10 @@ service, account, sync, paid entitlement or automatic update service.
 ## Data flows
 
 Personal pages, projects and history are saved in the local vault. Capture and editing
-do not need an account, model or network connection. Model requests send the context you
-explicitly select to your configured endpoint. That endpoint can forward data remotely,
-even when its URL is localhost. Review the provider's own terms before sending private work.
+do not need an account, model or network connection. Included workflows do not send document
+context to a model. Saved model connections remain preserved, and discovery can contact their
+configured endpoints. Development AI requests can send selected context remotely; review the
+provider's own terms before using those experiments with private work.
 Remote Markdown image URLs can contact their hosts when rendered. Development-only web
 search sends queries to the chosen search provider and is gated out of this beta.
 

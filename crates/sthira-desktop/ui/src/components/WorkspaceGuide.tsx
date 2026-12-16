@@ -62,8 +62,8 @@ export function WorkspaceGuide({ entry, initialArticle, initialTour, onClose, on
   const headingId = useId();
   const bodyId = useId();
   const originalTopic = guideTopics[tour.topics[step]];
-  const topic = isPublicBeta() && tour.topics[step] === 'workflowSetup' ? {...originalTopic,text:'Enable Draft explicitly in Settings to create reviewed project outcomes. Capture and editing remain available offline.'}
-    : isPublicBeta() && tour.topics[step] === 'models' ? {...originalTopic,title:'Connect a model',text:'Connect and test a model for the guided project outcomes. Enable Draft explicitly to generate a case study or self-review from selected saved pages. Capture and editing work without AI setup.'} : originalTopic;
+  const topic = isPublicBeta() && tour.topics[step] === 'workflowSetup' ? {...originalTopic,text:'AI workflows are deferred in this tester beta. Existing workflow preferences are kept; capture, editing and backups work without a model.'}
+    : isPublicBeta() && tour.topics[step] === 'models' ? {...originalTopic,title:'Connect a model',text:'AI generation is deferred in this tester beta. Existing model connections are kept. Capture, editing and backups work without AI setup.'} : originalTopic;
   const fallback = 'fallback' in topic ? topic.fallback : undefined;
   const title = mode === 'welcome' ? 'Welcome to Sthira' : mode === 'help' ? 'Workspace help' : mode === 'article' ? article?.title : topic.title;
   const stepDescription = mode === 'welcome' || mode === 'tour' ? bodyId : undefined;
@@ -213,7 +213,7 @@ export function WorkspaceGuide({ entry, initialArticle, initialTour, onClose, on
             <span className="workspace-guide-spacer" />
             <button type="button" className="workspace-guide-quiet" onClick={close}>Skip</button>
             <button type="button" className={onStartFirstUse ? "workspace-guide-quiet" : "workspace-guide-primary"} onClick={() => start(visibleTours[0])}>Start tour <ArrowRight size={16} /></button>
-            {onStartFirstUse && <button type="button" className="workspace-guide-primary" onClick={() => { rememberWorkspaceWelcome(); onStartFirstUse(); }}>First outcome</button>}
+            {!isPublicBeta() && onStartFirstUse && <button type="button" className="workspace-guide-primary" onClick={() => { rememberWorkspaceWelcome(); onStartFirstUse(); }}>First outcome</button>}
           </footer>
         </>}
         {mode === 'tour' && <>

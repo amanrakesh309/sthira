@@ -43,7 +43,13 @@ it('repaints canvas colors for a palette change without moving the graph', async
   });
   const view = render(<GraphView onOpenProject={vi.fn()} onOpenArtifact={vi.fn()} onBack={vi.fn()} />);
   try {
-    await waitFor(() => { draw(); expect(screen.getByTestId('graph-node-count')).toHaveTextContent('2'); });
+    // The count can commit before the layout effect has populated canvas nodes.
+    // Wait for the painted label as well; keep the color and geometry assertions below.
+    await waitFor(() => {
+      draw();
+      expect(screen.getByTestId('graph-node-count')).toHaveTextContent('2');
+      expect(labels.some(([text]) => text === 'Sample page')).toBe(true);
+    });
     draw();
     expect(backgrounds.at(-1)).toBe('#eef3f8');
     const initialLabel = labels.filter(([text]) => text === 'Sample page').at(-1);

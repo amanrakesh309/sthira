@@ -46,10 +46,10 @@ export function HelpUpdatesSettings({ onOpenHelp, onStartFirstUse }: { onOpenHel
       <h3 id="help-updates-title" className="settings-section-title">Help &amp; updates</h3>
       <p className="settings-section-sub">Sthira {version} · {isPublicBeta() ? 'Personal beta candidate' : 'Development build'}</p>
     </div>
-    {onStartFirstUse && <div className="settings-info-block"><h4>Turn project evidence into a finished document</h4><p>Connect a model, choose saved project pages, and review a technical case study or performance self-review before saving or exporting it. Opening the guide starts no AI work.</p><button type="button" className="settings-btn-secondary" onClick={onStartFirstUse}>Create a case study or self-review</button></div>}
+    {!isPublicBeta() && onStartFirstUse && <div className="settings-info-block"><h4>Turn project evidence into a finished document</h4><p>Connect a model, choose saved project pages, and review a technical case study or performance self-review before saving or exporting it. Opening the guide starts no AI work.</p><button type="button" className="settings-btn-secondary" onClick={onStartFirstUse}>Create a case study or self-review</button></div>}
     <div className="settings-info-block">
       <h4>Documentation on this device</h4>
-      <p>The user guide covers capture, project outcomes, model privacy, backups, accounts and moving to another device. It is bundled with Sthira and works offline.</p>
+      <p>{isPublicBeta() ? 'The user guide covers capture, projects, privacy, backups and moving to another device. AI workflows are deferred in this tester beta.' : 'The user guide covers capture, project outcomes, model privacy, backups, accounts and moving to another device.'} It is bundled with Sthira and works offline.</p>
       <div className="settings-info-actions">
         {onOpenHelp && <><button type="button" className="settings-btn-secondary" onClick={() => onOpenHelp('documentation')}>Read user guide</button>
         <button type="button" className="settings-btn-secondary" onClick={() => onOpenHelp()}>Search Help</button></>}

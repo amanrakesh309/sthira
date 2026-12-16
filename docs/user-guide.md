@@ -1,7 +1,7 @@
 # Sthira user guide
 
-Sthira keeps personal project knowledge on your device and helps you turn selected pages into a
-technical case study or performance self-review. This guide describes the personal beta candidate.
+Sthira keeps personal pages and project knowledge on your device. The first Linux tester beta
+includes offline capture, editing, reviewed local import and backup/restore; all AI generation is deferred.
 Development builds also expose collaboration pilots and other deferred features.
 
 ## Start with your own knowledge
@@ -20,6 +20,9 @@ Capture is the default: type your own words and use the arrow or Enter to save a
 Ask answers from saved personal pages with quotes and links, without creating a page. Choose its model and use Sources to restrict retrieval to one project. Research uses saved pages with web access off by default; enable web access explicitly in Sources when wanted. Web runs use web sources, with the saved-page scope controlling local retrieval or fallback. Plan and Draft use your prompt only. AI workflows must be enabled in Settings → Workflows. Public beta retains Capture only.
 
 ## Create and review an outcome
+
+This section describes development builds. Guided outcomes and the first-outcome guide are
+unavailable in the first public tester beta; saved AI pages and underlying drafts/history remain preserved.
 
 Use the first-outcome guide in Help or Create an outcome from a personal project. Choose the saved
 source pages explicitly. In Settings → AI & Models, configure a provider and select an enabled text

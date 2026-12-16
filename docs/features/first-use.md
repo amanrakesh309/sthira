@@ -1,5 +1,9 @@
 # Connected first-use onboarding
 
+The first Linux public tester profile defers AI generation and first-use AI onboarding. These
+controls describe development builds; beta preserves existing settings, pages, drafts and receipts
+without enabling workflow changes. See [public-beta scope](public-beta.md).
+
 ## Start and resume
 
 Open **Settings → Help & updates → Create a case study or self-review**, or choose **First outcome** from the

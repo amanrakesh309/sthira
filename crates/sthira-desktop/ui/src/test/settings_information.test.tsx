@@ -54,3 +54,9 @@ it('renders and searches offline device documentation in beta Help', () => {
   expect(screen.getByRole('button', { name: 'Back to Help' })).toBeInTheDocument();
   expect(helpArticles.changelog.markdown).toContain('Unreleased personal beta');
 });
+
+it('keeps beta Help free of unverified AI generation entry points', () => {
+  vi.stubEnv('VITE_STHIRA_PUBLIC_BETA', '1');
+  render(<HelpUpdatesSettings onStartFirstUse={vi.fn()} />);
+  expect(screen.queryByRole('button', { name: 'Create a case study or self-review' })).not.toBeInTheDocument();
+});

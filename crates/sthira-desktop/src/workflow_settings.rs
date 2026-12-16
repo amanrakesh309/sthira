@@ -210,7 +210,7 @@ pub fn cmd_save_workflow_setting(
     workflow: String,
     setting: WorkflowSetting,
 ) -> Result<(), String> {
-    if crate::release_profile::PUBLIC_BETA && workflow != "draft" {
+    if crate::release_profile::PUBLIC_BETA {
         return Err(crate::release_profile::DEFERRED.into());
     }
     save_workflow_setting(&state.engine, &workflow, setting)

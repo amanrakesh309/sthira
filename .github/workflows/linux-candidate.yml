@@ -51,7 +51,7 @@ jobs:
           npm ci --prefix crates/sthira-desktop/ui
           npm test --prefix crates/sthira-desktop/ui 2>&1 | tee "$RUNNER_TEMP/sthira-ui.log"
           xvfb-run -a dbus-run-session -- cargo test --workspace --locked 2>&1 | tee "$RUNNER_TEMP/sthira-rust.log"
-          cargo test -p sthira-desktop --locked --features public-beta release_profile::tests --lib
+          xvfb-run -a dbus-run-session -- cargo test -p sthira-desktop --locked --features public-beta release_profile --lib
           cargo fmt --all -- --check
           git diff --check
       - name: Build release-profile Debian candidate

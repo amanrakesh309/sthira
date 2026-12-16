@@ -1,5 +1,8 @@
 # Verification limits and follow-ups
 
+- **AI deferred from the first Linux tester:** Current isolated native Ollama attempts failed source-quotation, ownership or cited-number guards across Qwen-VL, GPT-OSS and Qwen Coder. One GPT-OSS case study was saved/exported only after a substantive manual factual rewrite; no self-review passed. These are bounded task/runtime observations, not model rankings. The public profile now gates all guided AI and workflow activation while preserving existing pages, drafts, receipts and settings. A fresh narrowed package must pass native acceptance before publication. Research/Agent semantic acceptance remains open; no guard was relaxed.
+
+
 - **Public download blockers:** The owner authorized a public GitHub prerelease with unfinished experiments gated off, selected MIT terms and a feedback email, and set a 06:00 IST target. This is not package acceptance. No Apple Developer ID credentials are available, so macOS signing/notarization and its remaining native acceptance block public Mac downloads. Current Linux release-package acceptance, final third-party notice inventory, authenticated distribution/update guidance remain open. The owner explicitly approved collecting independent beta feedback after the first technical tester prerelease; it remains required before broader launch. See the [beta guide](release/beta-guide.md) and [launch gates](launch-readiness.md).
 
 - **Public beta release:** The [launch-readiness plan](launch-readiness.md) prioritizes desktop CSP,

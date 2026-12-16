@@ -22,26 +22,7 @@ const PERSONAL_COMMANDS: &[&str] = &[
     "cmd_cancel_personal_recovery",
     "cmd_discard_personal_restore",
     "cmd_open_restored_vault",
-    "cmd_first_use",
-    "cmd_update_first_use",
-    "cmd_choose_first_use_project",
-    "cmd_create_first_use_project",
-    "cmd_reset_first_use",
-    "cmd_test_first_use_model",
-    "cmd_cancel_first_use_test",
-    "cmd_record_first_use_outcome",
-    "cmd_outcome_sources",
-    "cmd_prepare_outcome",
-    "cmd_get_outcome",
-    "cmd_outcome_history",
-    "cmd_generate_outcome",
-    "cmd_stop_outcome",
-    "cmd_edit_outcome",
-    "cmd_save_outcome",
-    "cmd_outcome_markdown",
-    "cmd_export_outcome",
     "cmd_get_workflow_settings",
-    "cmd_save_workflow_setting",
     "cmd_open_ai_app_download",
     "cmd_get_project_overview",
     "cmd_get_workspace_entity",
@@ -154,7 +135,19 @@ mod tests {
         }
     }
     #[test]
-    fn public_beta_keeps_recovery_capture_and_outcome_operations() {
+    fn beta_rejects_unverified_guided_ai_while_development_keeps_it() {
+        for command in [
+            "cmd_test_first_use_model",
+            "cmd_prepare_outcome",
+            "cmd_generate_outcome",
+            "cmd_save_workflow_setting",
+        ] {
+            assert!(!command_available(true, command), "{command}");
+            assert!(command_available(false, command), "{command}");
+        }
+    }
+    #[test]
+    fn public_beta_keeps_recovery_and_capture_operations() {
         for command in [
             "cmd_create_page",
             "cmd_save_artifact",
@@ -162,10 +155,6 @@ mod tests {
             "cmd_create_project",
             "cmd_preview_migration",
             "cmd_apply_migration",
-            "cmd_test_first_use_model",
-            "cmd_generate_outcome",
-            "cmd_save_outcome",
-            "cmd_export_outcome",
             "cmd_create_personal_backup",
             "cmd_restore_personal_backup",
             "cmd_get_credential_storage_status",
@@ -221,6 +210,10 @@ mod ipc_tests {
             invoke_key: INVOKE_KEY.into(),
         };
         for command in [
+            "cmd_generate_outcome",
+            "cmd_prepare_outcome",
+            "cmd_test_first_use_model",
+            "cmd_save_workflow_setting",
             "cmd_create_workspace",
             "cmd_create_agent_run",
             "cmd_memory_action",
@@ -350,7 +343,12 @@ mod ipc_tests {
         );
         let blocked = get_ipc_response(&window, request("cmd_save_workflow_setting", serde_json::json!({"workflow":"research","setting":{"enabled":true,"model_id":null,"templates_enabled":false}}))).unwrap_err();
         assert_eq!(blocked, serde_json::json!(DEFERRED));
-        get_ipc_response(&window, request("cmd_save_workflow_setting", serde_json::json!({"workflow":"draft","setting":{"enabled":true,"model_id":null,"templates_enabled":false}}))).unwrap();
+        let mut stored =
+            crate::workflow_settings::get_workflow_settings(&engine).unwrap()["draft"].clone();
+        stored.enabled = true;
+        crate::workflow_settings::save_workflow_setting(&engine, "draft", stored).unwrap();
+        let blocked_draft = get_ipc_response(&window, request("cmd_save_workflow_setting", serde_json::json!({"workflow":"draft","setting":{"enabled":false,"model_id":null,"templates_enabled":false}}))).unwrap_err();
+        assert_eq!(blocked_draft, serde_json::json!(DEFERRED));
         let settings = crate::workflow_settings::get_workflow_settings(&engine).unwrap();
         assert!(!settings["research"].enabled);
         assert!(settings["draft"].enabled);

@@ -462,3 +462,22 @@ Keep current open work in [known limitations](known-limitations.md): the no-skil
 Add a lesson after reproducing a failure or identifying a concrete evaluation mistake. Record the task/setup, observed behavior, cause, corrected invariant, regression or implementation link, and remaining boundary. Distinguish an implemented fix from a recommendation for our future agent. Update the relevant feature contract or policy when a product decision changes, and update known limitations after the corresponding verification.
 
 Keep per-run prompts, traces, screenshots, timing reports and QA databases in ignored temporary evidence. This document should retain the engineering lesson without becoming a copied audit archive or a source of runtime permissions.
+
+## 37. Observe completed rendering before asserting visual state
+
+A graph palette check read the React node count before the canvas layout effect had painted its
+labels on a slower Intel CI runner. Wait for the actual painted content, then assert the same
+colors and unchanged coordinates. A DOM count is not proof of canvas readiness. Keep the initial
+failure and do not solve a scheduling race by weakening the visual assertion or adding a fixed sleep.
+
+Native VM text entry has a similar boundary: command acceptance can precede delivered keystrokes,
+and a remote console may drop multiline separators. Observe the complete native field before
+saving or changing focus, use short synthetic text, and distinguish transport limits from app defects.
+
+## 38. Defer a failing feature across every entry point
+
+A source-free connection probe and one manually corrected output do not establish AI workflow
+quality. When the owner permits a smaller tester release, gate the failing workflow in navigation,
+Help, direct dialogs and native IPC. Preserve saved defaults, drafts, receipts and pages. Rebuild
+and accept the exact narrowed package; an earlier package's successful core checks cannot certify
+new bytes. Record the missed launch target honestly rather than substituting a draft for publication.

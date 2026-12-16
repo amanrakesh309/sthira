@@ -12,7 +12,9 @@ The owner approved a gated personal public beta, with macOS support next and Win
 Workspace answers, managed English speech, expanded template examples, and stronger outbound/inbound agent connections are development-first; review their public-beta scope separately after validation.
 
 Candidate builds include personal capture/editing, projects, references/search, reviewed local
-import, personal recovery, model setup and the two guided source-backed outcomes. Hide deferred
+import and personal recovery. The first Linux tester prerelease defers all AI generation,
+including guided outcomes and their first-use flow, under the owner-approved instruction to leave
+unfinished or insufficiently tested features out. Preserve model configuration and existing outcomes. Hide deferred
 features in the renderer and reject their native commands and desktop MCP entry modes. Keep
 all existing data and saved preferences; development builds retain the full pilot capabilities.
 Do not start deferred background trackers or reconnect team sessions in public-beta builds.

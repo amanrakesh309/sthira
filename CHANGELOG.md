@@ -14,8 +14,8 @@ This describes the current development candidate. The owner authorized a public 
 - Development-only recording and local Whisper speech-to-text with transcript review and explicit insertion.
 - Personal pages and projects, references, backlinks and search of saved knowledge.
 - Reviewed local Markdown/text import.
-- Guided technical case studies and performance self-reviews from explicitly selected saved pages.
-- First-outcome onboarding with model connection testing and explicit Draft opt-in.
+- Development-only guided case studies, performance self-reviews and first-outcome onboarding.
+- First public tester scope defers all AI generation; renderer and native gates preserve saved data/preferences.
 - Personal backup and restore into a new empty folder, excluding credentials.
 - Native secure storage for provider and search keys, with migration failure and retry.
 - File, View and Help menus, with standard Edit and Window menus on macOS.

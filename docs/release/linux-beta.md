@@ -98,7 +98,7 @@ checksum alone does not establish that origin.
 - Inspect package identity/version/architecture, desktop launcher/icon and runtime dependencies.
 - Install in a clean supported desktop environment; verify launch from the system menu without
   development tooling, a Vite server, account credentials or a session service.
-- Exercise personal capture, import, both outcome journeys, model setup/failure, local recovery,
+- Exercise personal capture, import, denied AI entry points, preserved deferred data, local recovery,
   restart and offline operation using the exact candidate. Preserve the original vault during upgrade.
 - Verify upgrade from the previous candidate and uninstall semantics. Uninstall must not silently
   remove a personal vault; deletion remains an explicit user action.
@@ -119,8 +119,9 @@ embedded assets and native IPC without a development toolchain, offline capture 
 restart, and package purge removes the executable/launcher/icon while retaining every recorded
 personal-vault file hash. The internal predecessor upgrade preserves note identity, body, authorship,
 revision/event history and Markdown mirrors. A synthetic legacy provider key migrates into the
-private desktop keyring and remains readable after restart. The upgraded app exposes the connected
-first-use guide.
+private desktop keyring and remains readable after restart. The historical package exposed the connected
+first-use guide; the first tester profile now gates that flow and all outcome commands. Its new
+installer needs fresh matching acceptance; historical package checks cannot certify new bytes.
 
 The gated package was rechecked in an isolated overlay of that Ubuntu VM with fresh app state
 and a private QA keyring. Its runtime dependencies were already installed; this repeat is not a

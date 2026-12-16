@@ -9,7 +9,8 @@ Sthira brings Markdown-backed documents, projects, structured objects, reference
 Built with **Rust, Tauri 2, React 19, TypeScript, TipTap, and SQLite**. The application manifests currently identify version **0.1.0**. This is an evolving alpha; see [current limitations](#current-limitations) and the [roadmap](#roadmap).
 
 The [public beta launch plan](docs/launch-readiness.md) prioritizes safe desktop distribution,
-credential storage, personal recovery, and source-backed case-study/self-review workflows.
+credential storage and personal recovery. The first Linux tester scope defers all AI generation,
+including case-study/self-review experiments, while preserving saved data and preferences.
 It distinguishes implementation from native/provider acceptance and public release readiness.
 Candidate installers use the [personal beta profile](docs/features/public-beta.md); the broader
 feature catalog below describes development capabilities, including deferred pilots.

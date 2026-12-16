@@ -997,7 +997,7 @@ const WorkspaceApp: React.FC = () => {
             onRefresh={loadState}
             onOpenSearch={() => setIsSearchOpen(true)}
             onOpenSettings={() => { void openSettings(); }}
-            onStartFirstUse={() => setFirstUseOpen(true)}
+            onStartFirstUse={isPublicBeta() ? undefined : () => setFirstUseOpen(true)}
             onOpenAccount={() => setIsAccountOpen(true)}
             onOpenFlow={(mode, initialPrompt) => {if(isPublicBeta() && mode !== 'capture')return;setActiveFlow({ mode, initialPrompt });}}
             onNavigateWorkspaceIndex={handleNavigateWorkspaceIndex}
@@ -1199,11 +1199,11 @@ const WorkspaceApp: React.FC = () => {
 
       {!isPublicBeta() && <AgentTaskCenter open={taskCenterOpen} onClose={()=>setTaskCenterOpen(false)} onOpenRun={openAgentRun} onOpenProject={id=>{setTaskCenterOpen(false);handleOpenProject(id);}} onOpenDocument={id=>{setTaskCenterOpen(false);handleOpenArtifact(id);}} />}
       {!isPublicBeta() && <AgentCompletionNotice onOpenRun={openAgentRun} visibleRunId={currentView === 'agent' ? visibleAgentRunId : null} />}
-      <FirstUseDialog open={firstUseOpen && !isSettingsOpen && !activeWorkspace}
+      {!isPublicBeta() && <FirstUseDialog open={firstUseOpen && !isSettingsOpen && !activeWorkspace}
         onClose={() => setFirstUseOpen(false)} onOpenSettings={section => { void openSettings(section); }}
-        onOpenProject={handleOpenProject} onOpenArtifact={handleOpenArtifact} onChanged={loadState} registerBeforeLeave={registerBeforeLeave}/>
+        onOpenProject={handleOpenProject} onOpenArtifact={handleOpenArtifact} onChanged={loadState} registerBeforeLeave={registerBeforeLeave}/>}
       {guideEntry && <WorkspaceGuide key={guideEntry === 'tour' ? activePageTour : helpArticle ?? guideEntry}
-        onStartFirstUse={!activeWorkspace ? () => {setGuideEntry(null);setHelpArticle(undefined);setFirstUseOpen(true);} : undefined}
+        onStartFirstUse={!isPublicBeta() && !activeWorkspace ? () => {setGuideEntry(null);setHelpArticle(undefined);setFirstUseOpen(true);} : undefined}
         entry={guideEntry} initialArticle={helpArticle}
         initialTour={guideEntry === 'tour' ? pageTours[activePageTour] : undefined}
         onClose={() => { setGuideEntry(null); setHelpArticle(undefined); }}
@@ -1227,7 +1227,7 @@ const WorkspaceApp: React.FC = () => {
         tabRequest={settingsTabRequest}
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
-        onStartFirstUse={!activeWorkspace ? () => { setIsSettingsOpen(false); setFirstUseOpen(true); } : undefined}
+        onStartFirstUse={!isPublicBeta() && !activeWorkspace ? () => { setIsSettingsOpen(false); setFirstUseOpen(true); } : undefined}
         googleSession={googleSession}
         onOpenAccount={() => { if (!isPublicBeta()) { setIsSettingsOpen(false); setIsAccountOpen(true); } }}
         onOpenHelp={article => { setHelpArticle(article); setGuideEntry('help'); }}

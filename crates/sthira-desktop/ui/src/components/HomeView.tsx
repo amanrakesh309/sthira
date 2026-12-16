@@ -304,11 +304,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <h3>No projects yet</h3>
               <p>
                 {isPublicBeta()
-                  ? 'Capture a thought above, or bring your knowledge into a personal project.'
+                  ? 'Capture a thought above, or use + beside Projects to create a personal project.'
                   : 'Capture a thought above, or start a research or planning workspace.'}
               </p>
             </div>
-            <Button
+            {!isPublicBeta() && <Button
               type="button"
               variant="outline"
               icon={<Plus size={16} />}
@@ -318,7 +318,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               }
             >
               Start a project
-            </Button>
+            </Button>}
           </div>
         )
       )}
@@ -542,14 +542,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <span className="home-location">Workspace / Home</span>
         <div className="home-toolbar-actions">
           {onOpenSearch && <GlobalSearchButton onOpen={onOpenSearch} />}
-          <Button
+          {!isPublicBeta() && <Button
             type="button"
             data-testid="home-model-chip"
             onClick={onOpenSettings}
             icon={<SlidersHorizontal size={16} />}
           >
             Model Settings
-          </Button>
+          </Button>}
           <div ref={newMenuRef} className="home-new">
             <button
               ref={newButtonRef}

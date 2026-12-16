@@ -54,7 +54,7 @@ export const helpArticles = {
   workspaces: article('Shared workspaces and roles'),
 };
 export type HelpArticleId = keyof typeof helpArticles;
-const betaArticleIds = new Set(['home_customization','media','documentation','accounts','changelog','first_outcome','basics','pages','connections','models','import','backup','privacy','shortcuts']);
+const betaArticleIds = new Set(['home_customization','media','documentation','accounts','changelog','basics','pages','connections','models','import','backup','privacy','shortcuts']);
 export const helpArticleIds = (Object.keys(helpArticles) as HelpArticleId[]).filter(id => !isPublicBeta() || betaArticleIds.has(id));
 
 export function isHelpArticleId(value: string): value is HelpArticleId {

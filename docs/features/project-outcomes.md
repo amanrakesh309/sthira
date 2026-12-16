@@ -1,5 +1,9 @@
 # Guided project outcomes
 
+The first Linux public tester profile defers AI generation and first-use AI onboarding. These
+controls describe development builds; beta preserves existing settings, pages, drafts and receipts
+without enabling workflow changes. See [public-beta scope](public-beta.md).
+
 Launch gate L05 reuses explicitly selected personal project pages for a technical case study or
 performance self-review. This is separate from Research/Plan/Capture templates, web research,
 shared-workspace publication and automatic knowledge adoption.

@@ -84,6 +84,12 @@ export function WorkflowSettingsPanel({ providers, onNavigateTab }: WorkflowSett
     }
   };
 
+  if (isPublicBeta()) return <section className="workflow-settings space-y-6">
+    <h3 className="settings-section-title">Workflows</h3>
+    <p>AI workflows are deferred in this tester beta. Your saved workflow preferences and existing pages are kept.</p>
+    <p>Capture and editing save your words locally without a model.</p>
+  </section>;
+
   return (
     <section className="workflow-settings space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
