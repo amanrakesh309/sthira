@@ -629,3 +629,66 @@ fn wb_r2_concurrent_save_and_undo_preserve_db_and_disk_consistency() {
         }
     }
 }
+
+#[test]
+fn concurrent_ordinary_saves_keep_both_revisions_and_the_latest_mirror() {
+    for _ in 0..16 {
+        let dir = tempdir().unwrap();
+        let engine = Arc::new(open_engine(dir.path()));
+        let page = engine
+            .create_and_save_artifact(
+                ArtifactType::Note,
+                Authorship::User,
+                Some("Ordinary save race"),
+                "Starting body.",
+                None,
+                None,
+            )
+            .unwrap()
+            .artifact;
+        let barrier = Arc::new(std::sync::Barrier::new(2));
+        let first_body = format!("First concurrent edit. {}", "A".repeat(512));
+        let second_body = format!("Second concurrent edit. {}", "B".repeat(512));
+        let handles = [first_body.clone(), second_body.clone()].map(|body| {
+            let engine = Arc::clone(&engine);
+            let barrier = Arc::clone(&barrier);
+            let id = page.id.clone();
+            std::thread::spawn(move || {
+                barrier.wait();
+                engine.save_artifact(
+                    &id,
+                    SaveArtifactRequest {
+                        content_md: &body,
+                        title: Some("Ordinary save race"),
+                        actor: Actor::User,
+                        context_project_id: None,
+                        authorship: None,
+                        is_unfinished_draft: Some(false),
+                    },
+                )
+            })
+        });
+        let [first, second] = handles.map(|handle| handle.join().unwrap().unwrap());
+        let expected = if first.artifact.version > second.artifact.version {
+            &first_body
+        } else {
+            &second_body
+        };
+        let current = engine.get_artifact(&page.id).unwrap();
+        assert_eq!(current.version, 3);
+        assert_eq!(&current.content_md, expected);
+        assert_eq!(&mirror_body(&engine, &page.id), expected);
+        assert_eq!(current.last_synced_hash.as_ref(), Some(&current.content_hash));
+        let revisions: i64 = engine
+            .db()
+            .reader()
+            .unwrap()
+            .query_row(
+                "SELECT COUNT(*) FROM artifact_revisions WHERE artifact_id = ?1",
+                [&page.id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(revisions, 3, "Both user edits must remain in history");
+    }
+}

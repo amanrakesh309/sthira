@@ -856,7 +856,7 @@ impl Engine {
         tx.execute("UPDATE project_outcomes SET status='saved',artifact_id=?2,save_hash=?3,revision=revision+1,updated_at=?4 WHERE id=?1",params![id,artifact_id,content_hash,now])?;
         tx.commit()?;
         drop(writer);
-        let warning=match vault::write_artifact_mirror(self.vault_dir(),&artifact){Ok(())=>{let _=self.db().writer().execute("UPDATE artifacts SET last_synced_hash=?2 WHERE id=?1",params![artifact_id,content_hash]);None},Err(_)=>Some("The page was saved, but its Markdown mirror needs repair. Open the saved page; do not create a duplicate.".into())};
+        let warning=self.publish_artifact_mirror(&artifact).err().map(|_| "The page was saved, but its Markdown mirror needs repair. Open the saved page; do not create a duplicate.".into());
         self.emit_event(CoreEvent::ArtifactChanged {
             id: artifact_id.clone(),
         });

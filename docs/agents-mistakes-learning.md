@@ -535,3 +535,25 @@ A hosted CI job can be cancelled after repeated runner-allocation attempts witho
 build or test step. Retain its annotations and attempt identity; a failed workflow badge alone
 does not diagnose a compiler failure. Retry a bounded infrastructure failure without weakening
 the check, changing the supported platform or claiming unexecuted tests passed.
+
+## 44. A committed page still needs serialized mirror publication
+
+Committing SQLite and releasing its writer before publishing Markdown permits another save to
+commit and publish first. An older writer can then overwrite or overlap the newer mirror while
+sync metadata claims success. A check before the file write is insufficient if another writer
+can commit between that check and publication.
+
+Keep the canonical content commit first so filesystem failure remains recoverable. In a separate
+serialized writer transaction, require the same current revision, publish its mirror and update
+sync metadata together. Reuse that path for ordinary saves, repairs, Undo and generated-page
+publication. Reject a delayed stale publisher without touching the newer page or file. Retain
+read-only/path-collision errors and saved-page warnings rather than inviting duplicate writes.
+
+The original CI concurrency failure remained valid despite 100 local repetitions passing. A
+controlled stale-publication regression reproduced the wrong body with the guard removed and
+passed with it restored. Also check concurrent ordinary saves and retention of both revisions;
+do not hide a race behind retries or weaken the database/mirror assertions. A later source fix
+does not repair an already published installer or retroactively certify its acceptance receipt.
+
+Keep concurrency fixtures small enough to isolate publication ordering. A large text fixture also
+exercises the quadratic materiality diff; measure large-document release performance separately.

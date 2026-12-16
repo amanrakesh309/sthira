@@ -359,13 +359,8 @@ impl Engine {
         tx.commit()?;
         drop(writer);
         for a in artifacts {
-            if vault::write_artifact_mirror(self.vault_dir(), &a).is_err() {
+            if self.publish_artifact_mirror(&a).is_err() {
                 result.warning=Some("Project saved. A Markdown mirror needs repair; open the project rather than creating a duplicate.".into());
-            } else {
-                let _ = self.db().writer().execute(
-                    "UPDATE artifacts SET last_synced_hash=?2 WHERE id=?1",
-                    params![a.id, a.content_hash],
-                );
             }
         }
         Ok(result)

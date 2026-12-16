@@ -261,18 +261,10 @@ impl Engine {
         token.finish_commit();
         // The committed SQLite revision wins. A mirror failure is a warning, never a
         // failed generation that invites a duplicate retry.
-        match crate::vault::write_artifact_mirror(&self.vault_dir, &updated) {
-            Ok(()) => {
-                let _ = self.db.writer().execute(
-                    "UPDATE artifacts SET last_synced_hash=?2 WHERE id=?1 AND version=?3",
-                    params![updated.id, updated.content_hash, updated.version],
-                );
-            }
-            Err(e) => {
-                task.error=Some(format!("Plan saved. Markdown mirror needs repair: {e}. Open the page and retry saving to repair it."));
-                task.revision += 1;
-                write(&self.db.writer(), &task)?;
-            }
+        if let Err(e) = self.publish_artifact_mirror(&updated) {
+            task.error=Some(format!("Plan saved. Markdown mirror needs repair: {e}. Open the page and retry saving to repair it."));
+            task.revision += 1;
+            write(&self.db.writer(), &task)?;
         }
         self.emit_event(CoreEvent::AgentChanged { id: id.into() });
         Ok(())

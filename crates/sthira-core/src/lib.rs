@@ -817,22 +817,10 @@ impl Engine {
         tx.commit()?;
         drop(writer);
 
-        let mirror_error = match vault::write_artifact_mirror(&self.vault_dir, &artifact) {
-            Ok(()) => {
-                let writer = self.db.writer();
-                match writer.execute(
-                    "UPDATE artifacts SET last_synced_hash = ?1 WHERE id = ?2 AND deleted_at IS NULL;",
-                    params![content_hash, artifact_id],
-                ) {
-                    Ok(_) => {
-                        artifact.last_synced_hash = Some(content_hash);
-                        None
-                    }
-                    Err(err) => Some(format!("sync metadata update failed: {err}")),
-                }
-            }
-            Err(err) => Some(err.to_string()),
-        };
+        let mirror_error = self.publish_artifact_mirror(&artifact).err();
+        if mirror_error.is_none() {
+            artifact.last_synced_hash = Some(content_hash);
+        }
 
         Ok((artifact, mirror_error))
     }
@@ -1105,18 +1093,9 @@ impl Engine {
             derivation_type: derivation_type.map(|s| s.to_string()),
         };
 
-        // Write file to vault disk only after database commit succeeds
-        if vault::write_artifact_mirror(&self.vault_dir, &artifact).is_ok() {
-            let writer = self.db.writer();
-            if writer
-                .execute(
-                    "UPDATE artifacts SET last_synced_hash = ?1 WHERE id = ?2 AND deleted_at IS NULL;",
-                    params![content_hash, artifact_id],
-                )
-                .is_ok()
-            {
-                artifact.last_synced_hash = Some(content_hash);
-            }
+        // Write file to vault disk only after database commit succeeds.
+        if self.publish_artifact_mirror(&artifact).is_ok() {
+            artifact.last_synced_hash = Some(content_hash);
         }
 
         if let Some(token) = cancel_token {
@@ -1316,17 +1295,8 @@ impl Engine {
         tx.commit()?;
         drop(writer);
 
-        if vault::write_artifact_mirror(&self.vault_dir, &updated_art).is_ok() {
-            let writer = self.db.writer();
-            if writer
-                .execute(
-                    "UPDATE artifacts SET last_synced_hash = ?1 WHERE id = ?2 AND deleted_at IS NULL;",
-                    params![new_hash, artifact_id],
-                )
-                .is_ok()
-            {
-                updated_art.last_synced_hash = Some(new_hash);
-            }
+        if self.publish_artifact_mirror(&updated_art).is_ok() {
+            updated_art.last_synced_hash = Some(new_hash);
         }
 
         if let Some(token) = cancel_token {
@@ -1599,6 +1569,37 @@ impl Engine {
         Ok(updated)
     }
 
+    /// Publish only the committed revision while excluding concurrent database writers.
+    /// The source transaction has already committed, so filesystem failures remain repairable.
+    fn publish_artifact_mirror(&self, artifact: &Artifact) -> Result<(), String> {
+        if artifact.file_path.is_none() {
+            return Ok(());
+        }
+        let mut writer = self.db.writer();
+        let tx = writer
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
+        let current = Self::get_artifact_tx(&tx, &artifact.id).map_err(|e| e.to_string())?;
+        if current.deleted_at.is_some()
+            || current.version != artifact.version
+            || current.content_hash != artifact.content_hash
+            || current.title != artifact.title
+            || current.authorship != artifact.authorship
+            || current.file_path != artifact.file_path
+        {
+            return Err("superseded by a newer revision before mirror write".into());
+        }
+        vault::write_artifact_mirror(&self.vault_dir, artifact).map_err(|e| e.to_string())?;
+        tx.execute(
+            "UPDATE artifacts SET last_synced_hash = ?1 WHERE id = ?2 AND deleted_at IS NULL;",
+            params![artifact.content_hash, artifact.id],
+        )
+        .map_err(|e| format!("sync metadata update failed: {e}"))?;
+        tx.commit()
+            .map_err(|e| format!("sync metadata update failed: {e}"))?;
+        Ok(())
+    }
+
     /// Atomically saves user/model changes in a single SQLite transaction, performs exact
     /// normalized no-op detection, and publishes the `.md` mirror post-commit while returning
     /// honest mirror synchronization status (`SaveArtifactOutcome`).
@@ -1751,42 +1752,18 @@ impl Engine {
                 let needs_repair = !full_path.exists()
                     || existing.last_synced_hash.as_deref() != Some(existing.content_hash.as_str());
                 if needs_repair {
-                    return match vault::write_artifact_mirror(&self.vault_dir, &existing) {
-                        Ok(()) => {
-                            let writer = self.db.writer();
-                            match writer.execute(
-                                "UPDATE artifacts SET last_synced_hash = ?1 WHERE id = ?2 AND deleted_at IS NULL;",
-                                params![existing.content_hash, existing.id],
-                            ) {
-                                Ok(_) => {
-                                    existing.last_synced_hash = Some(existing.content_hash.clone());
-                                    Ok(Some(SaveArtifactOutcome {
-                                        artifact: existing,
-                                        mirror_synced: true,
-                                        mirror_sync_error: None,
-                                        unchanged: true,
-                                        repaired_mirror_only: true,
-                                    }))
-                                }
-                                Err(err) => Ok(Some(SaveArtifactOutcome {
-                                    artifact: existing,
-                                    mirror_synced: false,
-                                    mirror_sync_error: Some(format!(
-                                        "sync metadata update failed: {err}"
-                                    )),
-                                    unchanged: true,
-                                    repaired_mirror_only: false,
-                                })),
-                            }
-                        }
-                        Err(err) => Ok(Some(SaveArtifactOutcome {
-                            artifact: existing,
-                            mirror_synced: false,
-                            mirror_sync_error: Some(err.to_string()),
-                            unchanged: true,
-                            repaired_mirror_only: false,
-                        })),
-                    };
+                    let mirror_error = self.publish_artifact_mirror(&existing).err();
+                    let synced = mirror_error.is_none();
+                    if synced {
+                        existing.last_synced_hash = Some(existing.content_hash.clone());
+                    }
+                    return Ok(Some(SaveArtifactOutcome {
+                        artifact: existing,
+                        mirror_synced: synced,
+                        mirror_sync_error: mirror_error,
+                        unchanged: true,
+                        repaired_mirror_only: synced,
+                    }));
                 }
             }
 
@@ -1803,40 +1780,17 @@ impl Engine {
         tx.commit()?;
         drop(writer);
 
-        match vault::write_artifact_mirror(&self.vault_dir, &updated) {
-            Ok(()) => {
-                let writer = self.db.writer();
-                match writer.execute(
-                    "UPDATE artifacts SET last_synced_hash = ?1 WHERE id = ?2 AND deleted_at IS NULL;",
-                    params![updated.content_hash, updated.id],
-                ) {
-                    Ok(_) => {
-                        updated.last_synced_hash = Some(updated.content_hash.clone());
-                        Ok(Some(SaveArtifactOutcome {
-                            artifact: updated,
-                            mirror_synced: true,
-                            mirror_sync_error: None,
-                            unchanged: false,
-                            repaired_mirror_only: false,
-                        }))
-                    }
-                    Err(err) => Ok(Some(SaveArtifactOutcome {
-                        artifact: updated,
-                        mirror_synced: false,
-                        mirror_sync_error: Some(format!("sync metadata update failed: {err}")),
-                        unchanged: false,
-                        repaired_mirror_only: false,
-                    })),
-                }
-            }
-            Err(err) => Ok(Some(SaveArtifactOutcome {
-                artifact: updated,
-                mirror_synced: false,
-                mirror_sync_error: Some(err.to_string()),
-                unchanged: false,
-                repaired_mirror_only: false,
-            })),
+        let mirror_error = self.publish_artifact_mirror(&updated).err();
+        if mirror_error.is_none() {
+            updated.last_synced_hash = Some(updated.content_hash.clone());
         }
+        Ok(Some(SaveArtifactOutcome {
+            artifact: updated,
+            mirror_synced: mirror_error.is_none(),
+            mirror_sync_error: mirror_error,
+            unchanged: false,
+            repaired_mirror_only: false,
+        }))
     }
 
     pub fn set_artifact_unfinished_draft(
@@ -2290,78 +2244,16 @@ impl Engine {
         tx.commit().map_err(|e| e.to_string())?;
         drop(writer);
 
-        let outcome = if let Some(ref _path) = restored.file_path {
-            let still_current = self
-                .get_artifact(artifact_id)
-                .map(|latest| latest.version == restored.version)
-                .unwrap_or(false);
-            if !still_current {
-                SaveArtifactOutcome {
-                    artifact: restored,
-                    mirror_synced: false,
-                    mirror_sync_error: Some(
-                        "superseded by a newer revision before mirror write".to_string(),
-                    ),
-                    unchanged: false,
-                    repaired_mirror_only: false,
-                }
-            } else {
-                match vault::write_artifact_mirror(&self.vault_dir, &restored) {
-                    Ok(()) => {
-                        let writer = self.db.writer();
-                        match writer.execute(
-                            "UPDATE artifacts
-                             SET last_synced_hash = ?1
-                             WHERE id = ?2 AND deleted_at IS NULL AND version = ?3 AND content_hash = ?1;",
-                            params![restored.content_hash, restored.id, restored.version],
-                        ) {
-                            Ok(rows) if rows > 0 => {
-                                restored.last_synced_hash = Some(restored.content_hash.clone());
-                                SaveArtifactOutcome {
-                                    artifact: restored,
-                                    mirror_synced: true,
-                                    mirror_sync_error: None,
-                                    unchanged: false,
-                                    repaired_mirror_only: false,
-                                }
-                            }
-                            Ok(_) => SaveArtifactOutcome {
-                                artifact: restored,
-                                mirror_synced: false,
-                                mirror_sync_error: Some(
-                                    "superseded before sync metadata update".to_string(),
-                                ),
-                                unchanged: false,
-                                repaired_mirror_only: false,
-                            },
-                            Err(err) => SaveArtifactOutcome {
-                                artifact: restored,
-                                mirror_synced: false,
-                                mirror_sync_error: Some(format!(
-                                    "sync metadata update failed: {err}"
-                                )),
-                                unchanged: false,
-                                repaired_mirror_only: false,
-                            },
-                        }
-                    }
-                    Err(err) => SaveArtifactOutcome {
-                        artifact: restored,
-                        mirror_synced: false,
-                        mirror_sync_error: Some(err.to_string()),
-                        unchanged: false,
-                        repaired_mirror_only: false,
-                    },
-                }
-            }
-        } else {
-            SaveArtifactOutcome {
-                artifact: restored,
-                mirror_synced: true,
-                mirror_sync_error: None,
-                unchanged: false,
-                repaired_mirror_only: false,
-            }
+        let mirror_error = self.publish_artifact_mirror(&restored).err();
+        if mirror_error.is_none() && restored.file_path.is_some() {
+            restored.last_synced_hash = Some(restored.content_hash.clone());
+        }
+        let outcome = SaveArtifactOutcome {
+            artifact: restored,
+            mirror_synced: mirror_error.is_none(),
+            mirror_sync_error: mirror_error,
+            unchanged: false,
+            repaired_mirror_only: false,
         };
 
         self.emit_event(CoreEvent::ArtifactChanged {
@@ -2766,3 +2658,6 @@ impl Engine {
         )
     }
 }
+
+#[cfg(test)]
+mod mirror_publication_tests;
