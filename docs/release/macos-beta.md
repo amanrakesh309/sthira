@@ -89,6 +89,16 @@ D-U-N-S number, domain email and public website. Membership is USD 99 per year, 
 pricing shown at checkout. The account holder completes identity verification, legal agreements
 and payment.
 
+For enrollment in India, Apple requires the
+[Apple Developer app](https://developer.apple.com/help/account/membership/program-enrollment/).
+Install the [official app](https://apps.apple.com/in/app/apple-developer/id640199958), open
+Account → Enroll Now, and complete the process on the same supported Mac, iPhone or iPad.
+Use your Apple Account with two-factor authentication and current legal/contact details; the
+device must also be signed into iCloud. Follow Apple's government-photo-ID verification and
+regional checkout prompts. App enrollment purchases an annual auto-renewing membership. The
+owner completes the identity submission, agreements and payment; keep identity documents and
+credentials out of chat. See [Apple's app enrollment instructions](https://developer.apple.com/help/account/membership/enrolling-in-the-app/).
+
 Keep these identifiers distinct:
 
 - **Apple Account:** the login used for enrollment and account access.
