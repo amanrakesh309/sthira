@@ -68,15 +68,14 @@ with tempfile.TemporaryDirectory(prefix='sthira-macos-package-') as directory:
         require(subprocess.check_output(['lipo','-archs',str(executable)],text=True).strip()==platform.machine(),'Copied app architecture mismatch.')
         passed('read-only DMG mount, copied app and signature integrity')
         env = os.environ.copy()
-        # The CI runner is disposable; all application writes use a separate QA vault/home.
-        home = qa/'home'
-        home.mkdir()
-        env.update(HOME=str(home),CFFIXED_USER_HOME=str(home),STHIRA_VAULT_DIR=str(qa/'must-not-create'))
+        # Use the supported vault override; never change HOME or the owner's vault.
+        env.pop('STHIRA_SEED_DEMO',None)
+        env.update(STHIRA_VAULT_DIR=str(qa/'must-not-create'))
         for mode in ['--sthira-agent-mcp','--sthira-agent-mcp-check','--sthira-shared-mcp']:
             result = subprocess.run([str(executable),mode],env=env,capture_output=True,text=True,timeout=15)
             require(result.returncode==1 and 'deferred from the personal public beta' in result.stderr and not (qa/'must-not-create').exists(),'Packaged MCP entry did not fail before opening a vault: '+mode)
         passed('all packaged MCP entry modes denied before vault access')
-        env.update(STHIRA_VAULT_DIR=str(qa/'vault'),STHIRA_SEED_DEMO='1')
+        env.update(STHIRA_VAULT_DIR=str(qa/'vault'))
         database = qa/'vault/sthira.db'
         with (qa/'startup.log').open('w') as output:
             process = subprocess.Popen([str(executable)],env=env,stdout=output,stderr=subprocess.STDOUT)

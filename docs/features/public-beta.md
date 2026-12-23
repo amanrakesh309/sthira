@@ -21,7 +21,9 @@ media uploads; team accounts, shared workspaces and co-editing; native agents an
 connections; Research/Plan and web search; workflow packs; background trackers/digests; document
 chat, title suggestions, Refine/Derive; AI import guidance; app-managed local Resume packs and model
 Resume; graph/canvas editing; custom object collection/template management and synthesis-template
-controls are deferred. Windows comes later. macOS needs signing, notarization and native acceptance.
+controls are deferred. Windows comes later. The initial macOS beta uses ad-hoc signing without
+Apple notarization; architecture-specific native acceptance remains required. Developer ID signing
+and notarization will follow in a later release.
 
 ## Privacy and context
 

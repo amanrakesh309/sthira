@@ -23,6 +23,9 @@ export function parseReferenceQuery(query:string):EntityRef|null {
 // Browser preview only. Desktop references are persisted in the vault's SQLite DB.
 const previewLinks = new Map<string, WorkspaceConnection>();
 
+// Native EntityRef rejects display metadata returned by connection search.
+const entityRef = ({ kind, id }: EntityRef): EntityRef => ({ kind, id });
+
 export async function searchConnectionTargets(query: string): Promise<WorkspaceEntity[]> {
   if (isTauri) return invoke('cmd_search_connection_targets', { query });
   const reference=parseReferenceQuery(query);
@@ -34,14 +37,14 @@ export async function searchConnectionTargets(query: string): Promise<WorkspaceE
 }
 
 export async function getWorkspaceEntity(entity: EntityRef): Promise<WorkspaceEntityDetail> {
-  if (isTauri) return invoke('cmd_get_workspace_entity', { entity });
+  if (isTauri) return invoke('cmd_get_workspace_entity', { entity: entityRef(entity) });
   const item = getBrowserConnectionItems().find((item) => sameEntity(item.entity, entity));
   if (!item) throw new Error('This item is no longer available.');
   return item;
 }
 
 export async function getWorkspaceConnections(entity: EntityRef): Promise<WorkspaceConnection[]> {
-  if (isTauri) return invoke('cmd_get_workspace_connections', { entity });
+  if (isTauri) return invoke('cmd_get_workspace_connections', { entity: entityRef(entity) });
   const entities = getBrowserConnectionItems().map((item) => item.entity);
   return [...previewLinks.values()].filter((link) => sameEntity(link.source, entity) || sameEntity(link.target, entity))
     .flatMap((link) => {
@@ -52,7 +55,7 @@ export async function getWorkspaceConnections(entity: EntityRef): Promise<Worksp
 }
 
 export async function createWorkspaceConnection(source: EntityRef, target: EntityRef): Promise<string> {
-  if (isTauri) return invoke('cmd_create_workspace_connection', { source, target });
+  if (isTauri) return invoke('cmd_create_workspace_connection', { source: entityRef(source), target: entityRef(target) });
   if (sameEntity(source, target)) throw new Error('An item cannot link to itself.');
   const existing = [...previewLinks.values()].find((link) => sameEntity(link.source, source) && sameEntity(link.target, target));
   if (existing) return existing.id;

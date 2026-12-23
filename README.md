@@ -164,12 +164,15 @@ cargo tauri build --no-bundle --ci
 With the default Cargo target directory, the executables are `target/debug/sthira-desktop` and `target/release/sthira-desktop` relative to the repository root (`.exe` on Windows).
 
 The candidate scripts select the gated **personal public beta**: personal pages/projects, import,
-backup/restore, model setup and guided outcomes. Teams, agents/MCP, web research and other deferred
+backup/restore. AI generation, teams, agents/MCP, web research and other deferred
 pilots remain available in development builds. See [included/deferred scope](docs/features/public-beta.md).
-For macOS app/DMG candidates, run `bash tools/build-macos-beta.sh` on a Mac; see
+The [Apple-silicon Mac beta](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.1-beta.1-macos)
+is ad-hoc signed and unnotarized; macOS may block installation. For a local app/DMG candidate,
+run `bash tools/build-macos-beta.sh --unsigned` on a Mac; see
 [macOS candidate and acceptance instructions](docs/release/macos-beta.md). Native Mac builds,
 Keychain persistence and package/process checks pass in CI on Apple silicon and Intel. Interactive
-Mac acceptance and signing/notarization remain open; Windows implementation is deferred.
+Mac acceptance remains required for each advertised architecture. The owner approved an initially
+unnotarized GitHub beta; Apple Developer ID signing and notarization follow later. Windows is deferred.
 
 The default Tauri configuration disables installer bundling. These commands build executables, not packaged installers. For an opt-in Linux Debian installer candidate and checksums, run `bash tools/build-linux-beta.sh` from the repository root; see [Linux beta builds](docs/release/linux-beta.md) for scope and remaining release gates. Plain `cargo build`/`cargo test` is useful for Rust development but does not establish that a standalone binary includes Tauri's `custom-protocol` frontend assets; use the Tauri build command for that purpose.
 
