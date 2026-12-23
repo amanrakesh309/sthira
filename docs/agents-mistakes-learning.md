@@ -557,3 +557,29 @@ does not repair an already published installer or retroactively certify its acce
 
 Keep concurrency fixtures small enough to isolate publication ordering. A large text fixture also
 exercises the quadratic materiality diff; measure large-document release performance separately.
+
+## 45. Await prerequisite completion before mutating a package or vault
+
+A tool returning a session ID means work is still running. Starting apt before SCP finished made
+apt reject an incomplete archive. Await the transfer's final exit status, verify its checksum and
+inspect package identity before installation. Preserve the rejected attempt and verify which version
+remained installed; successful command submission is not successful completion.
+
+A SQLite connection context manager commits or rolls back but does not close the connection.
+Hashing files before actual close captured journals that were later checkpointed by the QA helper,
+creating a false purge-preservation failure. Close every connection explicitly, let helper processes
+exit, then snapshot all retained files including any journals. Read-only connections may leave
+journals too. Repeat against that stable baseline without excluding changed files to force a pass.
+
+## 46. Test a real public-version upgrade and retain the old release
+
+A source fix does not update an existing download. Advance the actual package version and test
+installing the unchanged prior public package, saving content, upgrading, reopening and recovering.
+Do not relabel a public predecessor or replace its release bytes silently. Keep original build-stage
+receipts unchanged and record later native acceptance separately. Reuse unchanged dependency notices
+only after comparing current lockfile identities; licence-source assets are not native QA evidence.
+
+A backup's typed cells must be decoded before comparison to raw SQLite rows. Preserve helper
+assertion failures and corrected comparisons; do not report them as product restore failures.
+An unchanged CI rerun that passes does not diagnose the initial intermittent failure. Keep both
+attempts and the unresolved observation rather than weakening assertions or hiding it with retries.
