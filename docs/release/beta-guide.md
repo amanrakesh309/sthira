@@ -15,8 +15,10 @@ separate native acceptance receipt. Read that receipt for the executed scope and
 
 Official release tags identify accepted commits on `master`. Later documentation commits do not
 replace the installer or retarget its tag. Integration branches and CI artifacts remain development
-inputs. Download only the published prerelease's complete Linux ZIP and retain its notices. macOS
-still needs Developer ID signing, notarization and native acceptance; Windows is deferred.
+inputs. Download only a published prerelease's assets and retain their notices. The owner approved
+an initially ad-hoc-signed macOS beta through GitHub, with the future website linking to the same
+assets. Apple Developer ID signing and notarization follow later; native acceptance and an explicit
+unnotarized-beta notice remain required. Windows is deferred.
 
 Sthira uses the [MIT licence](../../LICENSE), including its warranty disclaimer. Dependencies retain
 their own terms. The ZIP includes a conservative Rust/npm notice inventory and corresponding sources

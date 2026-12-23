@@ -24,8 +24,11 @@ Merging to `master` does not enable deferred capabilities or certify public-rele
 
 The owner selected public GitHub prereleases/downloads, the MIT licence for Sthira, and
 amanrakesh309@gmail.com for feedback. Keep unfinished or insufficiently tested experiments
-out of the public profile. The current public prerelease targets Linux only; macOS stays
-pending signing and acceptance. Publication authorization does not certify package acceptance.
+out of the public profile. The owner also approved an initially unnotarized macOS beta through
+GitHub downloads, with the future Sthira website linking to those same release assets. Use ad-hoc
+signing, clearly disclose that Apple has not verified the developer or notarized the app, and retain
+the bundle identifier `app.sthira.desktop`. Developer ID signing and notarization follow later;
+their absence alone no longer blocks this explicitly labeled beta. Publication authorization does not certify package acceptance.
 The first public GitHub prerelease is for gathering independent tester feedback after publication;
 technical and data-safety acceptance remain required before publishing. Do not describe tester
 feedback or broad launch validation as complete.
@@ -37,7 +40,9 @@ macOS reuses the personal core and interface, with native dialogs and Keychain s
 an existing legacy vault at its exact path because secure credentials are path-bound; a fresh Mac
 uses its Application Support directory. Never silently move a vault or fall back to the working
 directory. Each advertised architecture needs actual native build, installation, upgrade,
-credential failure and GUI acceptance, plus signing/notarization before public distribution.
+credential failure and GUI acceptance. Keep Apple signing/notarization unverified for the initial
+ad-hoc beta; never present it as an identified-developer or notarized release or disable Gatekeeper
+to manufacture an acceptance result.
 Source implementation and Linux tests alone do not establish macOS support.
 
 ## Existing workflow change approval

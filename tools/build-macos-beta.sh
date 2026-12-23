@@ -6,11 +6,16 @@ beta_profile=release
 beta_npm_args=()
 beta_cargo_args=(--locked)
 beta_tauri_args=()
+beta_unsigned=0
 for beta_arg in "$@"; do
   case "$beta_arg" in
     --offline) beta_npm_args+=(--offline); beta_cargo_args+=(--offline) ;;
     --debug) beta_profile=debug; beta_tauri_args+=(--debug) ;;
-    --help) echo 'Usage: bash tools/build-macos-beta.sh [--offline] [--debug]'; exit 0 ;;
+    --unsigned) beta_unsigned=1 ;;
+    --help)
+      echo 'Usage: bash tools/build-macos-beta.sh [--offline] [--debug] [--unsigned]'
+      echo '--unsigned uses ad-hoc signing and disables Apple notarization for this build.'
+      exit 0 ;;
     *) echo "Unknown option: $beta_arg" >&2; exit 2 ;;
   esac
 done
@@ -35,6 +40,10 @@ export VITE_STHIRA_PUBLIC_BETA=1
 export MACOSX_DEPLOYMENT_TARGET=15.0
 # Ad-hoc signing permits local review; this does not establish publisher identity or notarization.
 export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
+if [[ "$beta_unsigned" == 1 ]]; then
+  export APPLE_SIGNING_IDENTITY=-
+  unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH
+fi
 cd "$beta_root"
 beta_started="$(date +%s)"
 # Apple's /bin/bash is 3.2: an empty array is unset under `set -u` there.
@@ -56,6 +65,8 @@ executable = app/'Contents/MacOS'/info['CFBundleExecutable']
 arch = platform.machine()
 assert subprocess.check_output(['lipo','-archs',str(executable)],text=True).strip()==arch
 subprocess.run(['codesign','--verify','--deep','--strict',str(app)],check=True)
+signature = subprocess.run(['codesign','--display','--verbose=4',str(app)],check=True,capture_output=True,text=True).stderr
+signing = 'ad-hoc' if 'Signature=adhoc' in signature else 'certificate'
 dmgs = [p for p in (target/profile/'bundle/dmg').glob('*.dmg') if p.stat().st_mtime>=started]
 if len(dmgs)!=1:raise SystemExit('Expected exactly one freshly built DMG candidate.')
 destination = target/'beta/macos'/version/arch/profile
@@ -66,7 +77,7 @@ archive = destination/'Sthira.app.zip'
 subprocess.run(['ditto','-c','-k','--sequesterRsrc','--keepParent',str(app),str(archive)],check=True)
 hashes = {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in [package,archive]}
 (destination/'SHA256SUMS').write_text(''.join(f'{digest}  {name}\n' for name,digest in hashes.items()))
-(destination/'candidate.json').write_text(json.dumps({'version':version,'profile':profile,'platform':'macos-'+arch,'minimum_macos':'15.0','revision':subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip(),'dirty':bool(subprocess.check_output(['git','status','--porcelain'],cwd=root)),'release_profile':'personal-public-beta','files':hashes,'native_acceptance':'NOT RUN','notarization':'NOT VERIFIED','public_release_approved':False},indent=2)+'\n')
+(destination/'candidate.json').write_text(json.dumps({'version':version,'profile':profile,'platform':'macos-'+arch,'minimum_macos':'15.0','revision':subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip(),'dirty':bool(subprocess.check_output(['git','status','--porcelain'],cwd=root)),'release_profile':'personal-public-beta','signing':signing,'files':hashes,'native_acceptance':'NOT RUN','notarization':'NOT VERIFIED','public_release_approved':False},indent=2)+'\n')
 print(f'Local Mac candidate: {package}')
-print('Mac GUI/Keychain acceptance and signing/notarization remain release gates.')
+print(f'Signing: {signing}; Apple notarization is not verified. Native acceptance remains separate.')
 PY

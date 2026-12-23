@@ -1,6 +1,8 @@
 # macOS personal beta candidates
 
-This is a candidate implementation, not a verified public Mac release. The provisional minimum is
+The owner approved an initial ad-hoc-signed, unnotarized Mac beta on GitHub, followed by a download
+link from the future Sthira website. Developer ID signing and notarization will follow later.
+This decision does not certify a package or its native acceptance. The provisional minimum is
 macOS 15. Build Apple silicon and Intel separately on native Macs. Windows is deferred. The
 [personal beta gates](../features/public-beta.md) apply to both platform scripts.
 
@@ -14,7 +16,7 @@ Install Xcode command-line tools, Rust/Cargo, Node/npm, CMake, libclang (provide
 
 ```sh
 bash tools/build-macos-beta.sh --help
-bash tools/build-macos-beta.sh
+bash tools/build-macos-beta.sh --unsigned
 ```
 
 CI uses the pinned official `@tauri-apps/cli@2.12.3` executable instead of compiling the CLI itself.
@@ -26,7 +28,10 @@ rejects Linux and cross-target overrides, selects both beta flags, builds `.app`
 the bundle identity/minimum OS, native architecture and code-signature integrity, and writes a zipped
 app, DMG, checksums and candidate manifest under `target/beta/macos/`. Generated output stays ignored.
 
-Signing defaults to ad-hoc for local review. `APPLE_SIGNING_IDENTITY` may supply a configured identity.
+`--unsigned` selects ad-hoc signing and removes inherited Apple notarization credentials for this
+build. No paid Apple Developer membership is needed. Without that option,
+`APPLE_SIGNING_IDENTITY` may supply a configured identity for a later signed release; the default
+remains ad-hoc.
 Signature integrity is not Developer ID identity verification or notarization. The manifest always
 marks public approval false and native acceptance/notarization unverified. Never publish that
 candidate as a notarized release or instruct users to disable Gatekeeper.
@@ -49,14 +54,25 @@ clean commit and reports checksum/revision failures before mounting or launching
 ## GitHub release decision
 
 A GitHub draft can hold release notes while validation is in progress. A source archive from a tag
-is not a Mac installer. Before attaching public Mac downloads, complete the platform acceptance
-below, Developer ID signing/notarization, and the applicable launch gates. A pre-release label
+is not a Mac installer. Before attaching public Mac downloads, complete the applicable platform
+acceptance below and disclose every unexecuted layer. The owner has deferred Developer ID signing
+and notarization for this initial beta. A pre-release label
 communicates beta status but does not establish data safety or Gatekeeper compatibility.
 
 For an accepted beta, target the exact tested commit/tag, mark **This is a pre-release**, leave
 **Set as latest release** off, attach the architecture-specific DMG/app ZIP and checksums, and state
 minimum macOS, included/deferred scope, recovery instructions and remaining limitations. Keep a
-draft while any mandatory check is unresolved. Candidate CI does not create tags or publish releases.
+draft while any mandatory technical/data-safety check is unresolved. Candidate CI does not create tags or publish releases.
+
+Label the release and download **Beta — ad-hoc signed; not Apple Developer ID signed or notarized**.
+macOS may block first launch, and managed Macs may prohibit the installation. Link to
+[Apple's explanation of app security](https://support.apple.com/en-us/102445); never ask users to
+disable Gatekeeper or remove quarantine. SHA-256 checksums detect changed bytes and do not verify
+publisher identity. Advertise only architectures actually accepted for this source.
+
+Keep a versioned GitHub release-asset URL for each download so the future website can link to the
+same bytes. Use a new release/tag for each update rather than silently replacing a published file.
+The initial Mac notes are in [macos-beta-notes.md](macos-beta-notes.md).
 
 See [GitHub release management](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository).
 
@@ -186,8 +202,8 @@ Run each advertised architecture against the exact candidate, in a fresh test ac
    credential references. Remove the app while retaining user data. Test light/dark, constrained
    windows, scaling and VoiceOver without losing drafts or clipping primary actions.
 7. Verify deferred navigation/background work stays absent and direct deferred invokes/MCP modes are
-   denied. Complete Developer ID signing, notarization/stapling, authenticated downloads, recovery and
-   update instructions before public distribution.
+   denied. Include HTTPS download links, checksums, recovery/update instructions and the explicit
+   unnotarized-beta notice. Developer ID signing and notarization/stapling remain a later release task.
 
 Native macOS 15 CI on Apple silicon and Intel has passed path/IPC/close-handshake tests,
 synthetic cross-process Keychain persistence, personal recovery/credential/outcome integration tests,

@@ -21,9 +21,10 @@ Concrete remaining defects and acceptance limits stay in [known limitations](kno
 - The owner targets a public GitHub prerelease by 06:00 IST on 16 December 2026, leaving
   unfinished or insufficiently tested experiments gated off. Sthira uses the MIT licence; feedback
   goes to amanrakesh309@gmail.com. This target does not waive platform/package acceptance.
-  No Developer ID credentials are available, so public Mac downloads remain blocked by signing
-  and notarization. The owner chose Linux-only release readiness for this prerelease, with macOS
-  pending. Price, production team hosting and broader platform availability remain separate.
+  The initial prerelease was Linux-only. The owner now also approved an ad-hoc-signed,
+  unnotarized Mac beta through GitHub; a future Sthira website will link to the same release assets.
+  Apple signing and notarization follow later. Native package/data-safety acceptance and clear
+  installation limitations remain required. Price, production team hosting and broader platform availability remain separate.
 
 The [first Linux tester prerelease](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.0-beta.1-linux) is now public from accepted commit `cc73623`.
 The download's receipts distinguish build checks, native execution and unverified scope. macOS and
@@ -67,7 +68,8 @@ logic, synthetic cross-process Keychain persistence, recovery/credential/outcome
 release app/DMG creation and copied-package integrity/process startup. These are ad-hoc signed
 candidates and synthetic model tests. Actual install/upgrade, interactive WebView acceptance,
 real-provider outcome quality, locked-Keychain recovery,
-file-panel behavior, editor shortcuts/quit, signing and notarization remain open. See
+file-panel behavior and editor shortcuts/quit remain acceptance work. Developer ID signing and
+notarization are deferred for the owner-approved unnotarized beta, with the limitation disclosed. See
 [Mac acceptance](release/macos-beta.md). Windows remains deferred.
 
 The unpublished draft on the [GitHub releases page](https://github.com/amanrakesh309/sthira/releases)
@@ -116,7 +118,7 @@ to Product Hunt as part of starting implementation.
 See [Linux beta builds](release/linux-beta.md) and [macOS candidates](release/macos-beta.md). Development keeps installer bundling disabled;
 the Linux and macOS overlays opt in to their own candidate formats and the personal beta profile.
 Mac CI passes scoped native builds, Keychain persistence and package/process checks; interactive
-acceptance and notarization remain separate requirements. Generated
+acceptance remains separate; Apple signing/notarization follow the initial unnotarized beta. Generated
 packages, hashes, logs, screenshots and QA databases belong under ignored build/tmp directories.
 
 The production CSP intentionally allows user-authored HTTP/HTTPS image references because these are
