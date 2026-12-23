@@ -142,8 +142,9 @@ The temporary audit reports and screenshots were removed at the owner's request.
   Native public-beta recovery panels pass cancellation, Unicode-path backup/restore and opening
   the restored vault with document/hash/revision parity on this Apple-silicon host. This does not
   establish clean-install/upgrade, locked-Keychain, VoiceOver or minimum-OS acceptance. Native
-  Keychain opt-in tests require an isolated Mac test account; the owner's login Keychain is not
-  locked or altered for failure experiments.
+  Whole-Keychain lock/denial experiments require an isolated Mac test account. The owner's login
+  Keychain is never locked or globally reconfigured for QA; only unique synthetic QA items are
+  created and removed for the scoped persistence/missing-item checks.
   Windows implementation is deferred by the owner.
 - **Actual-provider guided outcomes:** the opt-in `live_project_outcomes_test` uses a fresh synthetic
   vault and an explicitly selected installed local model or saved Settings connection, with real

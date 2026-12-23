@@ -26,8 +26,10 @@ assets. Apple Developer ID signing and notarization follow later; native accepta
 unnotarized-beta notice remain required. Windows is deferred.
 
 Sthira uses the [MIT licence](../../LICENSE), including its warranty disclaimer. Dependencies retain
-their own terms. The ZIP includes a conservative Rust/npm notice inventory and corresponding sources
-for the five MPL-licensed crates; system packages retain their distribution licences. This beta
+their own terms. The Linux download ZIP includes a conservative Rust/npm notice inventory and
+corresponding sources for the five MPL-licensed crates. The Mac release provides those notices and
+checksum-verified sources in its separate notices archive; retain it with the installer. System
+packages retain their distribution licences. This beta
 promises no hosted account/sync service, paid entitlement or automatic update service.
 
 The update fixes concurrent Save/Undo Markdown-mirror publication. Its exact installer has bounded
