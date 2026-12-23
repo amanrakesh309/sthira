@@ -8,15 +8,29 @@ and preferences remain preserved behind the release gates.
 
 ## Availability and terms
 
-The current limited Linux tester update, 0.1.1, is [available on GitHub](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.1-beta.1-linux). It targets
+The current Linux reference update, 0.1.1 beta.2, is [available on GitHub](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.1-beta.2-linux). It targets
 Ubuntu 24.04-family x86_64 with glibc 2.39+, GTK 3 and WebKitGTK 4.1. Its installer comes from
-accepted source `3d9708c` on `master`; the release includes the original build-stage receipts and a
+accepted source `8e49879` on `master`; the release includes the original build-stage receipts and a
 separate native acceptance receipt. Read that receipt for the executed scope and exclusions.
+
+This refresh fixes reference creation/preview in the older Linux beta and uses the same application
+source as the published Mac beta. Both keep the same personal feature gates. The app/Debian version
+remains 0.1.1: close Sthira and back up first, then use `apt install --reinstall` with the new local
+Debian package when replacing an existing 0.1.1 installation. See the
+[Linux installation command](linux-beta.md#install-upgrade-and-remove). Earlier release/tag/assets
+stay unchanged.
 
 The initial [Mac tester prerelease](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.1-beta.1-macos)
 targets Apple silicon, with a macOS 15 build minimum. Its native GUI checks were run on macOS 27.2.1.
 It is ad-hoc signed and unnotarized; macOS may block first launch, and managed Macs may prohibit it.
 Apple signing follows later. See the [Mac guide](macos-beta.md) and the release's own native receipt.
+
+Both packages have bounded native checks for saving/reopening, references/backlinks, saved-body
+search and personal recovery. Backups are tested in both directions: Linux format 1 to Mac and
+Mac format 2 to Linux, including Unicode, authorship, history, project membership, references,
+Markdown and managed PNG/WAV files. Linux GUI execution uses an isolated Ubuntu VM with software
+rendering; this does not certify physical GPU/audio hardware or every desktop. Mac architecture,
+Gatekeeper and accessibility limits remain explicit.
 
 Official release tags identify accepted commits on `master`. Later documentation commits do not
 replace the installer or retarget its tag. Integration branches and CI artifacts remain development
@@ -32,8 +46,9 @@ checksum-verified sources in its separate notices archive; retain it with the in
 packages retain their distribution licences. This beta
 promises no hosted account/sync service, paid entitlement or automatic update service.
 
-The update fixes concurrent Save/Undo Markdown-mirror publication. Its exact installer has bounded
-software-emulated Ubuntu native acceptance: a genuine upgrade from the original public 0.1.0 package,
+The earlier [0.1.1 beta.1 update](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.1-beta.1-linux)
+fixed concurrent Save/Undo Markdown-mirror publication. That installer's bounded historical
+software-emulated Ubuntu native acceptance includes a genuine upgrade from the original public 0.1.0 package,
 offline capture/edit/save/reopen, search, reviewed single-file Markdown import, backup/restore into a
 fresh folder, clean startup and purge/reinstall retaining all recorded QA vault files. Dependencies
 were already installed in this overlay; this is not a second clean OS provisioning test.
@@ -68,7 +83,7 @@ are separate from saved-vault backups. See [storage and recovery](../../README.m
    hashes to detect damaged or changed bytes; hashes alone do not establish publisher identity.
    Follow the platform's signing/authenticated-distribution guidance. Never disable Gatekeeper
    or strip quarantine to treat a Mac candidate as verified.
-4. Install using the platform guide: [Linux](linux-beta.md) or, after public acceptance,
+4. Install using the platform guide: [Linux](linux-beta.md) or
    [macOS](macos-beta.md). Retain your backup and confirm saved content after restart.
 5. If an upgrade fails, stop using that vault and preserve both it and the backup. Report the
    failure. Restore the backup into a new empty folder with a compatible Sthira version;

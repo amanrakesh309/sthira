@@ -81,6 +81,19 @@ its declared runtime dependencies are resolved:
 sudo apt install /absolute/path/to/sthira_0.1.1_amd64.deb
 ```
 
+The current [0.1.1 beta.2 reference update](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.1-beta.2-linux)
+retains Debian/app version 0.1.1. When replacing an existing 0.1.1 installation, close Sthira,
+keep a personal backup and use:
+
+```sh
+sudo apt install --reinstall /absolute/path/to/sthira_0.1.1_amd64.deb
+```
+
+Its accepted source is `8e49879`; the application subtree matches the published Mac beta's
+`816229f` source. It fixes reference creation and preview payloads that the older Linux beta
+sent incorrectly to native IPC. The release has its own checksums and scoped native receipt;
+earlier tags/assets and their historical receipts remain unchanged.
+
 Launch **sthira** from the desktop application launcher. Personal use needs no account or model.
 Installing a newer candidate uses the same apt command and preserves the default personal vault at
 `~/.sthira/vault`. Manual installation is not an authenticated automatic update system.
@@ -111,7 +124,21 @@ checksum alone does not establish that origin.
 Keep package files, QA vaults, logs, screenshots and acceptance records in ignored `target/` or
 `tmp/verification/` output. Do not commit generated installers or private configuration.
 
-## Verified scope and remaining acceptance
+## Current reference-update acceptance
+
+The exact beta.2 package has fresh Ubuntu 24.04 x86_64 native GUI checks for references and
+backlinks, saved-body search, editing/normal Quit/relaunch, reviewed UTF-8 Markdown import with
+external authorship, local media and personal recovery. Same-version package replacement preserves
+the recorded vault files. Backups restore in both directions between this package and the public
+Apple-silicon Mac beta; protected database rows and Markdown/media bytes are compared separately.
+
+Linux execution uses software emulation, Xvfb, software rendering and a synthetic PulseAudio null
+sink. New external IPv4/IPv6 traffic is blocked while established QA SSH/VNC and loopback remain
+available. This does not repeat clean dependency provisioning, physical GPU/audio hardware,
+scaling, assistive technology, every codec, or other desktop/distribution acceptance. Earlier
+upgrade/purge/Orca checks below are historical and are not relabelled as this package's execution.
+
+## Earlier 0.1.1 beta.1 scope and remaining acceptance
 
 The [0.1.1 Linux tester update](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.1-beta.1-linux) uses clean source `3d9708c`.
 Its original build-stage receipts remain unchanged; a separate native receipt records the executed

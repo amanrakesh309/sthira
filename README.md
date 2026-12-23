@@ -6,10 +6,10 @@ Sthira brings Markdown-backed documents, projects, structured objects, reference
 
 > Help me remember where I was, without making me revisit everything I did.
 
-Built with **Rust, Tauri 2, React 19, TypeScript, TipTap, and SQLite**. The application manifests currently identify version **0.1.0**. This is an evolving alpha; see [current limitations](#current-limitations) and the [roadmap](#roadmap).
+Built with **Rust, Tauri 2, React 19, TypeScript, TipTap, and SQLite**. The application manifests currently identify version **0.1.1**. This is an evolving alpha; see [current limitations](#current-limitations) and the [roadmap](#roadmap).
 
 The [public beta launch plan](docs/launch-readiness.md) prioritizes safe desktop distribution,
-credential storage and personal recovery. The first Linux tester scope defers all AI generation,
+credential storage and personal recovery. The Linux and Mac tester scope defers all AI generation,
 including case-study/self-review experiments, while preserving saved data and preferences.
 It distinguishes implementation from native/provider acceptance and public release readiness.
 Candidate installers use the [personal beta profile](docs/features/public-beta.md); the broader
@@ -166,13 +166,17 @@ With the default Cargo target directory, the executables are `target/debug/sthir
 The candidate scripts select the gated **personal public beta**: personal pages/projects, import,
 backup/restore. AI generation, teams, agents/MCP, web research and other deferred
 pilots remain available in development builds. See [included/deferred scope](docs/features/public-beta.md).
-The [Apple-silicon Mac beta](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.1-beta.1-macos)
+The [Linux reference update](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.1-beta.2-linux)
+and [Apple-silicon Mac beta](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.1-beta.1-macos)
+use matching application source and the same included feature scope. Linux targets Ubuntu 24.04-family
+x86_64; an existing 0.1.1 Linux installation needs `apt install --reinstall` for this refresh.
+See the [beta guide](docs/release/beta-guide.md) for installation and recovery. The Mac download
 is ad-hoc signed and unnotarized; macOS may block installation. For a local app/DMG candidate,
 run `bash tools/build-macos-beta.sh --unsigned` on a Mac; see
 [macOS candidate and acceptance instructions](docs/release/macos-beta.md). Native Mac builds,
-Keychain persistence and package/process checks pass in CI on Apple silicon and Intel. Interactive
-Mac acceptance remains required for each advertised architecture. The owner approved an initially
-unnotarized GitHub beta; Apple Developer ID signing and notarization follow later. Windows is deferred.
+Keychain persistence and package/process checks pass in CI on Apple silicon and Intel. Published
+native GUI acceptance is limited to Apple silicon; Intel and minimum-macOS GUI acceptance remain
+open. The owner approved an initially unnotarized GitHub beta; Apple Developer ID signing and notarization follow later. Windows is deferred.
 
 The default Tauri configuration disables installer bundling. These commands build executables, not packaged installers. For an opt-in Linux Debian installer candidate and checksums, run `bash tools/build-linux-beta.sh` from the repository root; see [Linux beta builds](docs/release/linux-beta.md) for scope and remaining release gates. Plain `cargo build`/`cargo test` is useful for Rust development but does not establish that a standalone binary includes Tauri's `custom-protocol` frontend assets; use the Tauri build command for that purpose.
 

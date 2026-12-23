@@ -8,7 +8,11 @@ The experience is calm, capable, trustworthy, exploratory, steady, and user-owne
 
 ## Public beta and platform scope
 
-The owner approved a gated personal public beta, with macOS support next and Windows later.
+The owner approved a gated personal public beta on Linux and macOS, with Windows later.
+Both public downloads must offer the same included personal workflows and deferred-feature
+boundary. Check the current packaged workflows on both platforms before advertising their
+downloads on the Sthira website. Document native dialog, credential-store, architecture and
+installation differences separately; source parity alone does not certify native execution.
 Workspace answers, managed English speech, expanded template examples, and stronger outbound/inbound agent connections are development-first; review their public-beta scope separately after validation.
 
 Candidate builds include personal capture/editing, projects, references/search, reviewed local
