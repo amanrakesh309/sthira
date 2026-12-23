@@ -27,7 +27,7 @@ class MacBuilderTest(unittest.TestCase):
             cli.write_text('''#!/bin/sh
 printf '%s\n' "$@"
 printf 'signer=%s\nbeta=%s\n' "$APPLE_SIGNING_IDENTITY" "$VITE_STHIRA_PUBLIC_BETA"
-for name in APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH; do
+for name in APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD; do
   if printenv "$name" >/dev/null; then echo "unexpected-credential=$name"; fi
 done
 exit 42
@@ -36,7 +36,7 @@ exit 42
             env = dict(os.environ, PATH=str(binaries) + os.pathsep + os.environ["PATH"],
                        STHIRA_TAURI_CLI=str(cli), CARGO_BUILD_TARGET=target,
                        APPLE_SIGNING_IDENTITY="Developer ID Application: Synthetic Test")
-            for name in ("APPLE_ID", "APPLE_PASSWORD", "APPLE_TEAM_ID", "APPLE_API_KEY", "APPLE_API_ISSUER", "APPLE_API_KEY_PATH"):
+            for name in ("APPLE_ID", "APPLE_PASSWORD", "APPLE_TEAM_ID", "APPLE_API_KEY", "APPLE_API_ISSUER", "APPLE_API_KEY_PATH", "APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD"):
                 env[name] = "synthetic-test-value"
             return subprocess.run(["/bin/bash", str(Path(__file__).parents[1] / "build-macos-beta.sh"), *options],
                                   env=env, capture_output=True, text=True)
