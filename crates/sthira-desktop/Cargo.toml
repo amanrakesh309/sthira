@@ -1,6 +1,6 @@
 [package]
 name = "sthira-desktop"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Sthira Desktop Tauri v2 application"
 
