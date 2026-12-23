@@ -8,9 +8,9 @@ and preferences remain preserved behind the release gates.
 
 ## Availability and terms
 
-The first limited Linux tester prerelease is [available on GitHub](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.0-beta.1-linux). It targets
+The current limited Linux tester update, 0.1.1, is [available on GitHub](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.1-beta.1-linux). It targets
 Ubuntu 24.04-family x86_64 with glibc 2.39+, GTK 3 and WebKitGTK 4.1. Its installer comes from
-accepted `master` commit `cc73623`; the release includes the original build-stage receipts and a
+accepted source `3d9708c` on `master`; the release includes the original build-stage receipts and a
 separate native acceptance receipt. Read that receipt for the executed scope and exclusions.
 
 Official release tags identify accepted commits on `master`. Later documentation commits do not
@@ -23,10 +23,18 @@ their own terms. The ZIP includes a conservative Rust/npm notice inventory and c
 for the five MPL-licensed crates; system packages retain their distribution licences. This beta
 promises no hosted account/sync service, paid entitlement or automatic update service.
 
-The tester release has bounded software-emulated Ubuntu native acceptance. Physical GPU/compositor,
-other distributions/desktops, native 125% scaling, constrained-window and assistive-technology
-acceptance remain open. Independent feedback follows publication under the owner's approval.
-The 06:00 IST launch target was missed; publication occurred at 20:55 IST on 16 December 2026.
+The update fixes concurrent Save/Undo Markdown-mirror publication. Its exact installer has bounded
+software-emulated Ubuntu native acceptance: a genuine upgrade from the original public 0.1.0 package,
+offline capture/edit/save/reopen, search, reviewed single-file Markdown import, backup/restore into a
+fresh folder, clean startup and purge/reinstall retaining all recorded QA vault files. Dependencies
+were already installed in this overlay; this is not a second clean OS provisioning test.
+
+Physical GPU/compositor, other distributions/desktops and broader accessibility acceptance remain
+open. An earlier candidate had bounded native 125% scaling, constrained-window and Orca checks; those
+are historical execution. These layout checks were not rerun on 0.1.1, and its QA audio setup failed
+before Orca interaction. Independent feedback follows publication under the owner's approval.
+The original 0.1.0 release/tag/assets remain unchanged and predate the mirror fix. The first launch
+missed its 06:00 IST target and was published at 20:55 IST on 16 December 2026.
 
 ## Data flows
 

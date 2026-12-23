@@ -78,7 +78,7 @@ Settings before replacing the installed candidate. Install the reviewed local pa
 its declared runtime dependencies are resolved:
 
 ```sh
-sudo apt install /absolute/path/to/sthira_0.1.0_amd64.deb
+sudo apt install /absolute/path/to/sthira_0.1.1_amd64.deb
 ```
 
 Launch **sthira** from the desktop application launcher. Personal use needs no account or model.
@@ -113,35 +113,44 @@ Keep package files, QA vaults, logs, screenshots and acceptance records in ignor
 
 ## Verified scope and remaining acceptance
 
-Release-package checks pass in a fresh booted Ubuntu 24.04 x86_64 VM using software emulation and
-a guest virtual display: apt resolves the declared runtime dependencies, the desktop entry launches
-embedded assets and native IPC without a development toolchain, offline capture survives process
-restart, and package purge removes the executable/launcher/icon while retaining every recorded
-personal-vault file hash. The internal predecessor upgrade preserves note identity, body, authorship,
-revision/event history and Markdown mirrors. A synthetic legacy provider key migrates into the
-private desktop keyring and remains readable after restart. The historical package exposed the connected
-first-use guide; the first tester profile now gates that flow and all outcome commands. Its new
-installer needs fresh matching acceptance; historical package checks cannot certify new bytes.
+The [0.1.1 Linux tester update](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.1-beta.1-linux) uses clean source `3d9708c`.
+Its original build-stage receipts remain unchanged; a separate native receipt records the executed
+package checks and exclusions. The exact original public 0.1.0 installer was installed and used to
+save a synthetic page, then upgraded to 0.1.1 without relabelling either package version. All nine
+starting vault files and 70 database tables were unchanged by installation before first launch.
 
-The gated package was rechecked in an isolated overlay of that Ubuntu VM with fresh app state
-and a private QA keyring. Its runtime dependencies were already installed; this repeat is not a
-second clean operating-system provisioning test. The final package passes offline native capture
-and process restart, a versioned internal-candidate upgrade retaining history/mirrors/credentials,
-and purge retaining every recorded vault-file hash.
+Native GUI checks cover the old page after upgrade, offline capture and rich-editor save, normal
+quit/reopen, title/body search, reviewed single-file Markdown import with external authorship,
+personal backup/restore into a new folder and opening that copy, fresh empty startup without demo
+seeding or an account/model, and desktop-entry launch after reinstall. The original eight pages and
+mirrors, seven outcome drafts/receipts, and workflow settings were retained. Purge removes the
+executable/launcher/icons; reinstall restores the same executable, preserving all 29 recorded files
+across three QA vaults. Source, restored/imported and clean vaults retain their expected 9, 10 and 1
+pages and pass integrity checks. These are synthetic isolated fixtures, not owner data.
 
-Both internal candidates originally declared version 0.1.0, so only the predecessor's Debian Version
-was relabelled to `0.1.0~qa.previous` for this check. Its executable and UI assets were unchanged;
-this is an internal-candidate upgrade, not evidence of upgrading a previous public release.
-The build guard rejects the earlier missing libc6 minimum and accepts the corrected candidate.
+The current VM is a new writable overlay of the supported Ubuntu 24.04 x86_64 test environment,
+using software emulation and an X11 virtual display. Runtime dependencies were already installed;
+this repeat does not establish a second clean OS dependency-provisioning test. Desktop-entry launch
+was invoked through `gtk-launch`; system-menu clicking was not repeated. IPv4 new outbound traffic
+was rejected for offline checks while established QA SSH and loopback remained available. IPv6
+isolation was not independently established.
 
-This does not certify physical GPU/compositor behavior, every desktop or distribution, other OSs,
-actual model output quality, authenticated distribution or automatic updates. The remaining public
-release-candidate journeys and launch gates still apply. Preserve raw failures and successful retests
-in temporary verification output, with the exact package hashes and predecessor provenance.
+Earlier candidates separately established clean VM dependency installation, synthetic legacy-key
+migration/persistence and an internal predecessor upgrade using a QA-only Debian version suffix.
+Those are historical results; the current public-package upgrade uses genuine 0.1.0 and 0.1.1 bytes.
+The original public release/tag/assets are retained unchanged and predate the mirror fix.
+
+This does not certify physical GPU/compositor behavior, every desktop/distribution, other OSs,
+actual model quality, authenticated distribution or automatic updates. Current-package native import
+duplicate retry, fractional scaling, constrained-layout and successful screen-reader execution were
+not repeated. QA PulseAudio startup failed before Orca could be exercised; keep that failed setup
+separate from product findings. Preserve raw failures and corrected QA-probe retests alongside the
+exact package hashes and predecessor provenance. Independent feedback and broader launch gates
+remain open.
 
 ## Native layout and screen-reader scope
 
-A separate clean final-master candidate has native checks in an isolated Ubuntu 24.04 x86_64 VM.
+An earlier clean `f048b1c` 0.1.0 candidate has native checks in an isolated Ubuntu 24.04 x86_64 VM.
 The virtual Wayland output is 1366×768 at scale 1.25 using labwc 0.7.1, with an approximately
 1092×591 native app client area including its menu. A second output configuration is 900×768 at
 scale 1, with a 900×745 client area. These are compositor scaling and measured native window
@@ -154,8 +163,8 @@ and dark were exercised, without changing the Default palette or artwork. Dialog
 containment, visible forward/reverse focus wrapping and Escape return to the search/Help opener
 were checked. A captured page and subsequent rich-editor edit survive normal quit and reopen.
 Original QA pages, mirrors, outcome drafts/receipts, import records, lineage and workflow settings
-remain unchanged. This is follow-up candidate evidence; it does not replace the published
-installer or retroactively alter its original acceptance receipt.
+remain unchanged. This is historical candidate evidence; it does not certify 0.1.1 layout/reader execution
+or retroactively alter either published installer's acceptance receipt.
 
 Real Orca 46.1 and Speech Dispatcher exercise the native accessibility bridge. Its speech log
 contains dialog names/instructions, named navigation controls, the rich-editor body, search-result
