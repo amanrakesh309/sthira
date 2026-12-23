@@ -13,6 +13,11 @@ Ubuntu 24.04-family x86_64 with glibc 2.39+, GTK 3 and WebKitGTK 4.1. Its instal
 accepted source `3d9708c` on `master`; the release includes the original build-stage receipts and a
 separate native acceptance receipt. Read that receipt for the executed scope and exclusions.
 
+The initial [Mac tester prerelease](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.1-beta.1-macos)
+targets Apple silicon, with a macOS 15 build minimum. Its native GUI checks were run on macOS 27.2.1.
+It is ad-hoc signed and unnotarized; macOS may block first launch, and managed Macs may prohibit it.
+Apple signing follows later. See the [Mac guide](macos-beta.md) and the release's own native receipt.
+
 Official release tags identify accepted commits on `master`. Later documentation commits do not
 replace the installer or retarget its tag. Integration branches and CI artifacts remain development
 inputs. Download only a published prerelease's assets and retain their notices. The owner approved

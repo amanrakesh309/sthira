@@ -166,7 +166,9 @@ With the default Cargo target directory, the executables are `target/debug/sthir
 The candidate scripts select the gated **personal public beta**: personal pages/projects, import,
 backup/restore. AI generation, teams, agents/MCP, web research and other deferred
 pilots remain available in development builds. See [included/deferred scope](docs/features/public-beta.md).
-For an ad-hoc-signed macOS app/DMG beta candidate, run `bash tools/build-macos-beta.sh --unsigned` on a Mac; see
+The [Apple-silicon Mac beta](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.1-beta.1-macos)
+is ad-hoc signed and unnotarized; macOS may block installation. For a local app/DMG candidate,
+run `bash tools/build-macos-beta.sh --unsigned` on a Mac; see
 [macOS candidate and acceptance instructions](docs/release/macos-beta.md). Native Mac builds,
 Keychain persistence and package/process checks pass in CI on Apple silicon and Intel. Interactive
 Mac acceptance remains required for each advertised architecture. The owner approved an initially

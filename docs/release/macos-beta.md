@@ -1,10 +1,16 @@
-# macOS personal beta candidates
+# macOS personal beta
 
 The owner approved an initial ad-hoc-signed, unnotarized Mac beta on GitHub, followed by a download
 link from the future Sthira website. Developer ID signing and notarization will follow later.
 This decision does not certify a package or its native acceptance. The provisional minimum is
 macOS 15. Build Apple silicon and Intel separately on native Macs. Windows is deferred. The
 [personal beta gates](../features/public-beta.md) apply to both platform scripts.
+
+The initial [Mac tester download](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.1-beta.1-macos)
+contains an Apple-silicon DMG and app ZIP. It is **ad-hoc signed, not Apple Developer ID signed or
+notarized**. Read the release's checksums, scoped native acceptance and remaining limitations.
+Intel packages are not advertised by this release. The minimum build target is macOS 15; interactive
+acceptance was executed on macOS 27.2.1. Default Gatekeeper assessment rejects this unnotarized app.
 
 ## Build and CI
 
@@ -190,9 +196,10 @@ Run each advertised architecture against the exact candidate, in a fresh test ac
 2. Capture/edit Unicode and long pages, inspect references/history, use Cmd shortcuts and clipboard,
    close/restart, and retain identity, body, revisions and mirrors. Exercise failed saves, cancel/retry,
    rapid repeated close/Quit, Cmd+Q and Dock Quit with dirty pages and guided drafts.
-3. Import reviewed local files and generate both guided outcomes from the same selected knowledge.
-   Inspect source versions, attribution, missing metrics, explicit save and Markdown export. Test
-   every advertised actual provider; a loopback fixture does not establish output quality.
+3. Import reviewed local files and retain external authorship and their exact contents. AI generation
+   and guided outcomes are deferred from this public profile, so do not treat their development tests
+   as beta capabilities. If enabled in a later release, test every advertised actual provider;
+   loopback discovery fixtures establish neither generation nor output quality.
 4. Cancel every native save/open/folder panel. Export to Unicode/space paths, deny filesystem access,
    reject existing targets, mutate archives after preview, restore to a new empty destination and
    open/restart. Existing destinations and original vault files must remain unchanged on refusal.

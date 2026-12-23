@@ -29,8 +29,14 @@ AI generation and guided outcomes, Research/Plan, agents/MCP, shared workspaces,
 background trackers, graph/canvas editing and custom object/template management are gated off.
 Existing saved data and model configuration remain preserved. No automatic update service is included.
 
+This build fixes a native reference-creation failure: connection search display metadata is reduced
+to stable identities before crossing the strict native IPC boundary. Creation, preview/backlinks,
+removal and Undo were repeated successfully in the packaged app.
+
 Apple notarization, verified publisher identity, Intel acceptance, minimum-macOS interactive
 acceptance, locked/denied Keychain behavior and broad VoiceOver coverage remain unverified.
+Dark sidebar labels need contrast improvements; use Light appearance for this tester. Native
+display scaling, constrained-window geometry and comprehensive media interaction remain unverified.
 The release's accompanying verification information must state the actual build, native engine,
 package and GUI checks separately. See [current limitations](../known-limitations.md).
 
