@@ -80,6 +80,21 @@ Keep a versioned GitHub release-asset URL for each download so the future websit
 same bytes. Use a new release/tag for each update rather than silently replacing a published file.
 The initial Mac notes are in [macos-beta-notes.md](macos-beta-notes.md).
 
+## Included feature parity and portable recovery
+
+The [Linux reference update](https://github.com/amanrakesh309/sthira/releases/tag/v0.1.1-beta.2-linux)
+and this Apple-silicon release use matching application source and the same personal beta gates.
+Their operating-system dialogs, credential stores and installer formats differ. Both keep
+AI generation and the other [deferred capabilities](../features/public-beta.md) unavailable.
+
+Fresh checks against the published Mac app include Unicode editing, projects and references,
+PNG attachment rendering, WAV playback controls, reviewed Markdown import, body search,
+backup export and normal Quit/relaunch. A Linux format-1 backup restores and opens on Mac;
+a Mac format-2 backup restores and opens on Linux with images/audio. Protected document,
+history, membership/reference rows and Markdown/media bytes are compared independently.
+These bounded checks do not certify every codec, native display scaling, VoiceOver, Intel GUI,
+or minimum-macOS GUI. Keep the [platform limits](../known-limitations.md) with the download.
+
 See [GitHub release management](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository).
 
 ## Prepare a Mac mini for private acceptance

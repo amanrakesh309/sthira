@@ -9,8 +9,8 @@ and restore into a fresh folder. These workflows work offline without sign-in or
 
 ## Connect a model
 
-Existing model connections remain stored and Settings can manage them. This first Linux tester
-prerelease defers AI generation, including guided case studies and self-reviews and their first-use
+Existing model connections remain stored and Settings can manage them. The Linux and Mac tester
+prereleases defer AI generation, including guided case studies and self-reviews and their first-use
 flow. Discovery is not evidence of generation quality. No model is needed for the included work.
 Development builds retain the source-backed outcome experiments and their evidence/review guards.
 
